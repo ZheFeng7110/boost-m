@@ -194,6 +194,13 @@ TARGET_LIBS = LIBS_M3 + LIBS_M4 + LIBS_T1A + LIBS_T2 + LIBS_T1B + LIBS_SPECIAL
 #     boost/core/detail/string_view.hpp; without it no module exported the
 #     string_view alias, which charconv's from_chars(string_view) overloads
 #     take (only json exported basic_string_view, reached through its own GMF).
+#   - concept_check: boost/concept_archetype.hpp is documented by
+#     Boost.ConceptCheck, but no other rule gives it an owner, so the first
+#     library to include it (iterator) claimed the archetypes: concept_check
+#     did not export them, and regex, whose traits archetype is spelled with
+#     them and which does not depend on iterator, could not reach them.
+#   - utility: boost/call_traits.hpp is documented by Boost.Utility; the same
+#     way, variant had call_traits and utility did not.
 #   - smart_ptr: boost/pointer_cast.hpp is smart_ptr's (upstream:
 #     Boost::conversion links Boost::smart_ptr for it) and declares the raw
 #     pointer / std::unique_ptr / std::shared_ptr overloads of
@@ -206,14 +213,18 @@ TARGET_LIBS = LIBS_M3 + LIBS_M4 + LIBS_T1A + LIBS_T2 + LIBS_T1B + LIBS_SPECIAL
 #   the file stays out of the owner's header set, so the owner's GMF and
 #   export list do not change. Filled from the top-level EXTRA_HEADERS
 #   entries; a file whose declarations a module must export belongs in
-#   EXTRA_HEADERS, not here.
+#   EXTRA_HEADERS, not here. boost/detail/call_traits.hpp, which only
+#   boost/call_traits.hpp includes, holds that header's definitions, and
+#   ownership follows the definition.
 EXTRA_HEADERS = {
+    "concept_check": ["concept_archetype.hpp"],
     "conversion": ["implicit_cast.hpp", "polymorphic_cast.hpp",
                    "polymorphic_pointer_cast.hpp"],
     "core": ["core/detail/string_view.hpp"],
     "smart_ptr": ["pointer_cast.hpp"],
+    "utility": ["call_traits.hpp"],
 }
-TOP_LEVEL_OWNERS = {}
+TOP_LEVEL_OWNERS = {"detail/call_traits.hpp": "utility"}
 for _lib, _names in EXTRA_HEADERS.items():
     for _name in _names:
         if "/" not in _name:

@@ -86,6 +86,11 @@ Some libraries are consumed by header only. They have no module and no feature.
 | Macro APIs | `preprocessor`, `mpl`, `fusion`, `proto`, `spirit`, `xpressive`, `typeof`, `vmd`, `phoenix`, `parameter`, `metaparse`, `function_types`, `tti`, `local_function`, `msm`, `foreach` | The public surface is a macro family; a named module cannot export macros |
 | Compiler/defect fallbacks | `predef`, `static_assert`, `exception`, `describe`, `openmethod`, `scope_exit` | Macro-body API, a keyword module name, include+import ODR conflicts, or gcc CMI pendings bugs |
 
+Some modules export a few names of these libraries (`boost::mpl::lambda`,
+`boost::parameter::keyword`) because their own signatures mention them. Which
+module does is not an interface to rely on: a program that spells such a name
+includes the library's header.
+
 `static_assert` cannot be a module at all: its name is a C++ keyword, so
 `export module ...boost.static_assert;` is invalid. `boost/exception/all.hpp`
 must be included by consumers: gcc 16.1 fails to load the module's pendings in

@@ -40,7 +40,6 @@
     "concept_check",
     "config",
     "core",
-    "function",
     "range",
     "smart_ptr",
     "throw_exception",
@@ -232,7 +231,8 @@
     "functional",
     "lambda",
     "multi_index",
-    "type_traits"
+    "type_traits",
+    "utility"
    ],
    "exported": 192,
    "gmf": [
@@ -399,8 +399,9 @@
     "config",
     "type_traits"
    ],
-   "exported": 143,
+   "exported": 217,
    "gmf": [
+    "boost/concept_archetype.hpp",
     "boost/concept_check.hpp",
     "boost/concept_check/borland.hpp",
     "boost/concept_check/general.hpp"
@@ -768,6 +769,7 @@
     "config",
     "container_hash",
     "core",
+    "function",
     "type_traits",
     "utility"
    ],
@@ -1338,7 +1340,7 @@
     "type_traits",
     "utility"
    ],
-   "exported": 968,
+   "exported": 894,
    "gmf": [
     "boost/iterator.hpp",
     "boost/iterator/advance.hpp",
@@ -2170,7 +2172,8 @@
     "optional",
     "smart_ptr",
     "throw_exception",
-    "type_traits"
+    "type_traits",
+    "utility"
    ],
    "exported": 401,
    "gmf": [
@@ -2701,8 +2704,9 @@
     "throw_exception",
     "type_traits"
    ],
-   "exported": 75,
+   "exported": 78,
    "gmf": [
+    "boost/call_traits.hpp",
     "boost/compressed_pair.hpp",
     "boost/utility.hpp",
     "boost/utility/addressof.hpp",
@@ -2744,9 +2748,10 @@
     "integer",
     "throw_exception",
     "type_index",
-    "type_traits"
+    "type_traits",
+    "utility"
    ],
-   "exported": 347,
+   "exported": 344,
    "gmf": [
     "boost/variant.hpp",
     "boost/variant/multivisitors.hpp",

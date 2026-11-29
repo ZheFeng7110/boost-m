@@ -35,5 +35,11 @@ int main() {
     assert(boost::regex_search(s, mr, re));
     assert(mr.prefix().length() == 0);
     assert(mr.suffix().str() == " and another@host.org");
+
+    // boost/regex/concepts.hpp spells its traits archetype's locale_type with
+    // these; they come from mcpplibs.mwrap.boost.concept_check.
+    static_assert(std::is_base_of_v<
+                  boost::null_archetype<>,
+                  boost::copy_constructible_archetype<boost::assignable_archetype<>>>);
     return 0;
 }

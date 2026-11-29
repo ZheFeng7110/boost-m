@@ -70,6 +70,8 @@ BOOST_SCOPE_EXIT(void) { /* ... */ } BOOST_SCOPE_EXIT_END
 | 宏 API | `preprocessor`、`mpl`、`fusion`、`proto`、`spirit`、`xpressive`、`typeof`、`vmd`、`phoenix`、`parameter`、`metaparse`、`function_types`、`tti`、`local_function`、`msm`、`foreach` | 公开接口是一组宏；具名模块无法导出宏 |
 | 编译器/缺陷回退 | `predef`、`static_assert`、`exception`、`describe`、`openmethod`、`scope_exit` | 宏体 API、与关键字同名的模块名、include+import 的 ODR 冲突，或 gcc 的 CMI pendings 缺陷 |
 
+有些模块会导出这些库的少数名称（`boost::mpl::lambda`、`boost::parameter::keyword`），因为它们自己的签名提到了这些名称。由哪个模块导出不是可以依赖的接口：程序若要写出这样的名称，应包含该库的头文件。
+
 `static_assert` 完全无法成为模块：其名称是 C++ 关键字，因此 `export module ...boost.static_assert;` 非法。消费者必须包含 `boost/exception/all.hpp`：在任何真实的消费者翻译单元中，gcc 16.1 都无法加载该模块的 pendings。
 
 ### 2.4 无模块的编译库

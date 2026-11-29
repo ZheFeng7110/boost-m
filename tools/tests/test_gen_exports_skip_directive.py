@@ -91,7 +91,9 @@ class SkipDirectiveTests(unittest.TestCase):
     def test_declared_directive_is_listed_with_its_reason(self):
         entries, errors = self.check(policy(**{"skip-directive": [SKIP]}))
         self.assertEqual(errors, [])
-        self.assertEqual(entries, [("numeric", "skip-directive", NS, "",
+        # ... and the namespace the directive names (check_reachable.py).
+        self.assertEqual(entries, [("numeric", "skip-directive", NS,
+                                    "boost::numeric::ublas",
                                     "resize helpers")])
 
     def test_republish_declares_the_directive(self):

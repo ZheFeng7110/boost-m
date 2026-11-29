@@ -24,6 +24,10 @@
 #                     target library owns; every name that library exports
 #                     directly in <target> is re-exported through it
 #   [<lib>.deps]      add = [...], remove = [...], reason = "..."
+#   [[unreachable]]   reason = "...", names = {"<name>" = ["<lib>", ...]} —
+#                     names importers of those modules could once spell and no
+#                     longer can; tools/ci/check_reachable.py requires an entry
+#                     for each and rejects one for a name the module reaches
 #
 # A `names` entry with `::` matches one qualified name exactly; a bare
 # identifier matches any `::` segment of an exported name.
@@ -447,6 +451,20 @@ headers only (absent from the msvc-flavor preprocessing); type_erasure claims
 it when it is processed before poly_collection.
 """
 names = ["boost::mpl::item_by_order_impl"]
+
+[functional.deps]
+# boost::overloaded_function takes its targets as boost::function
+# (overloaded_function_detail::base's constructor parameter). The classes that
+# spell it are partial specializations and the include sits in the library's
+# own detail/ headers, so neither the signature closure nor the include edges
+# see it; upstream's CMake links Boost::function.
+add = ["function"]
+
+[variant.deps]
+# boost/variant/detail/initializer.hpp uses boost::call_traits, which
+# Boost.Utility owns; the include sits in the library's own detail/ headers,
+# which the include edges do not read. Upstream's CMake links Boost::utility.
+add = ["utility"]
 
 [version.deps]
 # Hand-written module (src/version.cppm): the thin entry re-exports the macro
@@ -2683,3 +2701,106 @@ names = [
     "boost::mpl::aux::template_arity_impl",
 ]
 
+# --------------------------------------------------------------------------
+# names modules no longer reach (tools/ci/check_reachable.py)
+
+[[unreachable]]
+reason = '''
+Boost.MPL is include-only (docs/usage.md §2.3): no module owns its names, and
+the first module whose signatures mention one exports it. The generator before
+#1 counted each specialization a signature names as an entity of its own, so
+this module listed the primary template again. Nothing in this library's
+documentation, examples or tests in the 1.92.0 release spells it; a program
+that does includes the <boost/mpl/...> header.
+'''
+[unreachable.names]
+"boost::mpl::advance" = ["functional", "iterator", "numeric"]
+"boost::mpl::always" = ["serialization"]
+"boost::mpl::aux::template_arity" = [
+    "accumulators", "bimap", "contract", "functional", "iterator", "numeric",
+    "poly_collection", "serialization", "statechart", "type_erasure", "units",
+]
+"boost::mpl::aux::type_wrapper" = ["functional"]
+"boost::mpl::contains_impl" = ["poly_collection"]
+"boost::mpl::deref" = ["units"]
+"boost::mpl::distance" = ["functional", "iterator", "numeric"]
+"boost::mpl::identity" = ["graph"]
+"boost::mpl::insert" = ["accumulators"]
+"boost::mpl::lambda" = [
+    "accumulators", "bimap", "contract", "functional", "heap", "iterator",
+    "numeric", "poly_collection", "serialization", "statechart",
+    "type_erasure", "units",
+]
+"boost::mpl::less_impl" = ["units"]
+"boost::mpl::next" = ["functional", "iterator", "numeric", "poly_collection"]
+"boost::mpl::order_impl" = ["poly_collection"]
+"boost::mpl::pop_front" = ["iterator"]
+"boost::mpl::prior" = ["functional", "iterator", "numeric"]
+"boost::mpl::vector" = ["bimap"]
+
+[[unreachable]]
+reason = '''
+Boost.Parameter is include-only (docs/usage.md §2.3): no module owns its names.
+This library's headers use it to build their own named parameters, which are
+exported; its documentation, examples and tests in the 1.92.0 release never
+make a user spell this one (accumulators' reference shows keyword only as the
+type of static members). The generator before #1 listed it here through a
+specialization; now the first module whose signatures mention keyword (convert)
+has it, and flyweight, the first for the others, drops it. A program that
+spells it includes the <boost/parameter/...> header.
+'''
+[unreachable.names]
+"boost::parameter::keyword" = ["accumulators", "graph"]
+"boost::parameter::optional" = ["heap", "lockfree"]
+"boost::parameter::parameters" = ["graph", "heap", "lockfree"]
+"boost::parameter::required" = ["graph", "heap"]
+
+[[unreachable]]
+reason = '''
+Boost.Fusion is include-only (docs/usage.md §2.3). Hana's adaptor
+boost/hana/ext/boost/fusion/deque.hpp specializes hana's customization points
+for it and does not re-publish it; the generator before #1 listed it here
+through a specialization. Hana's own example includes <boost/fusion/...> for
+the type, and so does a program that imports the module.
+'''
+[unreachable.names]
+"boost::fusion::deque" = ["hana"]
+
+[[unreachable]]
+reason = '''
+An implementation detail of Boost.Container
+(boost/container/detail/transform_iterator.hpp) that
+boost/interprocess/detail/transform_iterator.hpp names by using-declaration.
+The generator before #1 exported the target instead of the name the
+declaration publishes, boost::interprocess::X, which the module now has.
+'''
+[unreachable.names]
+"boost::container::make_transform_iterator" = ["interprocess"]
+"boost::container::transform_iterator" = ["interprocess"]
+
+[[unreachable]]
+reason = '''
+boost/cobalt/main.hpp defines the program's main to run the user's co_main, so
+the module does not include it: the definition would reach every importer. A
+program written with co_main includes the header itself, before the import
+(docs/usage.md §6, tests/cobalt/co_main.cpp).
+'''
+[unreachable.names]
+"boost::cobalt::main" = ["cobalt"]
+"boost::cobalt::detail::main_promise" = ["cobalt"]
+"boost::cobalt::detail::signal_helper" = ["cobalt"]
+
+[[unreachable]]
+reason = '''
+Declared or included by boost/geometry/geometries/adapted/boost_fusion.hpp
+alone, which the module does not include: in its global module fragment the
+Fusion adaptation and the boost::tuple adaptation match the same types. A
+program that adapts Fusion sequences includes the header itself, before the
+import (docs/usage.md §6, tests/geometry/examples_core_geometries_6.cpp).
+'''
+[unreachable.names]
+"boost::geometry::fusion_adapt_detail::all_same" = ["geometry"]
+"boost::geometry::fusion_adapt_detail::is_coordinate_size" = ["geometry"]
+"boost::geometry::fusion_adapt_detail::is_fusion_sequence" = ["geometry"]
+"boost::mpl::aux::next_if" = ["geometry"]
+"boost::mpl::count_if" = ["geometry"]

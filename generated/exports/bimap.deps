@@ -6,3 +6,4 @@ mcpplibs.mwrap.boost.functional
 mcpplibs.mwrap.boost.lambda
 mcpplibs.mwrap.boost.multi_index
 mcpplibs.mwrap.boost.type_traits
+mcpplibs.mwrap.boost.utility

@@ -3,7 +3,6 @@ mcpplibs.mwrap.boost.bind
 mcpplibs.mwrap.boost.concept_check
 mcpplibs.mwrap.boost.config
 mcpplibs.mwrap.boost.core
-mcpplibs.mwrap.boost.function
 mcpplibs.mwrap.boost.range
 mcpplibs.mwrap.boost.smart_ptr
 mcpplibs.mwrap.boost.throw_exception

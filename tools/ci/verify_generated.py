@@ -6,6 +6,9 @@ has a ``--check`` mode that regenerates into a scratch location and compares
 byte for byte without touching the tree (``gen_exports.py --check``,
 ``gen_features.py --check``); this driver runs them from a clean checkout and
 finally asserts that no step modified tracked files or left untracked ones.
+``ci/check_reachable.py`` then compares the names each module's importers reach
+with the CI base, because byte-identical output can still be output that lost
+names.
 
 ``import_boost.py`` is different from the other steps.  Re-vendoring restores
 the upstream files under ``upstream/boost/`` and intentionally removes the
@@ -83,8 +86,9 @@ def _revision_exists(revision):
     return git("rev-parse", "--verify", revision).returncode == 0
 
 
-def _changed_since_base(path):
-    """Return whether *path* changed in the current CI revision range."""
+def _base_revisions():
+    """The CI base of this run that exists in the clone: the pull request's
+    target branch or the push's previous head."""
     event = os.environ.get("GITHUB_EVENT_NAME", "")
     revisions = []
 
@@ -97,11 +101,26 @@ def _changed_since_base(path):
         if before and set(before) != {"0"}:
             revisions.append(before)
 
-    for base in revisions:
-        if _revision_exists("{}^{{commit}}".format(base)):
-            names = git_text("diff", "--name-only", "{}...HEAD".format(base), "--", path)
-            if names is not None:
-                return bool(names.strip())
+    return [r for r in revisions
+            if _revision_exists("{}^{{commit}}".format(r))]
+
+
+def _merge_base():
+    """Commit the current changes started from: the merge base with the CI
+    base, locally with origin/main; None when neither is known."""
+    for base in _base_revisions() or ["origin/main"]:
+        rev = git_text("merge-base", base, "HEAD")
+        if rev and rev.strip():
+            return rev.strip()
+    return None
+
+
+def _changed_since_base(path):
+    """Return whether *path* changed in the current CI revision range."""
+    for base in _base_revisions():
+        names = git_text("diff", "--name-only", "{}...HEAD".format(base), "--", path)
+        if names is not None:
+            return bool(names.strip())
 
     # Local runs and unusual GitHub events do not always provide a base ref.
     # HEAD^ is still a useful and deterministic fallback for the normal case.
@@ -151,6 +170,10 @@ def main():
     run_step("fetch_mingw_sysroot.py")
     run_step("apply_patches.py")
     run_step("gen_exports.py", "--check")
+    # --check proves the lists current; this proves none of them silently
+    # lost a name importers could spell.
+    base = _merge_base()
+    run_step("ci/check_reachable.py", *(["--base", base] if base else []))
     run_step("gen_features.py", "--check")
     run_step("gen_audit.py")
     run_step("gen_audit.py", "--macros")
