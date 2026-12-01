@@ -32,6 +32,15 @@ PLATFORMS = ("linux", "macosx", "windows")
 def version_block(key, global_url, cn_url, sha256, indent):
     pad = " " * indent
     inner = " " * (indent + 4)
+    if cn_url is None:
+        # Without a mirror the index wants the plain string: its lint refuses a
+        # url table whose CN entry is not a gitcode release asset.
+        return (
+            f'{pad}["{key}"] = {{\n'
+            f'{inner}url = "{global_url}",\n'
+            f'{inner}sha256 = "{sha256}",\n'
+            f'{pad}}},\n'
+        )
     url_inner = " " * (indent + 8)
     return (
         f'{pad}["{key}"] = {{\n'
@@ -82,7 +91,9 @@ def main():
     parser.add_argument("--file", required=True, help="descriptor to patch in place")
     parser.add_argument("--key", required=True, help="bare xpm version key, no leading v")
     parser.add_argument("--global-url", required=True)
-    parser.add_argument("--cn-url", required=True)
+    parser.add_argument("--cn-url",
+                        help="gitcode mirror asset; omit while no mirror exists "
+                             "(rerun with it to replace the block)")
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--indent", type=int, default=12,
                         help="indent of the version key lines (default: 12)")
@@ -94,7 +105,7 @@ def main():
     tag = "mwrap-" + args.key
     asset = "boost-m-" + args.key + ".tar.gz"
     for label, url in (("GLOBAL", args.global_url), ("CN", args.cn_url)):
-        if asset not in url:
+        if url is not None and asset not in url:
             sys.exit(f"error: {label} URL does not name the asset '{asset}': {url}")
     if tag not in args.global_url:
         sys.exit(f"error: GLOBAL URL does not name the immutable tag '{tag}': {args.global_url}")
