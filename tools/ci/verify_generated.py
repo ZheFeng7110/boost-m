@@ -13,13 +13,14 @@ names.
 ``import_boost.py`` is different from the other steps.  Re-vendoring restores
 the upstream files under ``upstream/boost/`` and intentionally removes the
 project's vendored patches; ``apply_patches.py`` must be run afterwards.
-The workflow runs this optional pair only once, on the Linux leg, when
-``tools/import_boost.py`` changed relative to the CI base revision.  The AST
-steps need only ``clang++`` (no libclang) and the pinned MinGW sysroot.
+The workflow runs this optional pair on every run, on the Linux leg only: the
+result must be the committed tree, so an edit under ``upstream/boost/`` that no
+patch carries, or a patch dropped without its effect, fails.  The AST steps need
+only ``clang++`` (no libclang) and the pinned MinGW sysroot.
 
 Usage:
     python3 tools/ci/verify_generated.py
-    python3 tools/ci/verify_generated.py --import-boost-if-changed
+    python3 tools/ci/verify_generated.py --import-boost
 """
 
 import argparse
@@ -31,7 +32,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "tools"
-IMPORT_BOOST = "tools/import_boost.py"
 
 
 def git(*args, capture_output=False):
@@ -115,54 +115,23 @@ def _merge_base():
     return None
 
 
-def _changed_since_base(path):
-    """Return whether *path* changed in the current CI revision range."""
-    for base in _base_revisions():
-        names = git_text("diff", "--name-only", "{}...HEAD".format(base), "--", path)
-        if names is not None:
-            return bool(names.strip())
-
-    # Local runs and unusual GitHub events do not always provide a base ref.
-    # HEAD^ is still a useful and deterministic fallback for the normal case.
-    if _revision_exists("HEAD^{commit}"):
-        names = git_text("diff", "--name-only", "HEAD^..HEAD", "--", path)
-        if names is not None:
-            return bool(names.strip())
-
-    # An initial commit has no parent; inspect the complete tree instead.
-    names = git_text("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "HEAD", "--", path)
-    return bool(names and names.strip())
-
-
-def import_boost_changed():
-    changed = _changed_since_base(IMPORT_BOOST)
-    print(
-        "{} changed in the CI revision range: {}".format(
-            IMPORT_BOOST, "yes" if changed else "no"
-        )
-    )
-    return changed
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--import-boost-if-changed",
+        "--import-boost",
         action="store_true",
-        help="run import_boost.py once when it changed since the CI base",
+        help="re-import the pinned Boost release and replay the patches first",
     )
     args = parser.parse_args()
 
     assert_clean("initial checkout")
 
-    if args.import_boost_if_changed and import_boost_changed():
+    if args.import_boost:
         # import_boost intentionally removes the vendored patches, so its
         # intermediate diff is expected.  The following apply_patches step is the
         # idempotent boundary checked by CI and restores the committed state.
         run_step("import_boost.py", check_diff=False)
         run_step("apply_patches.py")
-    elif args.import_boost_if_changed:
-        print("skip tools/import_boost.py (unchanged)")
 
     # Keep this order aligned with docs/architecture.md: provision the pinned
     # target headers, confirm the vendored adaptations are in place, then

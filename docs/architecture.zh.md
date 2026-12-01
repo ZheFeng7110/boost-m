@@ -278,7 +278,8 @@ feature（两种 Boost.Test 形态绝不能链接在一起）。
 - `tools/ci/verify_generated.py`：在三种宿主平台的干净代码树上跑补丁重放、
   `gen_exports.py --check`、`check_reachable.py`、`gen_features.py --check` 和审计，
   最后 `git status`
-  必须干净；在同一配置上再做一次构建，记录增量 TU 数量和 mtime。
+  必须干净。Linux 腿还会先重新导入固定的 Boost 发布包（`--import-boost`）并重放
+  补丁，结果必须与提交的 `upstream/boost/` 一致。在同一配置上再做一次构建，记录增量 TU 数量和 mtime。
 - `tools/check_mwrap_release.py`：校验标识、版本方案、tag、许可证拆分以及保留
   文档的字节。
 - `tools/ci/test_template.py`：安装隔离的 `MCPP_HOME` 测试环境，执行真实的

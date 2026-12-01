@@ -23,32 +23,8 @@ env:
 on:
   push:
     branches: [main]
-    paths:
-      - ".github/workflows/verify-scripts.yml"
-      - ".github/actions/setup-generator/**"
-      - "tools/**"
-      - "src/**"
-      - "patches/**"
-      - "generated/**"
-      - "upstream/boost/**"
-      - "port/**"
-      - "mcpp.toml"
-      - ".gitignore"
-      - ".gitattributes"
   pull_request:
     branches: [main]
-    paths:
-      - ".github/workflows/verify-scripts.yml"
-      - ".github/actions/setup-generator/**"
-      - "tools/**"
-      - "src/**"
-      - "patches/**"
-      - "generated/**"
-      - "upstream/boost/**"
-      - "port/**"
-      - "mcpp.toml"
-      - ".gitignore"
-      - ".gitattributes"
 
 # The event is part of the group: a push to main must not cancel a run
 # triggered by another event on main.
@@ -68,7 +44,7 @@ jobs:
       matrix:
         include:
           # import_boost is platform-independent and intentionally owned by one
-          # leg, so an update does not trigger three large downloads.
+          # leg, so a run does not need three large downloads.
           - os: ubuntu-latest
             check_import_boost: true
           - os: windows-latest
@@ -103,15 +79,24 @@ jobs:
           restore-keys: |
             exports-cache-v2-${{ runner.os }}-${{ runner.arch }}-llvm-${{ env.LLVM_VERSION }}-${{ hashFiles('tools/gen_exports.py', 'tools/ast_json.py', 'tools/boost_common.py', 'tools/export_policy.toml', 'tools/fetch_mingw_sysroot.py') }}-
 
+      # The pinned Boost release re-imported below. import_boost.py checks the
+      # archive against its pinned SHA-256, whether restored or downloaded.
+      - name: Cache the Boost release archive
+        if: matrix.check_import_boost
+        uses: actions/cache@v6
+        with:
+          path: target/vendor-import/*.tar.gz
+          key: boost-release-${{ hashFiles('tools/import_boost.py') }}
+
       - name: Check the AST compiler and tool regressions
         working-directory: tools
         run: |
           uv run --locked python -c "import ast_json as aj; v = aj.clang_release(); print('AST compiler: clang', v); assert v == '${{ env.LLVM_VERSION }}', v"
           uv run --locked python -m unittest discover -s tests
 
-      - name: Verify generated outputs (including import_boost when changed)
+      - name: Verify generated outputs (including the vendored Boost tree)
         if: matrix.check_import_boost
-        run: uv run --project tools --locked python tools/ci/verify_generated.py --import-boost-if-changed
+        run: uv run --project tools --locked python tools/ci/verify_generated.py --import-boost
 
       - name: Verify generated outputs
         if: ${{ !matrix.check_import_boost }}

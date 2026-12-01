@@ -319,7 +319,9 @@ keeps byte-identical notices.
   so they reuse the package objects and BMIs of the root `mcpp build`.
 - `tools/ci/verify_generated.py`: patch replay, `gen_exports.py --check`,
   `check_reachable.py`, `gen_features.py --check` and the audits on a clean tree on all three host
-  platforms, then `git status` must be clean; a second build on the same
+  platforms, then `git status` must be clean. The Linux leg first re-imports the
+  pinned Boost release (`--import-boost`) and replays the patches, which must
+  reproduce the committed `upstream/boost/`. A second build on the same
   configuration records the incremental TU count and mtimes.
 - `tools/check_mwrap_release.py`: identity, version scheme, tag, licence split and
   retained-document bytes.
