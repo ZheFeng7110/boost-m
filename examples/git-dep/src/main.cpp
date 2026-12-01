@@ -8,6 +8,8 @@
 import std;
 import mcpplibs.mwrap.boost;
 
+namespace macros = mcpplibs::mwrap::boost::macros;
+
 static int failures = 0;
 
 #define CHECK(cond)                                                             \
@@ -50,13 +52,13 @@ static void demo_json() {
 
 static void demo_version() {
     std::printf("== version ==\n");
-    CHECK(boost::BOOST_VERSION == 109200);
-    CHECK(boost::BOOST_LIB_VERSION[0] == '1');
-    std::printf("  BOOST_VERSION = %d\n", boost::BOOST_VERSION);
+    CHECK(macros::BOOST_VERSION == 109200);
+    CHECK(macros::BOOST_LIB_VERSION[0] == '1');
+    std::printf("  BOOST_VERSION = %d\n", macros::BOOST_VERSION);
 }
 
 int main() {
-    std::printf("git-dep example - build %d\n", boost::BOOST_VERSION);
+    std::printf("git-dep example - build %d\n", macros::BOOST_VERSION);
     demo_optional();
     demo_json();
     demo_version();
