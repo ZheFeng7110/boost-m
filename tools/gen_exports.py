@@ -2083,8 +2083,11 @@ def main() -> int:
     for line in problems:
         print("facade: " + line)
     if problems:
-        print("error: {} facade problem(s)".format(len(problems)),
-              file=sys.stderr)
+        # stdout, not stderr: tools/ci/check_cache_drift.py reads this as
+        # the last line of the merged output to tell a facade-only failure
+        # from a crash. Piped stdout is block-buffered and flushed at exit,
+        # so on stderr this line would come out before the facade: lines.
+        print("error: {} facade problem(s)".format(len(problems)))
         return 1
     return rc
 

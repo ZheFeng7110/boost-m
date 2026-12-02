@@ -303,7 +303,12 @@ def summarize(src, run_url):
             continue
         lines = report.read_text(encoding="utf-8").splitlines()
         if len(lines) > ISSUE_DIFF_LINES:
-            lines = lines[:ISSUE_DIFF_LINES] + ["```", "(truncated)"]
+            lines = lines[:ISSUE_DIFF_LINES]
+            # Close the ```diff block only when the cut falls inside one:
+            # an unpaired fence would turn the rest of the issue into code.
+            if sum(l.startswith("```") for l in lines) % 2:
+                lines.append("```")
+            lines.append("(truncated)")
         block = ["", "<details><summary>{}: diff excerpt</summary>".format(
             s["os"]), ""] + lines + ["", "</details>"]
         text = "\n".join(block)

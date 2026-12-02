@@ -2,9 +2,10 @@
 regeneration (A), a cold one (B) and the committed files (C).
 
 The generator, the audit and the git steps are mocked out: these tests need
-neither clang nor the MinGW sysroot. What they pin down is the verdict, above
-all the ``cache_drift`` output the workflow reads to decide whether the cold
-cache replaces the restored one."""
+neither clang nor the MinGW sysroot. What they pin down is which generator
+exits count as a result, and the verdict, above all the ``cache_drift``
+output the workflow reads to decide whether the cold cache replaces the
+restored one."""
 import io
 import json
 import os
@@ -222,13 +223,44 @@ class SummarizeTests(TempDirTest):
         self.assertIn("<details><summary>macOS: diff excerpt</summary>\n\n"
                       "## Committed\nmacos excerpt\n\n</details>", body)
 
-    def test_long_report_is_truncated(self):
-        n = ccd.ISSUE_DIFF_LINES
+    @staticmethod
+    def section(title, lib, diff_lines):
+        """One section of report.md, laid out as check() writes it."""
+        return ([title, "", "Libraries: " + lib, "", "```diff"] +
+                ["+line {}".format(i) for i in range(diff_lines)] +
+                ["```", ""])
+
+    def excerpt(self, report):
         self.leg("cache-drift-Linux", status("Linux", cache=["heap"]),
-                 report=["line {}".format(i) for i in range(n + 50)])
+                 report=report)
         body = ccd.summarize(self.tmp, "URL")
-        self.assertIn("line {}\n```\n(truncated)\n".format(n - 1), body)
-        self.assertNotIn("line {}\n".format(n), body)
+        excerpt = body.split("<details>", 1)[1]
+        # Every fence is paired, so the issue text after it stays text.
+        self.assertEqual(sum(l.startswith("```")
+                             for l in excerpt.splitlines()) % 2, 0)
+        return excerpt
+
+    def test_long_report_cut_inside_a_diff_block(self):
+        n = ccd.ISSUE_DIFF_LINES
+        report = self.section("## Cache drift (A != B)", "heap", n + 50)
+        excerpt = self.excerpt(report)
+        last = report[n - 1]
+        self.assertIn("\n{}\n```\n(truncated)\n\n</details>".format(last),
+                      excerpt)
+        self.assertNotIn("\n{}\n".format(report[n]), excerpt)
+
+    def test_long_report_cut_between_diff_blocks(self):
+        n = ccd.ISSUE_DIFF_LINES
+        # The first section ends 4 lines before the cut, which falls between
+        # the second section's "Libraries:" line and its ```diff fence.
+        report = (self.section("## Cache drift (A != B)", "heap", n - 11) +
+                  self.section("## Audit cache drift (A != B)", "core", 50))
+        self.assertEqual(report[n - 4:n + 1],
+                         ["## Audit cache drift (A != B)", "",
+                          "Libraries: core", "", "```diff"])
+        excerpt = self.excerpt(report)
+        self.assertIn("\nLibraries: core\n\n(truncated)\n\n</details>",
+                      excerpt)
 
     def test_length_budget_omits_further_excerpts(self):
         line = "x" * 400
@@ -256,6 +288,127 @@ class SummarizeTests(TempDirTest):
         self.assertEqual(out.getvalue(), ccd.summarize(self.tmp, "U"))
 
 
+class FakeProc:
+    """What generate() and audit() use of a subprocess.Popen."""
+
+    def __init__(self, lines, rc):
+        self.stdout = iter(lines)
+        self.rc = rc
+
+    def wait(self):
+        return self.rc
+
+
+class GenerateTests(TempDirTest):
+    """generate() with gen_exports.py, its snapshot and git mocked: which
+    exits it lets through and what it does with the output."""
+
+    FILES = {"generated/exports/heap.inc": b"heap\n"}
+
+    def run_generate(self, lines, rc):
+        self.commands = []
+
+        def popen(command, **kwargs):
+            self.commands.append((command, kwargs))
+            return FakeProc(lines, rc)
+
+        with mock.patch.object(ccd.subprocess, "Popen", side_effect=popen), \
+                mock.patch.object(gen_exports, "_snapshot",
+                                  return_value=dict(self.FILES)) as snap, \
+                mock.patch.object(verify_generated, "git") as git, \
+                redirect_stdout(io.StringIO()):
+            self.snap, self.git = snap, git
+            return ccd.generate("A-cached", self.tmp)
+
+    def assert_restored(self):
+        self.snap.assert_called_once_with(ccd.ROOT)
+        self.assertEqual([c.args for c in self.git.call_args_list],
+                         [("checkout", "--", "generated"),
+                          ("clean", "-fdq", "--", "generated")])
+
+    def assert_fails(self, lines, rc):
+        with self.assertRaises(SystemExit) as cm:
+            self.run_generate(lines, rc)
+        self.assertEqual(str(cm.exception), "[A-cached] gen_exports.py "
+                         "failed with exit code {}".format(rc))
+        # Partial output is neither read nor taken for drift.
+        self.snap.assert_not_called()
+
+    def test_success(self):
+        lines = ["heap: 12 exported\n", "wrote generated/exports\n"]
+        self.assertEqual(self.run_generate(lines, 0), (self.FILES, 0))
+        [(command, kwargs)] = self.commands
+        self.assertEqual(command, [sys.executable,
+                                   str(ccd.TOOLS / "gen_exports.py")])
+        self.assertEqual(kwargs["cwd"], ccd.ROOT)
+        self.assert_restored()
+        self.assertEqual((self.tmp / "logs" / "A-cached.log")
+                         .read_text(encoding="utf-8"), "".join(lines))
+
+    def test_facade_problems_are_let_through(self):
+        # gen_exports.py's last words when only facades are wrong; trailing
+        # blank lines do not count.
+        lines = ["wrote generated/exports\n",
+                 "facade: boost/heap.cppm: missing import\n",
+                 "error: 1 facade problem(s)\n", "\n", "  \n"]
+        self.assertEqual(self.run_generate(lines, 1), (self.FILES, 1))
+        self.assert_restored()
+
+    def test_other_failure_stops_the_run(self):
+        self.assert_fails(["Traceback (most recent call last):\n",
+                           "KeyError: 'heap'\n"], 1)
+        self.assert_fails([], 2)
+
+    def test_facade_message_must_be_the_last_line(self):
+        self.assert_fails(["error: 1 facade problem(s)\n",
+                           "Traceback (most recent call last):\n",
+                           "OSError: disk full\n"], 1)
+
+
+class AuditTests(TempDirTest):
+    """audit() with gen_audit.py mocked."""
+
+    def run_audit(self, rc):
+        self.commands = []
+
+        def popen(command, **kwargs):
+            self.commands.append((command, kwargs))
+            dest = Path(command[command.index("--out") + 1])
+            dest.mkdir(parents=True)
+            for lib in ("heap", "core"):
+                (dest / (lib + ".txt")).write_bytes(lib.encode() + b" ok\n")
+            (dest / "notes.log").write_text("not a report")
+            return FakeProc(["audited 2 libraries\n"], rc)
+
+        # check() always runs generate(), which creates logs/, first.
+        (self.tmp / "logs").mkdir(exist_ok=True)
+        with mock.patch.object(ccd.subprocess, "Popen", side_effect=popen), \
+                redirect_stdout(io.StringIO()):
+            return ccd.audit("B-cold", self.tmp)
+
+    def test_reports(self):
+        dest = self.tmp / "work" / "audit-B-cold"
+        dest.mkdir(parents=True)
+        (dest / "stale.txt").write_text("from an earlier run")
+        self.assertEqual(self.run_audit(0), {
+            "target/gen/audit/core.txt": b"core ok\n",
+            "target/gen/audit/heap.txt": b"heap ok\n"})
+        [(command, kwargs)] = self.commands
+        self.assertEqual(command, [sys.executable,
+                                   str(ccd.TOOLS / "gen_audit.py"),
+                                   "--out", str(dest)])
+        self.assertEqual(kwargs["cwd"], ccd.ROOT)
+        self.assertEqual((self.tmp / "logs" / "B-cold-audit.log")
+                         .read_text(encoding="utf-8"),
+                         "audited 2 libraries\n")
+
+    def test_failure_stops_the_run(self):
+        with self.assertRaises(SystemExit) as cm:
+            self.run_audit(1)
+        self.assertEqual(str(cm.exception),
+                         "[B-cold] gen_audit.py failed with exit code 1")
+
+
 COMMITTED = {
     "generated/exports/heap.inc": b"heap\n",
     "generated/exports/core.inc": b"core\n",
@@ -280,10 +433,13 @@ class CheckTests(TempDirTest):
     def restore_cache(self, *libs):
         """The cache entries actions/cache restored."""
         self.cache.mkdir(parents=True)
+        self.restored = {}
         for lib in libs:
             for kind in ("skip", "gate", "audit"):
-                (self.cache / "{}.{}.json".format(lib, kind)).write_text(
-                    "restored " + lib, encoding="utf-8")
+                name = "{}.{}.json".format(lib, kind)
+                self.restored[name] = "restored " + lib
+                (self.cache / name).write_text(self.restored[name],
+                                               encoding="utf-8")
 
     def run_check(self, cached=COMMITTED, cold=COMMITTED,
                   committed=COMMITTED, audit_cached=AUDIT, audit_cold=AUDIT,
@@ -305,8 +461,9 @@ class CheckTests(TempDirTest):
                             .write_text("cold " + lib, encoding="utf-8")
             # The work tree has the restored cache as it was before A.
             if label == "A-cached" and self.cache.is_dir():
-                self.assertTrue((self.out / "work" / "cache-restored")
-                                .is_dir())
+                copy = self.out / "work" / "cache-restored"
+                self.assertEqual({p.name: p.read_text(encoding="utf-8")
+                                  for p in copy.iterdir()}, self.restored)
             return runs[label]
 
         def audit(label, out):
@@ -358,7 +515,8 @@ class CheckTests(TempDirTest):
         self.assertEqual(self.status["clang"], "clang version 22.1.8")
         self.assertEqual(self.status["clang_command"], ["clang++", "-x"])
         self.assertEqual(self.status["restored_entries"], 2)
-        # A facade problem fails gen_exports.py without making it drift.
+        # A facade problem fails gen_exports.py without making it drift
+        # (generate() lets that exit through: GenerateTests).
         self.assertEqual(self.status["exit_codes"],
                          {"A-cached": 1, "B-cold": 1})
         # A runs on the restored cache, B on an empty one.
@@ -415,9 +573,15 @@ class CheckTests(TempDirTest):
         self.assertEqual(self.status["audit_drift_libs"], ["core"])
         self.assertTrue((self.out / "audit-cache-vs-cold.diff").is_file())
         self.assertFalse((self.out / "cache-vs-cold.diff").exists())
-        self.assertEqual(
-            sorted(p.name for p in (self.out / "evidence" / "cold").iterdir()),
-            ["core.audit.json", "core.gate.json", "core.skip.json"])
+        # Both versions of the drifting library's entries, and only those.
+        for side, text in (("restored", "restored core"),
+                           ("cold", "cold core")):
+            d = self.out / "evidence" / side
+            self.assertEqual(sorted(p.name for p in d.iterdir()),
+                             ["core.audit.json", "core.gate.json",
+                              "core.skip.json"])
+            for p in d.iterdir():
+                self.assertEqual(p.read_text(encoding="utf-8"), text, p.name)
         self.assertIn("## Audit cache drift (A != B)",
                       (self.out / "report.md").read_text(encoding="utf-8"))
 
