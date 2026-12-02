@@ -24,6 +24,10 @@ concurrency:
 jobs:
   cache-drift:
     name: cache drift (${{ matrix.os }})
+    # The nightly run belongs to the upstream repository only: forks would
+    # spend three runners a night on it. A fork can still run it by hand.
+    # Skipping this job also skips the report job.
+    if: ${{ github.event_name != 'schedule' || github.repository == 'mcpplibs/boost-m' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     strategy:
