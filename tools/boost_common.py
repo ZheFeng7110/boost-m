@@ -126,7 +126,6 @@ LIBS_T2 = [
 # M12 T1b (boost-mcpp-all-libs-features-plan.md §2/§4): heavy-template
 # header-only opt-in libraries. All twelve ship no src/ TU (verified:
 # header-only upstream too), so their features are module-interface-only.
-# opt-in: NOT in DEFAULT_CANDIDATES (plan §5.2 keeps the lean 18-lib core).
 # asio lands here as a module of its own (its detail surface was already
 # reachable through cobalt/process since M11, guarded by WIN32_LEAN_AND_MEAN
 # in CLANG_ARGS). compute/mysql/redis moved to T4 (user decision 2026-09-03):

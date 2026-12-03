@@ -23,7 +23,7 @@ the opt-in libraries and their tests would fail (plan §1.8 describes exactly
 this feature-only shape; M8 keeps the base globs so the full test suite is
 green by default, and `--features all` / per-group runs remain additive).
 `mcpp build` (build mode) runs the DROP, so only active features' globs compile
-— that is where the default-features selection actually takes effect. See
+— that is where the feature selection actually takes effect. See
 .agents/docs/2026-08-15-m8-mcpp-features-infra.md §1.1/§2.
 
 Exception — FEATURE_ONLY_SOURCES: the unit_test_framework TU globs are
@@ -102,19 +102,8 @@ def module_name(lib):
         return ""
     return MODULE_PREFIX + "." + lib
 
-# Default feature set = 18-lib closure (plan §3.2). The closure is computed from
-# .deps below and asserted to be closed before writing; this is the candidate list.
-# C5 (2026-09-09, plan .agents/plan/2026-09-09-boost-version-module-promotion.md):
-# `version` joins the default candidates. Before C5, the BOOST_VERSION /
-# BOOST_LIB_VERSION constexprs lived on `boost.core` (M3 re-homing); the move
-# to a dedicated `boost.version` module keeps them visible to every default
-# consumer without depending on `core`. `version` has no .deps edges, so the
-# closure expands by exactly one.
-DEFAULT_CANDIDATES = [
-    "any", "algorithm", "chrono", "core", "filesystem", "io", "iterator",
-    "json", "mp11", "optional", "range", "regex", "system", "thread",
-    "tuple", "type_traits", "variant", "variant2", "version",
-]
+# No `default` feature: most consumers name the libraries they import, so a
+# bare dependency enables nothing and every selection is explicit.
 
 # Compiled libraries: feature sources = .cppm + these TU globs.
 COMPILED_TU_GLOBS = {
@@ -315,7 +304,7 @@ FEATURE_FLAGS = {
 #              TU of the package or the module ODRs)
 #   sources  — extra TU globs compiled only while the feature is active
 #   flags    — [{glob, defines?, cxxflags?}] private per-TU build flags
-#   implies  — base library features pulled in (so default-features=false works)
+#   implies  — base library features pulled in (so one feature alone builds)
 #   arch     — restrict activation to one mcpp::target_arch() value; build.mcpp
 #              refuses the feature elsewhere (e.g. `-mavx2` is x86-only)
 #
@@ -435,8 +424,8 @@ def module_imports(lib):
     An interface that names another module requires that module's feature at
     build time, so the edges `export import` states are authoritative; the
     generated .deps hints add body-only references that no import line shows.
-    Keeping both is what makes `default-features = false, features = ["x"]`
-    build: without the import edges, x's own imports would be missing."""
+    Keeping both is what makes `features = ["x"]` alone build: without the
+    import edges, x's own imports would be missing."""
     p = ROOT / "src" / (lib + ".cppm")
     if not p.exists():
         return set()
@@ -496,37 +485,6 @@ def all_sources():
     return out
 
 
-def dep_edges():
-    """{lib: set(lib)} — .cppm import edges, .deps body edges, hand pins."""
-    graph = {lib: (deps_of(lib) | module_imports(lib)) for lib in LIBS}
-    for lib, extra in EXTRA_IMPLIES.items():
-        graph.setdefault(lib, set()).update(extra)
-    return graph
-
-
-def default_closure(candidates):
-    """Candidates + their implies closure (within the full lib set)."""
-    graph = dep_edges()
-    active = set(candidates)
-    changed = True
-    while changed:
-        changed = False
-        for lib in list(active):
-            for dep in graph[lib]:
-                if dep not in active:
-                    active.add(dep)
-                    changed = True
-    return [lib for lib in LIBS if lib in active]
-
-
-def assert_closed(closure):
-    graph = dep_edges()
-    missing = sorted({d for lib in closure for d in graph[lib]} - set(closure))
-    if missing:
-        raise SystemExit(
-            "default closure not closed; missing implies: {}".format(missing))
-
-
 def _flags_toml(flags):
     return "[{}]".format(", ".join(
         '{{ glob = "{}", defines = [{}] }}'.format(
@@ -561,14 +519,8 @@ def _profile_table(p):
 
 
 def render_toml_block():
-    closure = default_closure(DEFAULT_CANDIDATES)
-    assert_closed(closure)
-    optin = [lib for lib in LIBS if lib not in closure]
-
     lines = [GEN_START]
     lines.append("[features]")
-    lines.append("default = [{}]".format(
-        ", ".join('"{}"'.format(feature_name(l)) for l in closure)))
     module_libs = [l for l in LIBS if l not in COMPILED_INCLUDE_ONLY]
     lines.append("all-modules = {{ implies = [{}] }}".format(
         ", ".join('"{}"'.format(feature_name(l)) for l in module_libs)))
@@ -651,15 +603,10 @@ def write_committed():
     write_if_changed(FEATURES_LST, "\n".join(feature_names) + "\n")
     write_if_changed(MODULES_LST, render_modules_lst())
     write_if_changed(PROFILES_LST, render_profiles_lst())
-    closure = default_closure(DEFAULT_CANDIDATES)
-    print("wrote {}{} with {} features; default={} opt-in={}".format(
-        MCPP_TOML, "" , len(LIBS), ",".join(closure),
-        ",".join(l for l in LIBS if l not in closure)))
+    print("wrote {} with {} features".format(MCPP_TOML, len(LIBS)))
     print("wrote {} ({} libs)".format(FEATURES_LST, len(LIBS)))
     print("wrote {} ({} module entries)".format(MODULES_LST, len(LIBS) - len(COMPILED_INCLUDE_ONLY)))
     print("wrote {} ({} profiles)".format(PROFILES_LST, len(PROFILE_FEATURES)))
-    print("default closure: {}".format(" ".join(closure)))
-    print("opt-in: {}".format(" ".join(l for l in LIBS if l not in closure)))
 
 
 def check_committed():

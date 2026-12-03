@@ -5,7 +5,9 @@
 #
 # The dependency is a local path dep: examples/basic/ is not a workspace member,
 # it consumes the repo root package `mcpplibs.mwrap.boost` exactly like an
-# external project, with the default feature set (filesystem + json + regex).
+# external project. The manifest names the libraries the demo imports (system,
+# the rest of their closure, comes in through `implies`) and `macros` for the
+# version constants it prints.
 [package]
 name        = "boost-example"
 version     = "0.1.0"
@@ -13,4 +15,4 @@ description = "Example consumer: import mcpplibs.mwrap.boost; (filesystem + json
 license     = "Apache-2.0"
 
 [dependencies]
-mcpplibs.mwrap.boost = { path = "../.." }
+mcpplibs.mwrap.boost = { path = "../..", features = ["filesystem", "json", "regex", "macros"] }

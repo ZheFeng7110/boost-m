@@ -8,22 +8,17 @@ Boost 1.92.0 被封装为 C++23 具名模块。导入模块即可替代该库的
 ## 1. 依赖声明
 
 ```toml
-# The default feature set (51-library closure)
+# The libraries you import (their `implies` closure comes along)
 [dependencies]
-mcpplibs.mwrap.boost = "1.92.0"
-
-# A specific set; default-features = false stops this edge from also pulling
-# the default closure in
-[dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["optional", "json"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["optional", "json"] }
 
 # Everything with a module interface
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["all-modules"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["all-modules"] }
 
 # From the repository at the immutable release tag
 [dependencies]
-mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.92.0", default-features = false, features = ["optional"] }
+mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.92.0", features = ["optional"] }
 ```
 
 版本方案：首个 mwrap 版本即上游版本 `1.92.0`。仅涉及封装层的修复追加修订号 `1.92.0.1`，且永不发布 `1.92.0.0`（其排序结果与 `1.92.0` 相同）。仓库标签使用另一套序列 `mwrap-<version>`；旧的 `ZheFeng7110.boost` 版本与标签不再复用。
@@ -80,7 +75,7 @@ BOOST_SCOPE_EXIT(void) { /* ... */ } BOOST_SCOPE_EXIT_END
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["log"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["log"] }
 ```
 
 ```cpp
@@ -131,20 +126,11 @@ static_assert(mcpplibs::mwrap::boost::macros::BOOST_VERSION == raw_version);
 
 | 特征 | 作用 |
 |---|---|
-| `default` | 51 个库构成的闭包（见下文） |
 | `all-modules` | 全部 118 个模块条目（117 个库接口 + `macros`）；不含 `log`，不含 `unit-test-framework` |
 | `macros`、`version` | 映射模块及其薄重导出 |
 | `backend-log-avx2`、`backend-log-ssse3` | 构建期的 Boost.Log dump 实现，仅限 x86_64，每条轴各择其一 |
 
-默认闭包沿模块导入边闭合：
-`optional variant variant2 any core container-hash mp11 type-traits algorithm
-iterator range io endian tuple system filesystem regex thread chrono json array
-assert bind compat concept-check config conversion dynamic-bitset function
-functional integer intrusive lambda lexical-cast move multi-array ratio
-smart-ptr throw-exception tokenizer type-index units utility winapi atomic
-container date-time math random serialization numeric version macros`。
-
-特征在各依赖边上可累加。某条边上的 `default-features = false` 只关闭该边本来会请求的默认集合：其他边仍可再次请求默认特征，而显式特征总是生效。启用某特征会追加其 `implies` 闭包，因此选中一个库时，拉取的正好是该库接口所导入的内容。
+特征在各依赖边上可累加。启用某特征会追加其 `implies` 闭包，因此选中一个库时，拉取的正好是该库接口所导入的内容。
 
 ### 4.1 构建期配置档
 
@@ -152,7 +138,7 @@ container date-time math random serialization numeric version macros`。
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, backend = "log-avx2" }
+mcpplibs.mwrap.boost = { version = "1.92.0", backend = "log-avx2" }
 ```
 
 ## 5. 平台、ABI 与运行时
@@ -212,7 +198,7 @@ clang-msvc 上有两个影响模块的 clang 缺陷（llvm 22.1.8 与 23.1.3 均
 受测的构建工具固定在 `.xlings.json` 中（`mcpp 2026.11.27.1`）；CI 在每条组合上运行同一固定版本。生成（重新生成导出列表或审计头文件）还需要 `.xlings.json` 中固定的 clang++ 23.1.3，以及 `tools/` 下固定的 MinGW sysroot；普通消费者只使用已提交的生成文件。
 
 ```sh
-mcpp build                      # default feature closure
+mcpp build --features optional  # build the selected features
 mcpp test                       # every tests/*.cpp as its own program
 mcpp test optional              # one test by pattern
 mcpp test --features unit-test-framework   # compiled Boost.Test form

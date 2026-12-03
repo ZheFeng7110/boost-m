@@ -37,7 +37,7 @@ mcpp run
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["optional"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["optional"] }
 ```
 
 ```cpp
@@ -57,14 +57,12 @@ feature 名一律小写 kebab-case；模块后缀保留 Boost 自己的分组拼
 
 | Feature | 作用 |
 |---|---|
-| `default` | 51 库基线闭包（纯头核心 + filesystem/regex/thread/chrono/json/serialization） |
 | `all-modules` | 全部模块接口（118 个）；`log`、`unit-test-framework` 仍需显式启用 |
 | `macros` | 宏常量映射模块；`version` 会重新导出它 |
 | `log`、`unit-test-framework` | 无模块的编译库：直接 include 上游头文件 |
 | `backend-log-avx2`、`backend-log-ssse3` | 构建期 Boost.Log dump 实现（仅 x86_64，同轴互斥） |
 
-feature 在多条依赖边上做加法并集：某条边写 `default-features = false` 只关闭这条边请求的默认集，
-不会撤销另一条边启用的集合。
+列出要导入的库即可，各库会带上自己的 `implies` 闭包。feature 在多条依赖边上做加法并集。
 
 ## 测试与平台
 

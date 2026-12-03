@@ -12,22 +12,17 @@ namespace exists only for the macro mappings described below.
 ## 1. Dependency declaration
 
 ```toml
-# The default feature set (51-library closure)
+# The libraries you import (their `implies` closure comes along)
 [dependencies]
-mcpplibs.mwrap.boost = "1.92.0"
-
-# A specific set; default-features = false stops this edge from also pulling
-# the default closure in
-[dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["optional", "json"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["optional", "json"] }
 
 # Everything with a module interface
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["all-modules"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["all-modules"] }
 
 # From the repository at the immutable release tag
 [dependencies]
-mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.92.0", default-features = false, features = ["optional"] }
+mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.92.0", features = ["optional"] }
 ```
 
 Version scheme: the first mwrap release is the upstream version, `1.92.0`. A
@@ -103,7 +98,7 @@ interface. Enable the feature and include the upstream headers:
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["log"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["log"] }
 ```
 
 ```cpp
@@ -171,24 +166,12 @@ spelling, so feature `type-traits` enables `mcpplibs.mwrap.boost.type_traits`.
 
 | Feature | Effect |
 |---|---|
-| `default` | 51-library closure (see below) |
 | `all-modules` | All 118 module entries (117 library interfaces + `macros`); not `log`, not `unit-test-framework` |
 | `macros`, `version` | The mapping module and its thin re-export |
 | `backend-log-avx2`, `backend-log-ssse3` | Build-time Boost.Log dump implementation, x86_64 only, one per axis |
 
-The default closure is closed over the module import edges:
-`optional variant variant2 any core container-hash mp11 type-traits algorithm
-iterator range io endian tuple system filesystem regex thread chrono json array
-assert bind compat concept-check config conversion dynamic-bitset function
-functional integer intrusive lambda lexical-cast move multi-array ratio
-smart-ptr throw-exception tokenizer type-index units utility winapi atomic
-container date-time math random serialization numeric version macros`.
-
-Features are additive across dependency edges. `default-features = false` on one
-edge only closes the default set that edge would have requested: another edge may
-request defaults again, and explicit features always activate. Enabling a feature
-adds its `implies` closure, so selecting one library pulls exactly what its
-interface imports.
+Features are additive across dependency edges. Enabling a feature adds its `implies` closure, so
+selecting one library pulls exactly what its interface imports.
 
 ### 4.1 Build-time profiles
 
@@ -201,7 +184,7 @@ a diagnostic naming the features.
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, backend = "log-avx2" }
+mcpplibs.mwrap.boost = { version = "1.92.0", backend = "log-avx2" }
 ```
 
 ## 5. Platforms, ABI and runtime
@@ -310,7 +293,7 @@ pinned MinGW sysroot under `tools/`; ordinary consumers only use the committed
 generated files.
 
 ```sh
-mcpp build                      # default feature closure
+mcpp build --features optional  # build the selected features
 mcpp test                       # every tests/*.cpp as its own program
 mcpp test optional              # one test by pattern
 mcpp test --features unit-test-framework   # compiled Boost.Test form

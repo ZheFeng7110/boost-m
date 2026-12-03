@@ -1,8 +1,7 @@
 // boost-example-git-dep — consumer demo: git dep + selective features.
 //
-// The manifest closes default features off and opts in to exactly three
-// libraries (optional / json / version), so only those module interfaces are
-// built — `import mcpplibs.mwrap.boost;` re-exports precisely the activated set (empty
+// The manifest opts in to exactly three libraries (optional / json /
+// version), so only those module interfaces are built — `import mcpplibs.mwrap.boost;` re-exports precisely the activated set (empty
 // closures are also legal, but here it is non-empty).
 // No `#include <boost/...>` anywhere — everything comes from the module layer.
 import std;

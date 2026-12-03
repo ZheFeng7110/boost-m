@@ -39,7 +39,7 @@ In an existing project:
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["optional"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["optional"] }
 ```
 
 ```cpp
@@ -59,14 +59,13 @@ grouping spelling (`type-traits` enables `mcpplibs.mwrap.boost.type_traits`).
 
 | Feature | Purpose |
 |---|---|
-| `default` | The 51-library baseline closure (header-only core + filesystem/regex/thread/chrono/json/serialization) |
 | `all-modules` | Every module interface (118 entries); `log` and `unit-test-framework` stay explicit |
 | `macros` | The mapped macro constants module; `version` re-exports it |
 | `log`, `unit-test-framework` | Compiled libraries with no module: include the upstream headers |
 | `backend-log-avx2`, `backend-log-ssse3` | Build-time Boost.Log dump implementation (x86_64 only, mutually exclusive) |
 
-Features are additive across dependency edges: `default-features = false` on one
-edge does not cancel a set another edge requested.
+List the libraries you import; each brings its `implies` closure. Features are
+additive across dependency edges.
 
 ## Tests and platforms
 
