@@ -6,12 +6,18 @@
 // known answer.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
-// math before std: see tests/math/doc_sf.cpp (with std imported first on
-// windows-llvm-msvc, clang merges MSVC's ppltasks _GetStaticAmbientSchedulerRef
-// into two copies of its static so std::async in naive_monte_carlo /
-// daubechies_wavelet reads a null scheduler; llvm/llvm-project#221548).
-import mcpplibs.mwrap.boost.math;
+#ifdef _MSC_VER
+// MSVC's <future> (ppltasks) defines inline _GetStaticAmbientSchedulerRef with
+// a static pointer initialized in a call_once lambda. When both `std` and
+// `mcpplibs.mwrap.boost.math`'s GMF supply it, clang on windows-llvm-msvc can
+// split the static across the merged function and lambda
+// (llvm/llvm-project#221548), so std::async in naive_monte_carlo reads a null
+// scheduler regardless of import order. Including <future> first gives the TU
+// a single local definition before either module is imported.
+#include <future>
+#endif
 import std;
+import mcpplibs.mwrap.boost.math;
 
 namespace bm = boost::math;
 

@@ -6,8 +6,8 @@
 - [ ] **windows-llvm-msvc 上两个 clang 模块缺陷的绕过**（原因见
   [记录](../2026-11-18-windows-msvc-module-crashes-analysis.md)）。llvm/llvm-project#114075 合入后，删去
   `tools/port_tests/helpers/asio.hpp`（及重新生成的 `tests/asio/*.cpp`）与 `tests/cobalt/doc.cpp` 中补全
-  CatchableType 的 throw；ppltasks 局部静态变量合并的缺陷修好后，`tests/math/doc_sf.cpp` 与
-  `tests/math/doc_numerics.cpp` 可恢复 `import std` 在前。两处都要在 Windows 上确认。
+  CatchableType 的 throw；ppltasks 局部静态变量合并的缺陷修好后，`tests/math/doc_sf.cpp` 可恢复
+  `import std` 在前，`tests/math/doc_numerics.cpp` 可删去 `_MSC_VER` 下的 `#include <future>`。两处都要在 Windows 上确认。
 - [x] **aarch64 Linux 上 `ooura_fourier_cos<double>` 返回 NaN**：上游问题，与封装层无关。该腿以
   musl 为 C 库，musl 的 113 位 `expl`/`expm1l`/`log1pl` 直接调用 `double` 版本，最后一个小节点上
   `exp(-eta)` 溢出成 `inf`，权重成为 NaN 而节点为 0，被收入求和；sine 版因 `node <= 0` 即停而不受影响。
