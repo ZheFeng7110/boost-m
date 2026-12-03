@@ -5,6 +5,15 @@
 # (tools/ci/check_cache_drift.py). On drift the job fails, uploads the
 # evidence, saves the cold cache over the stale one, and the report job opens
 # or updates the `cache-drift` issue.
+#
+# Pull requests do not run this workflow (too slow, and drift depends on the
+# cache's history). tools/tests/test_check_cache_drift.py in
+# verify-scripts.yml unit-tests the driver instead, with the generator, the
+# audit and git mocked: which generator exits count as a result, the diffs,
+# affected libraries and evidence, status.json, the GITHUB_OUTPUT flags and
+# the issue body. Not covered there: real generator runs, the driver's
+# --out handling, and this file's step conditions, artifacts and report job;
+# those still need a workflow_dispatch run to check.
 name: Check Script Cache Drift
 
 env:
