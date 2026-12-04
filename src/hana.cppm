@@ -3,7 +3,10 @@
 module;
 #include <boost/hana.hpp>
 #include <boost/hana/experimental/printable.hpp>
+// boost/hana/experimental/type_name.hpp #errors outside Clang/GCC (no MSVC support).
+#if defined(BOOST_HANA_CONFIG_CLANG) || defined(BOOST_HANA_CONFIG_GCC)
 #include <boost/hana/experimental/type_name.hpp>
+#endif
 #include <boost/hana/experimental/types.hpp>
 #include <boost/hana/experimental/view.hpp>
 #include <boost/hana/ext/boost.hpp>

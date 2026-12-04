@@ -1171,6 +1171,23 @@ names = [
 ]
 
 # --------------------------------------------------------------------------
+# hana
+
+[[hana.guard]]
+if = "defined(BOOST_HANA_CONFIG_CLANG) || defined(BOOST_HANA_CONFIG_GCC)"
+reason = '''
+boost/hana/experimental/type_name.hpp #errors outside BOOST_HANA_CONFIG_CLANG
+and BOOST_HANA_CONFIG_GCC (no MSVC support); src/hana.cppm guards its include
+under the same condition.
+'''
+names = [
+    "boost::hana::experimental::type_name",
+    "boost::hana::experimental::detail::cstring",
+    "boost::hana::experimental::detail::type_name_impl1",
+    "boost::hana::experimental::detail::type_name_impl2",
+]
+
+# --------------------------------------------------------------------------
 # hof
 
 [[hof.guard]]

@@ -861,17 +861,32 @@ export namespace boost { namespace hana { namespace experimental {
   using boost::hana::experimental::sliced_view_t;
   using boost::hana::experimental::transformed;
   using boost::hana::experimental::transformed_view_t;
+#if defined(BOOST_HANA_CONFIG_CLANG) || defined(BOOST_HANA_CONFIG_GCC)
+  // boost/hana/experimental/type_name.hpp #errors outside BOOST_HANA_CONFIG_CLANG
+  // and BOOST_HANA_CONFIG_GCC (no MSVC support); src/hana.cppm guards its include
+  // under the same condition.
   using boost::hana::experimental::type_name;
+#endif
   using boost::hana::experimental::types;
   using boost::hana::experimental::types_tag;
   using boost::hana::experimental::view_tag;
 }}}
 
 export namespace boost { namespace hana { namespace experimental { namespace detail {
+#if defined(BOOST_HANA_CONFIG_CLANG) || defined(BOOST_HANA_CONFIG_GCC)
+  // boost/hana/experimental/type_name.hpp #errors outside BOOST_HANA_CONFIG_CLANG
+  // and BOOST_HANA_CONFIG_GCC (no MSVC support); src/hana.cppm guards its include
+  // under the same condition.
   using boost::hana::experimental::detail::cstring;
+#endif
   using boost::hana::experimental::detail::is_view;
+#if defined(BOOST_HANA_CONFIG_CLANG) || defined(BOOST_HANA_CONFIG_GCC)
+  // boost/hana/experimental/type_name.hpp #errors outside BOOST_HANA_CONFIG_CLANG
+  // and BOOST_HANA_CONFIG_GCC (no MSVC support); src/hana.cppm guards its include
+  // under the same condition.
   using boost::hana::experimental::detail::type_name_impl1;
   using boost::hana::experimental::detail::type_name_impl2;
+#endif
   using boost::hana::experimental::detail::view_storage;
 }}}}
 
