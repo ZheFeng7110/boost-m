@@ -497,6 +497,21 @@ templates, which are exported directly; none goes through the directive.
 '''
 
 # --------------------------------------------------------------------------
+# algorithm
+
+[[algorithm.guard]]
+if = "!defined(BOOST_NO_CXX11)"
+reason = '''
+boost/algorithm/string/classification.hpp declares is_blank only under
+!defined(BOOST_NO_CXX11) (which Boost.Config defines on MSVC via
+BOOST_NO_COMPLETE_VALUE_INITIALIZATION -> BOOST_NO_CXX03 -> BOOST_NO_CXX11).
+'''
+names = [
+    "boost::is_blank",
+    "boost::algorithm::is_blank",
+]
+
+# --------------------------------------------------------------------------
 # asio
 
 [[asio.extra]]
@@ -1664,6 +1679,23 @@ lines = [
 
 # --------------------------------------------------------------------------
 # math
+
+[[math.guard]]
+if = "!defined(BOOST_MSVC)"
+reason = '''
+Under BOOST_MSVC, patches/math.patch moves lanczos_smoothing.hpp and
+finite_difference.hpp detail helpers to boost::math::differentiation::diff_detail
+to avoid C2872 ambiguity with inline namespace autodiff_v1::detail.
+'''
+names = [
+    "boost::math::differentiation::detail::acceleration_filter",
+    "boost::math::differentiation::detail::boundary_velocity_filter",
+    "boost::math::differentiation::detail::discrete_legendre",
+    "boost::math::differentiation::detail::fd_tag",
+    "boost::math::differentiation::detail::finite_difference_derivative",
+    "boost::math::differentiation::detail::interior_velocity_filter",
+    "boost::math::differentiation::detail::make_xph_representable",
+]
 
 [[math.guard]]
 if = "LDBL_MANT_DIG == 64 && LDBL_MAX_EXP == 16384"

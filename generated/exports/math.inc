@@ -1840,6 +1840,10 @@ export namespace boost { namespace math { namespace differentiation { namespace 
 }}}}}
 
 export namespace boost { namespace math { namespace differentiation { namespace detail {
+#if !defined(BOOST_MSVC)
+  // Under BOOST_MSVC, patches/math.patch moves lanczos_smoothing.hpp and
+  // finite_difference.hpp detail helpers to boost::math::differentiation::diff_detail
+  // to avoid C2872 ambiguity with inline namespace autodiff_v1::detail.
   using boost::math::differentiation::detail::acceleration_filter;
   using boost::math::differentiation::detail::boundary_velocity_filter;
   using boost::math::differentiation::detail::discrete_legendre;
@@ -1847,6 +1851,7 @@ export namespace boost { namespace math { namespace differentiation { namespace 
   using boost::math::differentiation::detail::finite_difference_derivative;
   using boost::math::differentiation::detail::interior_velocity_filter;
   using boost::math::differentiation::detail::make_xph_representable;
+#endif
 }}}}
 
 export namespace boost { namespace math { namespace differentiation { namespace reverse_mode {

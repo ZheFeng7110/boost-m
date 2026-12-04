@@ -25,7 +25,18 @@
 
 namespace boost::math::differentiation {
 
-namespace detail {
+// boost-m vendored edit: avoid MSVC C2872 ambiguity between
+// boost::math::differentiation::detail and inline namespace autodiff_v1::detail
+// when autodiff.hpp and lanczos_smoothing.hpp share a module GMF.
+#ifndef BOOST_MATH_DIFF_DETAIL_NS
+#  ifdef BOOST_MSVC
+#    define BOOST_MATH_DIFF_DETAIL_NS diff_detail
+#  else
+#    define BOOST_MATH_DIFF_DETAIL_NS detail
+#  endif
+#endif
+
+namespace BOOST_MATH_DIFF_DETAIL_NS {
 template <typename Real>
 class discrete_legendre {
   public:
@@ -274,7 +285,7 @@ public:
 
             if constexpr (std::is_same_v<Real, float> || std::is_same_v<Real, double>)
             {
-                auto interior = detail::interior_velocity_filter<long double>(n, approximation_order);
+                auto interior = BOOST_MATH_DIFF_DETAIL_NS::interior_velocity_filter<long double>(n, approximation_order);
                 m_f.resize(interior.size());
                 for (std::size_t j = 0; j < interior.size(); ++j)
                 {
@@ -283,7 +294,7 @@ public:
             }
             else
             {
-                m_f = detail::interior_velocity_filter<Real>(n, approximation_order);
+                m_f = BOOST_MATH_DIFF_DETAIL_NS::interior_velocity_filter<Real>(n, approximation_order);
                 for (auto & x : m_f)
                 {
                     x /= m_dt;
@@ -298,7 +309,7 @@ public:
                 if constexpr (std::is_same_v<Real, float> || std::is_same_v<Real, double>)
                 {
                     int64_t s = static_cast<int64_t>(i) - static_cast<int64_t>(n);
-                    auto bf = detail::boundary_velocity_filter<long double>(n, approximation_order, s);
+                    auto bf = BOOST_MATH_DIFF_DETAIL_NS::boundary_velocity_filter<long double>(n, approximation_order, s);
                     m_boundary_filters[i].resize(bf.size());
                     for (std::size_t j = 0; j < bf.size(); ++j)
                     {
@@ -308,7 +319,7 @@ public:
                 else
                 {
                     int64_t s = static_cast<int64_t>(i) - static_cast<int64_t>(n);
-                    m_boundary_filters[i] = detail::boundary_velocity_filter<Real>(n, approximation_order, s);
+                    m_boundary_filters[i] = BOOST_MATH_DIFF_DETAIL_NS::boundary_velocity_filter<Real>(n, approximation_order, s);
                     for (auto & bf : m_boundary_filters[i])
                     {
                         bf /= m_dt;
@@ -325,7 +336,7 @@ public:
             // since the resulting cost is a factor of 2, and the cost of the filters not working is hours of debugging.
             if constexpr (std::is_same_v<Real, double> || std::is_same_v<Real, float>)
             {
-                auto f = detail::acceleration_filter<long double>(n, approximation_order, 0);
+                auto f = BOOST_MATH_DIFF_DETAIL_NS::acceleration_filter<long double>(n, approximation_order, 0);
                 m_f.resize(n+1);
                 for (std::size_t i = 0; i < m_f.size(); ++i)
                 {
@@ -335,7 +346,7 @@ public:
                 for (std::size_t i = 0; i < n; ++i)
                 {
                     int64_t s = static_cast<int64_t>(i) - static_cast<int64_t>(n);
-                    auto bf = detail::acceleration_filter<long double>(n, approximation_order, s);
+                    auto bf = BOOST_MATH_DIFF_DETAIL_NS::acceleration_filter<long double>(n, approximation_order, s);
                     m_boundary_filters[i].resize(bf.size());
                     for (std::size_t j = 0; j < bf.size(); ++j)
                     {
@@ -347,7 +358,7 @@ public:
             {
                 // Given that the purpose is denoising, for higher precision calculations,
                 // the default precision should be fine.
-                auto f = detail::acceleration_filter<Real>(n, approximation_order, 0);
+                auto f = BOOST_MATH_DIFF_DETAIL_NS::acceleration_filter<Real>(n, approximation_order, 0);
                 m_f.resize(n+1);
                 for (std::size_t i = 0; i < m_f.size(); ++i)
                 {
@@ -357,7 +368,7 @@ public:
                 for (std::size_t i = 0; i < n; ++i)
                 {
                     int64_t s = static_cast<int64_t>(i) - static_cast<int64_t>(n);
-                    m_boundary_filters[i] = detail::acceleration_filter<Real>(n, approximation_order, s);
+                    m_boundary_filters[i] = BOOST_MATH_DIFF_DETAIL_NS::acceleration_filter<Real>(n, approximation_order, s);
                     for (auto & bf : m_boundary_filters[i])
                     {
                         bf /= (m_dt*m_dt);

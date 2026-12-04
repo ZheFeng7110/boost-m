@@ -110,3 +110,199 @@ index 1097ad5c..8ed4d715 100644
      std::array<Real, 3> roots = {std::numeric_limits<Real>::quiet_NaN(),
                                   std::numeric_limits<Real>::quiet_NaN(),
                                   std::numeric_limits<Real>::quiet_NaN()};
+diff --git a/upstream/boost/boost/math/differentiation/finite_difference.hpp b/upstream/boost/boost/math/differentiation/finite_difference.hpp
+index 1375bac7..b2fc9ea8 100644
+--- a/upstream/boost/boost/math/differentiation/finite_difference.hpp
++++ b/upstream/boost/boost/math/differentiation/finite_difference.hpp
+@@ -49,7 +49,18 @@
+ 
+ namespace boost{ namespace math{ namespace differentiation {
+ 
+-namespace detail {
++// boost-m vendored edit: avoid MSVC C2872 ambiguity between
++// boost::math::differentiation::detail and inline namespace autodiff_v1::detail
++// when autodiff.hpp and finite_difference.hpp share a module GMF.
++#ifndef BOOST_MATH_DIFF_DETAIL_NS
++#  ifdef BOOST_MSVC
++#    define BOOST_MATH_DIFF_DETAIL_NS diff_detail
++#  else
++#    define BOOST_MATH_DIFF_DETAIL_NS detail
++#  endif
++#endif
++
++namespace BOOST_MATH_DIFF_DETAIL_NS {
+     template<class Real>
+     Real make_xph_representable(Real x, Real h)
+     {
+@@ -81,7 +92,7 @@ Real complex_step_derivative(const F f, Real x)
+     return f(complex<Real>(x, step)).imag()*inv_step;
+ }
+ 
+-namespace detail {
++namespace BOOST_MATH_DIFF_DETAIL_NS {
+ 
+    template <unsigned>
+    struct fd_tag {};
+@@ -100,7 +111,7 @@ namespace detail {
+       // Since this factor is invariant under the scaling f -> kf, then we are somewhat justified in approximating it by 1.
+       // This approximation will get better as we move to higher orders of accuracy.
+       Real h = 2 * sqrt(eps);
+-      h = detail::make_xph_representable(x, h);
++      h = BOOST_MATH_DIFF_DETAIL_NS::make_xph_representable(x, h);
+ 
+       Real yh = f(x + h);
+       Real y0 = f(x);
+@@ -128,7 +139,7 @@ namespace detail {
+       // See the previous discussion to understand determination of h and the error bound.
+       // Series[(f[x+h] - f[x-h])/(2*h), {h, 0, 4}]
+       Real h = pow(3 * eps, static_cast<Real>(1) / static_cast<Real>(3));
+-      h = detail::make_xph_representable(x, h);
++      h = BOOST_MATH_DIFF_DETAIL_NS::make_xph_representable(x, h);
+ 
+       Real yh = f(x + h);
+       Real ymh = f(x - h);
+@@ -154,7 +165,7 @@ namespace detail {
+       const Real eps = (numeric_limits<Real>::epsilon)();
+       // Error bound ~eps^4/5
+       Real h = pow(Real(11.25)*eps, static_cast<Real>(1) / static_cast<Real>(5));
+-      h = detail::make_xph_representable(x, h);
++      h = BOOST_MATH_DIFF_DETAIL_NS::make_xph_representable(x, h);
+       Real ymth = f(x - 2 * h);
+       Real yth = f(x + 2 * h);
+       Real yh = f(x + h);
+@@ -187,7 +198,7 @@ namespace detail {
+       // Error bound ~eps^6/7
+       // Error: h^6f^(7)(x)/140 + 5|f(x)|eps/h
+       Real h = pow(eps / 168, static_cast<Real>(1) / static_cast<Real>(7));
+-      h = detail::make_xph_representable(x, h);
++      h = BOOST_MATH_DIFF_DETAIL_NS::make_xph_representable(x, h);
+ 
+       Real yh = f(x + h);
+       Real ymh = f(x - h);
+@@ -223,7 +234,7 @@ namespace detail {
+       // Series[(f[x+h]-f[x-h])*(4/5) + (1/5)*(f[x-2*h] - f[x+2*h]) + (4/105)*(f[x+3*h] - f[x-3*h]) + (1/280)*(f[x-4*h] - f[x+4*h]), {h, 0, 9}]
+       // If we used Kahan summation, we could get the max error down to h^8|f^(9)(x)|/630 + |f(x)|eps/h.
+       Real h = pow(Real(551.25)*eps, static_cast<Real>(1) / static_cast<Real>(9));
+-      h = detail::make_xph_representable(x, h);
++      h = BOOST_MATH_DIFF_DETAIL_NS::make_xph_representable(x, h);
+ 
+       Real yh = f(x + h);
+       Real ymh = f(x - h);
+@@ -259,7 +270,7 @@ namespace detail {
+ template<class F, class Real, size_t order=6>
+ inline Real finite_difference_derivative(const F f, Real x, Real* error = nullptr)
+ {
+-   return detail::finite_difference_derivative(f, x, error, detail::fd_tag<order>());
++   return BOOST_MATH_DIFF_DETAIL_NS::finite_difference_derivative(f, x, error, BOOST_MATH_DIFF_DETAIL_NS::fd_tag<order>());
+ }
+ 
+ }}}  // namespaces
+diff --git a/upstream/boost/boost/math/differentiation/lanczos_smoothing.hpp b/upstream/boost/boost/math/differentiation/lanczos_smoothing.hpp
+index 4103f538..a21c299f 100644
+--- a/upstream/boost/boost/math/differentiation/lanczos_smoothing.hpp
++++ b/upstream/boost/boost/math/differentiation/lanczos_smoothing.hpp
+@@ -25,7 +25,18 @@
+ 
+ namespace boost::math::differentiation {
+ 
+-namespace detail {
++// boost-m vendored edit: avoid MSVC C2872 ambiguity between
++// boost::math::differentiation::detail and inline namespace autodiff_v1::detail
++// when autodiff.hpp and lanczos_smoothing.hpp share a module GMF.
++#ifndef BOOST_MATH_DIFF_DETAIL_NS
++#  ifdef BOOST_MSVC
++#    define BOOST_MATH_DIFF_DETAIL_NS diff_detail
++#  else
++#    define BOOST_MATH_DIFF_DETAIL_NS detail
++#  endif
++#endif
++
++namespace BOOST_MATH_DIFF_DETAIL_NS {
+ template <typename Real>
+ class discrete_legendre {
+   public:
+@@ -274,7 +285,7 @@ public:
+ 
+             if constexpr (std::is_same_v<Real, float> || std::is_same_v<Real, double>)
+             {
+-                auto interior = detail::interior_velocity_filter<long double>(n, approximation_order);
++                auto interior = BOOST_MATH_DIFF_DETAIL_NS::interior_velocity_filter<long double>(n, approximation_order);
+                 m_f.resize(interior.size());
+                 for (std::size_t j = 0; j < interior.size(); ++j)
+                 {
+@@ -283,7 +294,7 @@ public:
+             }
+             else
+             {
+-                m_f = detail::interior_velocity_filter<Real>(n, approximation_order);
++                m_f = BOOST_MATH_DIFF_DETAIL_NS::interior_velocity_filter<Real>(n, approximation_order);
+                 for (auto & x : m_f)
+                 {
+                     x /= m_dt;
+@@ -298,7 +309,7 @@ public:
+                 if constexpr (std::is_same_v<Real, float> || std::is_same_v<Real, double>)
+                 {
+                     int64_t s = static_cast<int64_t>(i) - static_cast<int64_t>(n);
+-                    auto bf = detail::boundary_velocity_filter<long double>(n, approximation_order, s);
++                    auto bf = BOOST_MATH_DIFF_DETAIL_NS::boundary_velocity_filter<long double>(n, approximation_order, s);
+                     m_boundary_filters[i].resize(bf.size());
+                     for (std::size_t j = 0; j < bf.size(); ++j)
+                     {
+@@ -308,7 +319,7 @@ public:
+                 else
+                 {
+                     int64_t s = static_cast<int64_t>(i) - static_cast<int64_t>(n);
+-                    m_boundary_filters[i] = detail::boundary_velocity_filter<Real>(n, approximation_order, s);
++                    m_boundary_filters[i] = BOOST_MATH_DIFF_DETAIL_NS::boundary_velocity_filter<Real>(n, approximation_order, s);
+                     for (auto & bf : m_boundary_filters[i])
+                     {
+                         bf /= m_dt;
+@@ -325,7 +336,7 @@ public:
+             // since the resulting cost is a factor of 2, and the cost of the filters not working is hours of debugging.
+             if constexpr (std::is_same_v<Real, double> || std::is_same_v<Real, float>)
+             {
+-                auto f = detail::acceleration_filter<long double>(n, approximation_order, 0);
++                auto f = BOOST_MATH_DIFF_DETAIL_NS::acceleration_filter<long double>(n, approximation_order, 0);
+                 m_f.resize(n+1);
+                 for (std::size_t i = 0; i < m_f.size(); ++i)
+                 {
+@@ -335,7 +346,7 @@ public:
+                 for (std::size_t i = 0; i < n; ++i)
+                 {
+                     int64_t s = static_cast<int64_t>(i) - static_cast<int64_t>(n);
+-                    auto bf = detail::acceleration_filter<long double>(n, approximation_order, s);
++                    auto bf = BOOST_MATH_DIFF_DETAIL_NS::acceleration_filter<long double>(n, approximation_order, s);
+                     m_boundary_filters[i].resize(bf.size());
+                     for (std::size_t j = 0; j < bf.size(); ++j)
+                     {
+@@ -347,7 +358,7 @@ public:
+             {
+                 // Given that the purpose is denoising, for higher precision calculations,
+                 // the default precision should be fine.
+-                auto f = detail::acceleration_filter<Real>(n, approximation_order, 0);
++                auto f = BOOST_MATH_DIFF_DETAIL_NS::acceleration_filter<Real>(n, approximation_order, 0);
+                 m_f.resize(n+1);
+                 for (std::size_t i = 0; i < m_f.size(); ++i)
+                 {
+@@ -357,7 +368,7 @@ public:
+                 for (std::size_t i = 0; i < n; ++i)
+                 {
+                     int64_t s = static_cast<int64_t>(i) - static_cast<int64_t>(n);
+-                    m_boundary_filters[i] = detail::acceleration_filter<Real>(n, approximation_order, s);
++                    m_boundary_filters[i] = BOOST_MATH_DIFF_DETAIL_NS::acceleration_filter<Real>(n, approximation_order, s);
+                     for (auto & bf : m_boundary_filters[i])
+                     {
+                         bf /= (m_dt*m_dt);
+diff --git a/upstream/boost/boost/math/tools/condition_numbers.hpp b/upstream/boost/boost/math/tools/condition_numbers.hpp
+index c285b479..3cb1fa60 100644
+--- a/upstream/boost/boost/math/tools/condition_numbers.hpp
++++ b/upstream/boost/boost/math/tools/condition_numbers.hpp
+@@ -116,7 +116,7 @@ Real evaluation_condition_number(F const & f, Real const & x)
+             // Check if a left derivative exists:
+             const Real eps = (std::numeric_limits<Real>::epsilon)();
+             Real h = - 2 * sqrt(eps);
+-            h = boost::math::differentiation::detail::make_xph_representable(x, h);
++            h = boost::math::differentiation::BOOST_MATH_DIFF_DETAIL_NS::make_xph_representable(x, h);
+             Real yh = f(x + h);
+             Real y0 = f(x);
+             Real diff = yh - y0;
