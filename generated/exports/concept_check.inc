@@ -128,10 +128,16 @@ export namespace boost {
   using boost::boolean_archetype;
   using boost::comparable_archetype;
   using boost::concept_check;
+#if !defined(BOOST_MSVC)
+  // Under BOOST_MSVC, boost/concept/assert.hpp includes boost/concept/detail/msvc.hpp
+  // instead of general.hpp, which defines BOOST_CONCEPT_CHECK_MSVC_DWA2006429_HPP
+  // (sharing the include guard of boost/concept_check/general.hpp), so these
+  // general-branch symbols are not declared.
   using boost::concept_check_;
   using boost::concept_check_failed;
   using boost::constraint_check;
   using boost::constraint_check_failed;
+#endif
   using boost::convertible_from_archetype;
   using boost::convertible_to_archetype;
   using boost::copy_constructible_archetype;
@@ -204,26 +210,52 @@ export namespace boost {
 }
 
 export namespace boost { namespace concept_checking {
+#if !defined(BOOST_MSVC)
+  // Under BOOST_MSVC, boost/concept/assert.hpp includes boost/concept/detail/msvc.hpp
+  // instead of general.hpp, which defines BOOST_CONCEPT_CHECK_MSVC_DWA2006429_HPP
+  // (sharing the include guard of boost/concept_check/general.hpp), so these
+  // general-branch symbols are not declared.
   using boost::concept_checking::has_constraints;
   using boost::concept_checking::has_constraints_;
   using boost::concept_checking::instantiate;
   using boost::concept_checking::no;
   using boost::concept_checking::wrap_constraints;
   using boost::concept_checking::yes;
+#endif
 }}
 
 export namespace boost { namespace concepts {
+#if !defined(BOOST_MSVC)
+  // Under BOOST_MSVC, boost/concept/assert.hpp includes boost/concept/detail/msvc.hpp
+  // instead of general.hpp, which defines BOOST_CONCEPT_CHECK_MSVC_DWA2006429_HPP
+  // (sharing the include guard of boost/concept_check/general.hpp), so these
+  // general-branch symbols are not declared.
   using boost::concepts::constraint;
+#endif
   using boost::concepts::failed;
   using boost::concepts::not_satisfied;
+#if !defined(BOOST_MSVC)
+  // Under BOOST_MSVC, boost/concept/assert.hpp includes boost/concept/detail/msvc.hpp
+  // which declares check, require and require_ instead of requirement and requirement_.
   using boost::concepts::requirement;
   using boost::concepts::requirement_;
+#else
+  using boost::concepts::check;
+  using boost::concepts::require;
+  using boost::concepts::require_;
+#endif
   using boost::concepts::usage_requirements;
 }}
 
 export namespace boost { namespace concepts { namespace detail {
   using boost::concepts::detail::has_constraints_;
+#if !defined(BOOST_MSVC)
+  // Under BOOST_MSVC, boost/concept/detail/msvc.hpp declares
+  // boost::concepts::detail::constraint instead of instantiate.
   using boost::concepts::detail::instantiate;
+#else
+  using boost::concepts::detail::constraint;
+#endif
   using boost::concepts::detail::no;
   using boost::concepts::detail::wrap_constraints;
   using boost::concepts::detail::yes;

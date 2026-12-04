@@ -857,6 +857,60 @@ names = [
 ]
 
 # --------------------------------------------------------------------------
+# concept_check
+
+[[concept_check.guard]]
+if = "!defined(BOOST_MSVC)"
+reason = '''
+Under BOOST_MSVC, boost/concept/assert.hpp includes boost/concept/detail/msvc.hpp
+instead of general.hpp, which defines BOOST_CONCEPT_CHECK_MSVC_DWA2006429_HPP
+(sharing the include guard of boost/concept_check/general.hpp), so these
+general-branch symbols are not declared.
+'''
+names = [
+    "boost::concept_check_",
+    "boost::concept_check_failed",
+    "boost::constraint_check",
+    "boost::constraint_check_failed",
+    "boost::concept_checking::has_constraints",
+    "boost::concept_checking::has_constraints_",
+    "boost::concept_checking::instantiate",
+    "boost::concept_checking::no",
+    "boost::concept_checking::wrap_constraints",
+    "boost::concept_checking::yes",
+    "boost::concepts::constraint",
+]
+
+[[concept_check.guard]]
+if = "!defined(BOOST_MSVC)"
+reason = '''
+Under BOOST_MSVC, boost/concept/assert.hpp includes boost/concept/detail/msvc.hpp
+which declares check, require and require_ instead of requirement and requirement_.
+'''
+names = [
+    "boost::concepts::requirement",
+    "boost::concepts::requirement_",
+]
+else = [
+    "using boost::concepts::check;",
+    "using boost::concepts::require;",
+    "using boost::concepts::require_;",
+]
+
+[[concept_check.guard]]
+if = "!defined(BOOST_MSVC)"
+reason = '''
+Under BOOST_MSVC, boost/concept/detail/msvc.hpp declares
+boost::concepts::detail::constraint instead of instantiate.
+'''
+names = [
+    "boost::concepts::detail::instantiate",
+]
+else = [
+    "using boost::concepts::detail::constraint;",
+]
+
+# --------------------------------------------------------------------------
 # container
 
 [[container.guard]]
