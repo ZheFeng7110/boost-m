@@ -2787,6 +2787,19 @@ names = [
 ]
 
 # --------------------------------------------------------------------------
+# units
+
+[[units.guard]]
+if = "!defined(BOOST_UNITS_NO_PASCAL)"
+reason = '''
+boost/units/systems/si/pressure.hpp defines BOOST_UNITS_NO_PASCAL under
+BOOST_MSVC and omits boost::units::si::pascal.
+'''
+names = [
+    "boost::units::si::pascal",
+]
+
+# --------------------------------------------------------------------------
 # url
 
 [[url.guard]]
