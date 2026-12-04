@@ -128,6 +128,10 @@ export namespace boost { namespace detail { namespace variant {
 }}}
 
 export namespace boost { namespace mpl {
+#if !defined(BOOST_MPL_CFG_NO_ADL_BARRIER_NAMESPACE)
+  // boost/mpl/aux_/adl_barrier.hpp defines BOOST_MPL_CFG_NO_ADL_BARRIER_NAMESPACE
+  // under BOOST_MSVC and declares these symbols directly in boost::mpl rather than
+  // ::mpl_.
   using ::mpl_::_;
   using ::mpl_::_1;
   using ::mpl_::_2;
@@ -143,6 +147,23 @@ export namespace boost { namespace mpl {
   using ::mpl_::size_t;
   using ::mpl_::true_;
   using ::mpl_::void_;
+#else
+  using boost::mpl::_;
+  using boost::mpl::_1;
+  using boost::mpl::_2;
+  using boost::mpl::_3;
+  using boost::mpl::_4;
+  using boost::mpl::_5;
+  using boost::mpl::_6;
+  using boost::mpl::arg;
+  using boost::mpl::false_;
+  using boost::mpl::int_;
+  using boost::mpl::long_;
+  using boost::mpl::na;
+  using boost::mpl::size_t;
+  using boost::mpl::true_;
+  using boost::mpl::void_;
+#endif
   using boost::mpl::O1_size;
   using boost::mpl::O1_size_impl;
   using boost::mpl::advance;

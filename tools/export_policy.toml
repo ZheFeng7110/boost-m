@@ -2637,6 +2637,70 @@ names = [
 ]
 
 # --------------------------------------------------------------------------
+# type_traits
+
+[[type_traits.guard]]
+if = "!defined(BOOST_IS_NOTHROW_MOVE_ASSIGN)"
+reason = '''
+boost/type_traits/is_nothrow_move_assignable.hpp takes the
+BOOST_IS_NOTHROW_MOVE_ASSIGN intrinsic branch on MSVC and does not declare
+this helper.
+'''
+names = [
+    "boost::detail::false_or_cpp11_noexcept_move_assignable",
+]
+
+[[type_traits.guard]]
+if = "!defined(BOOST_IS_NOTHROW_MOVE_CONSTRUCT)"
+reason = '''
+boost/type_traits/is_nothrow_move_constructible.hpp takes the
+BOOST_IS_NOTHROW_MOVE_CONSTRUCT intrinsic branch on MSVC and does not declare
+this helper.
+'''
+names = [
+    "boost::detail::false_or_cpp11_noexcept_move_constructible",
+]
+
+[[type_traits.guard]]
+if = "!defined(BOOST_MSVC) && !defined(BOOST_MPL_CFG_NO_ADL_BARRIER_NAMESPACE)"
+reason = '''
+boost/type_traits/integral_constant.hpp declares bool_, integral_c and
+integral_c_tag directly in boost::mpl under BOOST_MSVC or
+BOOST_MPL_CFG_NO_ADL_BARRIER_NAMESPACE (no ::mpl_ barrier namespace).
+'''
+names = [
+    "::mpl_::bool_",
+    "::mpl_::integral_c",
+    "::mpl_::integral_c_tag",
+]
+else = [
+    "using boost::mpl::bool_;",
+    "using boost::mpl::integral_c;",
+    "using boost::mpl::integral_c_tag;",
+]
+
+[[type_traits.guard]]
+if = "(defined(__GNUC__) || defined(__clang__)) && !defined(BOOST_TT_DISABLE_INTRINSICS)"
+reason = '''
+boost/type_traits/type_with_alignment.hpp declares a2 and a4 only in the
+GCC/Clang __attribute__((aligned)) branch; the MSVC branch starts at a8.
+'''
+names = [
+    "boost::tt_align_ns::a2",
+    "boost::tt_align_ns::a4",
+]
+
+[[type_traits.guard]]
+if = "!defined(BOOST_MSVC)"
+reason = '''
+boost/type_traits/integral_promotion.hpp declares sized_type_for_promotion
+only under !defined(BOOST_MSVC).
+'''
+names = [
+    "boost::type_traits::detail::sized_type_for_promotion",
+]
+
+# --------------------------------------------------------------------------
 # url
 
 [[url.guard]]
@@ -2716,6 +2780,48 @@ M3 hand-guard: as above (template_arity_impl).
 '''
 names = [
     "boost::mpl::aux::template_arity_impl",
+]
+
+[[variant.guard]]
+if = "!defined(BOOST_MPL_CFG_NO_ADL_BARRIER_NAMESPACE)"
+reason = '''
+boost/mpl/aux_/adl_barrier.hpp defines BOOST_MPL_CFG_NO_ADL_BARRIER_NAMESPACE
+under BOOST_MSVC and declares these symbols directly in boost::mpl rather than
+::mpl_.
+'''
+names = [
+    "::mpl_::_",
+    "::mpl_::_1",
+    "::mpl_::_2",
+    "::mpl_::_3",
+    "::mpl_::_4",
+    "::mpl_::_5",
+    "::mpl_::_6",
+    "::mpl_::arg",
+    "::mpl_::false_",
+    "::mpl_::int_",
+    "::mpl_::long_",
+    "::mpl_::na",
+    "::mpl_::size_t",
+    "::mpl_::true_",
+    "::mpl_::void_",
+]
+else = [
+    "using boost::mpl::_;",
+    "using boost::mpl::_1;",
+    "using boost::mpl::_2;",
+    "using boost::mpl::_3;",
+    "using boost::mpl::_4;",
+    "using boost::mpl::_5;",
+    "using boost::mpl::_6;",
+    "using boost::mpl::arg;",
+    "using boost::mpl::false_;",
+    "using boost::mpl::int_;",
+    "using boost::mpl::long_;",
+    "using boost::mpl::na;",
+    "using boost::mpl::size_t;",
+    "using boost::mpl::true_;",
+    "using boost::mpl::void_;",
 ]
 
 # --------------------------------------------------------------------------
