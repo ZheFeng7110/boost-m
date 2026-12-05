@@ -130,14 +130,25 @@ int main()
     body += "export module mcpplibs.mwrap.boost:closure;\n";
 
     // Known toolchain limits of the aggregate closure, reported rather than
-    // silently worked around. gcc 16.1 ICEs while writing the BMI of any
-    // aggregate that re-exports boost.sort (direct `import
-    // mcpplibs.mwrap.boost.sort;` consumers are unaffected), so the root
-    // closure leaves it out on gcc with an explicit warning. docs/usage.md
-    // records the limit; llvm and MSVC keep it in the closure.
+    // silently worked around:
+    // - gcc 16.1 ICEs while writing the BMI of any aggregate that re-exports
+    //   boost.sort.
+    // - native MSVC rejects re-exporting both boost.range (which exports the
+    //   function boost::sort) and boost.sort (which opens namespace boost::sort)
+    //   in the same module with error C2757.
+    // Direct `import mcpplibs.mwrap.boost.sort;` consumers are unaffected in
+    // both cases. docs/usage.md records these limits.
     bool skip_sort = false;
+    const char* skip_sort_reason = nullptr;
 #if defined(__GNUC__) && !defined(__clang__)
     skip_sort = true;
+    skip_sort_reason = "under gcc (known BMI ICE when an aggregate re-exports it)";
+#elif defined(_MSC_VER) && !defined(__clang__)
+    if (mcpp::has_feature("range")) {
+        skip_sort = true;
+        skip_sort_reason =
+            "under MSVC when boost.range is also active (error C2757: boost::sort function vs namespace)";
+    }
 #endif
     bool warned_sort = false;
     for (auto const& m : modules) {
@@ -149,9 +160,10 @@ int main()
         body += "export import mcpplibs.mwrap.boost." + m.suffix + ";\n";
     }
     if (warned_sort) {
-        mcpp::warning("build.mcpp: the root module leaves out mcpplibs.mwrap.boost.sort "
-                      "under gcc (known BMI ICE when an aggregate re-exports it); "
-                      "`import mcpplibs.mwrap.boost.sort;` directly instead.");
+        std::string msg =
+            std::string("build.mcpp: the root module leaves out mcpplibs.mwrap.boost.sort ") +
+            skip_sort_reason + "; `import mcpplibs.mwrap.boost.sort;` directly instead.";
+        mcpp::warning(msg.c_str());
     }
 
     const fs::path out = fs::path(mcpp::out_dir()) / "boost_closure.cppm";
