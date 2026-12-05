@@ -58,7 +58,7 @@ struct host_rule_t
         system::result<value_type>;
 };
 
-constexpr host_rule_t host_rule{};
+BOOST_INLINE_CONSTEXPR host_rule_t host_rule{};
 
 } // detail
 } // urls

@@ -75,10 +75,10 @@ using circular_t = bit<2>;
 using growth_t = bit<3>;
 
 constexpr none_t none{};           ///< Instance of `none_t`.
-constexpr underflow_t underflow{}; ///< Instance of `underflow_t`.
-constexpr overflow_t overflow{};   ///< Instance of `overflow_t`.
-constexpr circular_t circular{};   ///< Instance of `circular_t`.
-constexpr growth_t growth{};       ///< Instance of `growth_t`.
+inline constexpr underflow_t underflow{}; ///< Instance of `underflow_t`.
+inline constexpr overflow_t overflow{};   ///< Instance of `overflow_t`.
+inline constexpr circular_t circular{};   ///< Instance of `circular_t`.
+inline constexpr growth_t growth{};       ///< Instance of `growth_t`.
 
 } // namespace option
 } // namespace axis

@@ -24,7 +24,7 @@ namespace boost { namespace charconv { namespace detail {
 
 #if !(defined(BOOST_CHARCONV_ENABLE_CUDA) && defined(__CUDACC__))
 
-static constexpr unsigned char uchar_values[] =
+inline constexpr unsigned char uchar_values[] =
      {255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
       255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
       255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
@@ -44,7 +44,7 @@ static constexpr unsigned char uchar_values[] =
 
 static_assert(sizeof(uchar_values) == 256, "uchar_values should represent all 256 values of unsigned char");
 
-static constexpr double log_2_table[] =
+inline constexpr double log_2_table[] =
 {
     0.0,
     0.0,

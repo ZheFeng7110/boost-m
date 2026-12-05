@@ -48,7 +48,7 @@ struct ipv6_addrz_rule_t
         system::result<value_type>;
 };
 
-constexpr ipv6_addrz_rule_t ipv6_addrz_rule{};
+BOOST_INLINE_CONSTEXPR ipv6_addrz_rule_t ipv6_addrz_rule{};
 
 } // detail
 } // urls

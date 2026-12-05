@@ -51,7 +51,7 @@ struct userinfo_rule_t
         system::result<value_type>;
 };
 
-constexpr userinfo_rule_t userinfo_rule{};
+BOOST_INLINE_CONSTEXPR userinfo_rule_t userinfo_rule{};
 
 } // detail
 } // urls

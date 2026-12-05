@@ -47,7 +47,7 @@ struct ipvfuture_rule_t
         system::result<value_type>;
 };
 
-constexpr ipvfuture_rule_t ipvfuture_rule{};
+BOOST_INLINE_CONSTEXPR ipvfuture_rule_t ipvfuture_rule{};
 
 } // detail
 } // urls

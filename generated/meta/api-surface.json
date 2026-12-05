@@ -25,7 +25,7 @@
     "type_traits",
     "utility"
    ],
-   "exported": 727,
+   "exported": 711,
    "gmf": [
     "boost/accumulators/statistics.hpp",
     "boost/accumulators/statistics/p_square_cumulative_distribution.hpp",
@@ -293,7 +293,7 @@
     "assert",
     "core"
    ],
-   "exported": 61,
+   "exported": 65,
    "gmf": [
     "boost/charconv.hpp"
    ]
@@ -645,7 +645,7 @@
   },
   "decimal": {
    "deps": [],
-   "exported": 914,
+   "exported": 930,
    "gmf": [
     "boost/decimal.hpp",
     "boost/decimal/fmt_format.hpp"
@@ -1137,7 +1137,7 @@
     "mp11",
     "serialization"
    ],
-   "exported": 382,
+   "exported": 386,
    "gmf": [
     "boost/histogram.hpp",
     "boost/histogram/ostream.hpp",
@@ -1372,7 +1372,7 @@
     "system",
     "variant2"
    ],
-   "exported": 308,
+   "exported": 310,
    "gmf": [
     "boost/json/debug_printers.hpp",
     "boost/json.hpp"
@@ -1472,7 +1472,7 @@
     "lexical_cast",
     "random"
    ],
-   "exported": 2862,
+   "exported": 2875,
    "gmf": [
     "boost/math/ccmath/ccmath.hpp",
     "boost/math/common_factor.hpp",
@@ -1557,7 +1557,7 @@
    "deps": [
     "config"
    ],
-   "exported": 355,
+   "exported": 356,
    "gmf": [
     "boost/move/algo/adaptive_merge.hpp",
     "boost/move/algo/adaptive_sort.hpp",
@@ -2294,7 +2294,7 @@
     "range",
     "type_traits"
    ],
-   "exported": 162,
+   "exported": 163,
    "gmf": [
     "boost/sort/block_indirect_sort/blk_detail/constants.hpp",
     "boost/sort/common/deque_cnc.hpp",
@@ -2370,7 +2370,7 @@
     "variant2",
     "winapi"
    ],
-   "exported": 198,
+   "exported": 199,
    "gmf": [
     "boost/system.hpp",
     "boost/system/is_error_code_enum.hpp",
@@ -2690,7 +2690,7 @@
     "type_traits",
     "variant2"
    ],
-   "exported": 337,
+   "exported": 367,
    "gmf": [
     "boost/url.hpp"
    ]

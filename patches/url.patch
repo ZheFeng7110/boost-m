@@ -314,15 +314,393 @@ index 27973a0b..eaccf866 100644
      virtual ~url_base() noexcept = default;
      url_base() noexcept = default;
      url_base(detail::url_impl const&) noexcept;
-diff --git a/upstream/boost/boost/url/url_view_base.hpp b/upstream/boost/boost/url/url_view_base.hpp
-index 7d59598c..1b81eb42 100644
---- a/upstream/boost/boost/url/url_view_base.hpp
-+++ b/upstream/boost/boost/url/url_view_base.hpp
-@@ -112,6 +112,7 @@ class BOOST_SYMBOL_VISIBLE url_view_base
+diff --git a/upstream/boost/boost/url/detail/encode.hpp b/upstream/boost/boost/url/detail/encode.hpp
+index 9c6f785a..c16890a7 100644
+--- a/upstream/boost/boost/url/detail/encode.hpp
++++ b/upstream/boost/boost/url/detail/encode.hpp
+@@ -22,7 +22,7 @@ namespace urls {
+ namespace detail {
+ 
+ constexpr
+-char const* const hexdigs[] = {
++BOOST_INLINE_CONSTEXPR char const* const hexdigs[] = {
+     "0123456789ABCDEF",
+     "0123456789abcdef" };
+ 
+diff --git a/upstream/boost/boost/url/detail/replacement_field_rule.hpp b/upstream/boost/boost/url/detail/replacement_field_rule.hpp
+index a3ce50c2..35414c24 100644
+--- a/upstream/boost/boost/url/detail/replacement_field_rule.hpp
++++ b/upstream/boost/boost/url/detail/replacement_field_rule.hpp
+@@ -31,7 +31,7 @@ struct replacement_field_rule_t
+         char const* end) const noexcept;
+ };
+ 
+-constexpr replacement_field_rule_t replacement_field_rule{};
++BOOST_INLINE_CONSTEXPR replacement_field_rule_t replacement_field_rule{};
+ 
+ // identifier        ::=  id_start id_continue*
+ // id_start          ::=  "a"..."z" | "A"..."Z" | "_"
+@@ -47,12 +47,12 @@ struct identifier_rule_t
+         char const* end) const noexcept;
+ };
+ 
+-constexpr identifier_rule_t identifier_rule{};
++BOOST_INLINE_CONSTEXPR identifier_rule_t identifier_rule{};
+ 
+ // arg_id            ::=  integer | identifier
+ // integer           ::=  digit+
+ // digit             ::=  "0"..."9"
+-static constexpr auto arg_id_rule =
++BOOST_INLINE_CONSTEXPR auto arg_id_rule =
+     grammar::variant_rule(
+         identifier_rule,
+         grammar::unsigned_rule<std::size_t>{});
+@@ -67,7 +67,7 @@ struct format_spec_rule_t
+         char const* end) const noexcept;
+ };
+ 
+-constexpr format_spec_rule_t format_spec_rule{};
++BOOST_INLINE_CONSTEXPR format_spec_rule_t format_spec_rule{};
+ 
+ } // detail
+ } // urls
+diff --git a/upstream/boost/boost/url/detail/url_impl.hpp b/upstream/boost/boost/url/detail/url_impl.hpp
+index 7da4eebb..c03463b3 100644
+--- a/upstream/boost/boost/url/detail/url_impl.hpp
++++ b/upstream/boost/boost/url/detail/url_impl.hpp
+@@ -28,7 +28,7 @@ class authority_view;
+ 
+ namespace detail {
+ 
+-constexpr char const* const empty_c_str_ = "";
++BOOST_INLINE_CONSTEXPR char const* const empty_c_str_ = "";
+ 
+ // This is the private 'guts' of a
+ // url_view, exposed so different parts
+diff --git a/upstream/boost/boost/url/impl/url_view.hpp b/upstream/boost/boost/url/impl/url_view.hpp
+index 881fcec3..21481e16 100644
+--- a/upstream/boost/boost/url/impl/url_view.hpp
++++ b/upstream/boost/boost/url/impl/url_view.hpp
+@@ -39,15 +39,16 @@ url_view(core::string_view s)
+ //
+ //------------------------------------------------
+ 
+-struct url_view_base::shared_impl
++namespace detail {
++struct url_view_shared_impl
+     : url_view
+ {
+     virtual
+-    ~shared_impl()
++    ~url_view_shared_impl()
      {
      }
  
-+protected:
-     ~url_view_base() = default;
+-    shared_impl(
++    url_view_shared_impl(
+         url_view const& u) noexcept
+         : url_view(u)
+     {
+@@ -55,13 +56,14 @@ struct url_view_base::shared_impl
+             char const*>(this + 1);
+     }
+ };
++} // detail
  
+ inline
+ std::shared_ptr<url_view const>
+ url_view_base::
+ persist() const
+ {
+-    using T = shared_impl;
++    using T = detail::url_view_shared_impl;
+     using Alloc = std::allocator<char>;
+     Alloc a;
+     auto p = std::allocate_shared<T>(
+diff --git a/upstream/boost/boost/url/rfc/detail/charsets.hpp b/upstream/boost/boost/url/rfc/detail/charsets.hpp
+index f3c82f57..b7d7017b 100644
+--- a/upstream/boost/boost/url/rfc/detail/charsets.hpp
++++ b/upstream/boost/boost/url/rfc/detail/charsets.hpp
+@@ -28,73 +28,73 @@ struct empty_chars_t
+     }
+ };
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ empty_chars_t
+ empty_chars{};
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ auto
+ user_chars =
+     unreserved_chars + sub_delim_chars;
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ auto
+ password_chars =
+     unreserved_chars + sub_delim_chars + ':';
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ auto
+ userinfo_chars =
+     password_chars;
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ auto
+ host_chars =
+     unreserved_chars + sub_delim_chars;
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ auto
+ reg_name_chars =
+     unreserved_chars + '-' + '.';
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ auto
+ segment_chars =
+     pchars;
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ auto
+ path_chars =
+     segment_chars + '/';
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ auto
+ query_chars =
+     pchars + '/' + '?' + '[' + ']';
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ grammar::lut_chars
+ query_ignore_chars =
+     "&=+";
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ auto
+ param_key_chars = pchars
+     + '/' + '?' + '[' + ']'
+     - '&' - '=';
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ auto
+ param_value_chars = pchars
+     + '/' + '?'
+     - '&';
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ auto
+ fragment_chars =
+     pchars + '/' + '?' + '#';
+ 
+-constexpr
++BOOST_INLINE_CONSTEXPR
+ auto
+ nocolon_pchars =
+     pchars - ':';
+diff --git a/upstream/boost/boost/url/rfc/detail/fragment_part_rule.hpp b/upstream/boost/boost/url/rfc/detail/fragment_part_rule.hpp
+index b6010631..e2687465 100644
+--- a/upstream/boost/boost/url/rfc/detail/fragment_part_rule.hpp
++++ b/upstream/boost/boost/url/rfc/detail/fragment_part_rule.hpp
+@@ -62,7 +62,7 @@ struct fragment_part_rule_t
+         return t;
+     }
+ };
+-constexpr fragment_part_rule_t fragment_part_rule{};
++BOOST_INLINE_CONSTEXPR fragment_part_rule_t fragment_part_rule{};
+ 
+ } // detail
+ } // urls
+diff --git a/upstream/boost/boost/url/rfc/detail/h16_rule.hpp b/upstream/boost/boost/url/rfc/detail/h16_rule.hpp
+index 8649afe4..fbf1f5a6 100644
+--- a/upstream/boost/boost/url/rfc/detail/h16_rule.hpp
++++ b/upstream/boost/boost/url/rfc/detail/h16_rule.hpp
+@@ -51,7 +51,7 @@ struct h16_rule_t
+         system::result<value_type>;
+ };
+ 
+-constexpr h16_rule_t h16_rule{};
++BOOST_INLINE_CONSTEXPR h16_rule_t h16_rule{};
+ 
+ } // detail
+ } // urls
+diff --git a/upstream/boost/boost/url/rfc/detail/hier_part_rule.hpp b/upstream/boost/boost/url/rfc/detail/hier_part_rule.hpp
+index d3c110c8..9500caf6 100644
+--- a/upstream/boost/boost/url/rfc/detail/hier_part_rule.hpp
++++ b/upstream/boost/boost/url/rfc/detail/hier_part_rule.hpp
+@@ -53,7 +53,7 @@ struct hier_part_rule_t
+         system::result<value_type>;
+ };
+ 
+-constexpr hier_part_rule_t hier_part_rule{};
++BOOST_INLINE_CONSTEXPR hier_part_rule_t hier_part_rule{};
+ 
+ } // detail
+ } // urls
+diff --git a/upstream/boost/boost/url/rfc/detail/host_rule.hpp b/upstream/boost/boost/url/rfc/detail/host_rule.hpp
+index 2a6c09e1..46a7b973 100644
+--- a/upstream/boost/boost/url/rfc/detail/host_rule.hpp
++++ b/upstream/boost/boost/url/rfc/detail/host_rule.hpp
+@@ -58,7 +58,7 @@ struct host_rule_t
+         system::result<value_type>;
+ };
+ 
+-constexpr host_rule_t host_rule{};
++BOOST_INLINE_CONSTEXPR host_rule_t host_rule{};
+ 
+ } // detail
+ } // urls
+diff --git a/upstream/boost/boost/url/rfc/detail/ip_literal_rule.hpp b/upstream/boost/boost/url/rfc/detail/ip_literal_rule.hpp
+index de590c03..5c437b67 100644
+--- a/upstream/boost/boost/url/rfc/detail/ip_literal_rule.hpp
++++ b/upstream/boost/boost/url/rfc/detail/ip_literal_rule.hpp
+@@ -52,7 +52,7 @@ struct ip_literal_rule_t
+         system::result<value_type>;
+ };
+ 
+-constexpr ip_literal_rule_t ip_literal_rule{};
++BOOST_INLINE_CONSTEXPR ip_literal_rule_t ip_literal_rule{};
+ 
+ } // detail
+ } // urls
+diff --git a/upstream/boost/boost/url/rfc/detail/ipv6_addrz_rule.hpp b/upstream/boost/boost/url/rfc/detail/ipv6_addrz_rule.hpp
+index 601786df..99b637c1 100644
+--- a/upstream/boost/boost/url/rfc/detail/ipv6_addrz_rule.hpp
++++ b/upstream/boost/boost/url/rfc/detail/ipv6_addrz_rule.hpp
+@@ -48,7 +48,7 @@ struct ipv6_addrz_rule_t
+         system::result<value_type>;
+ };
+ 
+-constexpr ipv6_addrz_rule_t ipv6_addrz_rule{};
++BOOST_INLINE_CONSTEXPR ipv6_addrz_rule_t ipv6_addrz_rule{};
+ 
+ } // detail
+ } // urls
+diff --git a/upstream/boost/boost/url/rfc/detail/ipvfuture_rule.hpp b/upstream/boost/boost/url/rfc/detail/ipvfuture_rule.hpp
+index 12fc1040..afa1ec10 100644
+--- a/upstream/boost/boost/url/rfc/detail/ipvfuture_rule.hpp
++++ b/upstream/boost/boost/url/rfc/detail/ipvfuture_rule.hpp
+@@ -47,7 +47,7 @@ struct ipvfuture_rule_t
+         system::result<value_type>;
+ };
+ 
+-constexpr ipvfuture_rule_t ipvfuture_rule{};
++BOOST_INLINE_CONSTEXPR ipvfuture_rule_t ipvfuture_rule{};
+ 
+ } // detail
+ } // urls
+diff --git a/upstream/boost/boost/url/rfc/detail/path_rules.hpp b/upstream/boost/boost/url/rfc/detail/path_rules.hpp
+index 3f47dfc4..8dcfab9f 100644
+--- a/upstream/boost/boost/url/rfc/detail/path_rules.hpp
++++ b/upstream/boost/boost/url/rfc/detail/path_rules.hpp
+@@ -34,7 +34,7 @@ namespace detail {
+     @see
+         @ref grammar::parse.
+ */
+-constexpr auto segment_rule =
++BOOST_INLINE_CONSTEXPR auto segment_rule =
+     pct_encoded_rule(pchars);
+ 
+ } // detail
+diff --git a/upstream/boost/boost/url/rfc/detail/port_rule.hpp b/upstream/boost/boost/url/rfc/detail/port_rule.hpp
+index 5893d699..984a33aa 100644
+--- a/upstream/boost/boost/url/rfc/detail/port_rule.hpp
++++ b/upstream/boost/boost/url/rfc/detail/port_rule.hpp
+@@ -87,7 +87,7 @@ struct port_part_rule_t
+         system::result<value_type>;
+ };
+ 
+-constexpr port_part_rule_t port_part_rule{};
++BOOST_INLINE_CONSTEXPR port_part_rule_t port_part_rule{};
+ 
+ } // detail
+ } // urls
+diff --git a/upstream/boost/boost/url/rfc/detail/query_part_rule.hpp b/upstream/boost/boost/url/rfc/detail/query_part_rule.hpp
+index c09e248e..e4308b7d 100644
+--- a/upstream/boost/boost/url/rfc/detail/query_part_rule.hpp
++++ b/upstream/boost/boost/url/rfc/detail/query_part_rule.hpp
+@@ -88,7 +88,7 @@ struct query_part_rule_t
+     }
+ };
+ 
+-constexpr query_part_rule_t query_part_rule{};
++BOOST_INLINE_CONSTEXPR query_part_rule_t query_part_rule{};
+ 
+ } // detail
+ } // urls
+diff --git a/upstream/boost/boost/url/rfc/detail/reg_name_rule.hpp b/upstream/boost/boost/url/rfc/detail/reg_name_rule.hpp
+index 3fa2c80c..fac0130b 100644
+--- a/upstream/boost/boost/url/rfc/detail/reg_name_rule.hpp
++++ b/upstream/boost/boost/url/rfc/detail/reg_name_rule.hpp
+@@ -46,7 +46,7 @@ namespace detail {
+     @li <a href="https://www.rfc-editor.org/errata/eid4942"
+         >Errata ID: 4942</a>
+ */
+-constexpr auto reg_name_rule =
++BOOST_INLINE_CONSTEXPR auto reg_name_rule =
+     pct_encoded_rule(unreserved_chars + sub_delim_chars);
+ 
+ } // detail
+diff --git a/upstream/boost/boost/url/rfc/detail/relative_part_rule.hpp b/upstream/boost/boost/url/rfc/detail/relative_part_rule.hpp
+index 9bbb3ca4..d7c4c585 100644
+--- a/upstream/boost/boost/url/rfc/detail/relative_part_rule.hpp
++++ b/upstream/boost/boost/url/rfc/detail/relative_part_rule.hpp
+@@ -59,7 +59,7 @@ struct relative_part_rule_t
+         system::result<value_type>;
+ };
+ 
+-constexpr relative_part_rule_t relative_part_rule{};
++BOOST_INLINE_CONSTEXPR relative_part_rule_t relative_part_rule{};
+ 
+ } // detail
+ } // urls
+diff --git a/upstream/boost/boost/url/rfc/detail/userinfo_rule.hpp b/upstream/boost/boost/url/rfc/detail/userinfo_rule.hpp
+index 525d8710..6d3c8a12 100644
+--- a/upstream/boost/boost/url/rfc/detail/userinfo_rule.hpp
++++ b/upstream/boost/boost/url/rfc/detail/userinfo_rule.hpp
+@@ -51,7 +51,7 @@ struct userinfo_rule_t
+         system::result<value_type>;
+ };
+ 
+-constexpr userinfo_rule_t userinfo_rule{};
++BOOST_INLINE_CONSTEXPR userinfo_rule_t userinfo_rule{};
+ 
+ } // detail
+ } // urls
+diff --git a/upstream/boost/boost/url/url_view_base.hpp b/upstream/boost/boost/url/url_view_base.hpp
+index 7d59598c..2164d19f 100644
+--- a/upstream/boost/boost/url/url_view_base.hpp
++++ b/upstream/boost/boost/url/url_view_base.hpp
+@@ -65,9 +65,11 @@ struct pattern;
+ class BOOST_SYMBOL_VISIBLE url_view_base
+     : private detail::parts_base
+ {
++protected:
+     detail::url_impl impl_;
+     detail::url_impl const* external_impl_;
+ 
++private:
+     friend class url;
+     friend class url_base;
+     friend class url_view;
+@@ -86,8 +88,7 @@ class BOOST_SYMBOL_VISIBLE url_view_base
+     friend class segments_view;
+     friend struct detail::pattern;
+ 
+-    struct shared_impl;
+-
++protected:
+     // Returns reference to the active implementation.
+     // Uses external_impl_ if set, otherwise local impl_.
      BOOST_URL_CXX14_CONSTEXPR

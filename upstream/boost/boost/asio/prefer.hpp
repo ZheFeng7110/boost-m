@@ -395,7 +395,8 @@ struct impl
   struct proxy
   {
 #if defined(BOOST_ASIO_HAS_DEDUCED_REQUIRE_MEMBER_TRAIT) \
-  && defined(BOOST_ASIO_HAS_DEDUCED_PREFER_MEMBER_TRAIT)
+  && defined(BOOST_ASIO_HAS_DEDUCED_PREFER_MEMBER_TRAIT) \
+  && !defined(BOOST_ASIO_MSVC)
     struct type
     {
       template <typename P>

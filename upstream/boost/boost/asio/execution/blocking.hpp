@@ -236,7 +236,7 @@ struct blocking_t
   template <typename T>
   struct proxy
   {
-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT)
+#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
     struct type
     {
       template <typename P>
@@ -258,7 +258,7 @@ struct blocking_t
   template <typename T>
   struct static_proxy
   {
-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT)
+#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
     struct type
     {
       template <typename P>

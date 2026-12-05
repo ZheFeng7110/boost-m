@@ -159,3 +159,236 @@ index 61a9c242..2cdd3147 100644
  private:
    friend struct BOOST_ASIO_VERSIONED_NAME(query_fn)::impl;
    friend struct boost::asio::execution::detail::mapping_t<0>;
+diff --git a/upstream/boost/boost/asio/execution/allocator.hpp b/upstream/boost/boost/asio/execution/allocator.hpp
+index 8cacb0a8..6acb193c 100644
+--- a/upstream/boost/boost/asio/execution/allocator.hpp
++++ b/upstream/boost/boost/asio/execution/allocator.hpp
+@@ -87,7 +87,7 @@ struct allocator_t
+   template <typename T>
+   struct static_proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+@@ -170,7 +170,7 @@ struct allocator_t<void>
+   template <typename T>
+   struct static_proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+diff --git a/upstream/boost/boost/asio/execution/blocking.hpp b/upstream/boost/boost/asio/execution/blocking.hpp
+index e1ee4872..a5199d3d 100644
+--- a/upstream/boost/boost/asio/execution/blocking.hpp
++++ b/upstream/boost/boost/asio/execution/blocking.hpp
+@@ -236,7 +236,7 @@ struct blocking_t
+   template <typename T>
+   struct proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+@@ -258,7 +258,7 @@ struct blocking_t
+   template <typename T>
+   struct static_proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+diff --git a/upstream/boost/boost/asio/execution/blocking_adaptation.hpp b/upstream/boost/boost/asio/execution/blocking_adaptation.hpp
+index f15a8fc4..e65536be 100644
+--- a/upstream/boost/boost/asio/execution/blocking_adaptation.hpp
++++ b/upstream/boost/boost/asio/execution/blocking_adaptation.hpp
+@@ -186,7 +186,7 @@ struct blocking_adaptation_t
+   template <typename T>
+   struct proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+@@ -208,7 +208,7 @@ struct blocking_adaptation_t
+   template <typename T>
+   struct static_proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+diff --git a/upstream/boost/boost/asio/execution/context.hpp b/upstream/boost/boost/asio/execution/context.hpp
+index e16f903f..82271642 100644
+--- a/upstream/boost/boost/asio/execution/context.hpp
++++ b/upstream/boost/boost/asio/execution/context.hpp
+@@ -86,7 +86,7 @@ struct context_t
+   template <typename T>
+   struct static_proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+diff --git a/upstream/boost/boost/asio/execution/inline_exception_handling.hpp b/upstream/boost/boost/asio/execution/inline_exception_handling.hpp
+index 776444e1..ca94aa2f 100644
+--- a/upstream/boost/boost/asio/execution/inline_exception_handling.hpp
++++ b/upstream/boost/boost/asio/execution/inline_exception_handling.hpp
+@@ -234,7 +234,7 @@ struct inline_exception_handling_t
+   template <typename T>
+   struct proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+@@ -256,7 +256,7 @@ struct inline_exception_handling_t
+   template <typename T>
+   struct static_proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+diff --git a/upstream/boost/boost/asio/execution/mapping.hpp b/upstream/boost/boost/asio/execution/mapping.hpp
+index af086bce..a940f3a9 100644
+--- a/upstream/boost/boost/asio/execution/mapping.hpp
++++ b/upstream/boost/boost/asio/execution/mapping.hpp
+@@ -220,7 +220,7 @@ struct mapping_t
+   template <typename T>
+   struct proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+@@ -242,7 +242,7 @@ struct mapping_t
+   template <typename T>
+   struct static_proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+diff --git a/upstream/boost/boost/asio/execution/occupancy.hpp b/upstream/boost/boost/asio/execution/occupancy.hpp
+index 011d0cbc..dc1cc859 100644
+--- a/upstream/boost/boost/asio/execution/occupancy.hpp
++++ b/upstream/boost/boost/asio/execution/occupancy.hpp
+@@ -79,7 +79,7 @@ struct occupancy_t
+   template <typename T>
+   struct static_proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+diff --git a/upstream/boost/boost/asio/execution/outstanding_work.hpp b/upstream/boost/boost/asio/execution/outstanding_work.hpp
+index c6343dd1..a4331d4f 100644
+--- a/upstream/boost/boost/asio/execution/outstanding_work.hpp
++++ b/upstream/boost/boost/asio/execution/outstanding_work.hpp
+@@ -181,7 +181,7 @@ struct outstanding_work_t
+   template <typename T>
+   struct proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+@@ -203,7 +203,7 @@ struct outstanding_work_t
+   template <typename T>
+   struct static_proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+diff --git a/upstream/boost/boost/asio/execution/relationship.hpp b/upstream/boost/boost/asio/execution/relationship.hpp
+index 9e7bd844..c6ea9730 100644
+--- a/upstream/boost/boost/asio/execution/relationship.hpp
++++ b/upstream/boost/boost/asio/execution/relationship.hpp
+@@ -181,7 +181,7 @@ struct relationship_t
+   template <typename T>
+   struct proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+@@ -203,7 +203,7 @@ struct relationship_t
+   template <typename T>
+   struct static_proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+diff --git a/upstream/boost/boost/asio/prefer.hpp b/upstream/boost/boost/asio/prefer.hpp
+index 6b77840f..9484e9f6 100644
+--- a/upstream/boost/boost/asio/prefer.hpp
++++ b/upstream/boost/boost/asio/prefer.hpp
+@@ -395,7 +395,8 @@ struct impl
+   struct proxy
+   {
+ #if defined(BOOST_ASIO_HAS_DEDUCED_REQUIRE_MEMBER_TRAIT) \
+-  && defined(BOOST_ASIO_HAS_DEDUCED_PREFER_MEMBER_TRAIT)
++  && defined(BOOST_ASIO_HAS_DEDUCED_PREFER_MEMBER_TRAIT) \
++  && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+diff --git a/upstream/boost/boost/asio/query.hpp b/upstream/boost/boost/asio/query.hpp
+index bc54cc37..f3271a91 100644
+--- a/upstream/boost/boost/asio/query.hpp
++++ b/upstream/boost/boost/asio/query.hpp
+@@ -194,7 +194,7 @@ struct impl
+   template <typename T>
+   struct proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+diff --git a/upstream/boost/boost/asio/require.hpp b/upstream/boost/boost/asio/require.hpp
+index a320fe6a..704a57b0 100644
+--- a/upstream/boost/boost/asio/require.hpp
++++ b/upstream/boost/boost/asio/require.hpp
+@@ -285,7 +285,7 @@ struct impl
+   template <typename T>
+   struct proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_REQUIRE_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_REQUIRE_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>
+diff --git a/upstream/boost/boost/asio/require_concept.hpp b/upstream/boost/boost/asio/require_concept.hpp
+index 5f795f6f..dd4be0cd 100644
+--- a/upstream/boost/boost/asio/require_concept.hpp
++++ b/upstream/boost/boost/asio/require_concept.hpp
+@@ -220,7 +220,7 @@ struct impl
+   template <typename T>
+   struct proxy
+   {
+-#if defined(BOOST_ASIO_HAS_DEDUCED_REQUIRE_CONCEPT_MEMBER_TRAIT)
++#if defined(BOOST_ASIO_HAS_DEDUCED_REQUIRE_CONCEPT_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+     struct type
+     {
+       template <typename P>

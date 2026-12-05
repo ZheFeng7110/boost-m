@@ -83,6 +83,17 @@ namespace boost { namespace numeric
 
     // TODO: handle complex weight, valarray, MTL vectors
 
+#if defined(BOOST_MSVC)
+#define BOOST_NUMERIC_FUNCTIONAL_DEFINE_OP_INSTANCE(Name)                                       \
+    inline op::Name const &Name = boost::detail::pod_singleton<op::Name>::instance;
+#else
+#define BOOST_NUMERIC_FUNCTIONAL_DEFINE_OP_INSTANCE(Name)                                       \
+    namespace                                                                                   \
+    {                                                                                           \
+        op::Name const &Name = boost::detail::pod_singleton<op::Name>::instance;                \
+    }
+#endif
+
     /// INTERNAL ONLY
     ///
 #define BOOST_NUMERIC_FUNCTIONAL_DEFINE_UNARY_OP(Name, Op)                                      \
@@ -118,10 +129,7 @@ namespace boost { namespace numeric
           : boost::detail::function1<functional::Name<_, functional::tag<_> > >                 \
         {};                                                                                     \
     }                                                                                           \
-    namespace                                                                                   \
-    {                                                                                           \
-        op::Name const &Name = boost::detail::pod_singleton<op::Name>::instance;                \
-    }                                                                                           \
+    BOOST_NUMERIC_FUNCTIONAL_DEFINE_OP_INSTANCE(Name)                                           \
     /**/
 
     /// INTERNAL ONLY
@@ -159,10 +167,7 @@ namespace boost { namespace numeric
             >                                                                                   \
         {};                                                                                     \
     }                                                                                           \
-    namespace                                                                                   \
-    {                                                                                           \
-        op::Name const &Name = boost::detail::pod_singleton<op::Name>::instance;                \
-    }                                                                                           \
+    BOOST_NUMERIC_FUNCTIONAL_DEFINE_OP_INSTANCE(Name)                                           \
     BOOST_ACCUMULATORS_IGNORE_GLOBAL(Name)                                                      \
     /**/
 
@@ -210,6 +215,7 @@ namespace boost { namespace numeric
 #undef BOOST_NUMERIC_FUNCTIONAL_LEFT
 #undef BOOST_NUMERIC_FUNCTIONAL_DEDUCED
 #undef BOOST_NUMERIC_FUNCTIONAL_DEFINE_UNARY_OP
+#undef BOOST_NUMERIC_FUNCTIONAL_DEFINE_OP_INSTANCE
 #undef BOOST_NUMERIC_FUNCTIONAL_DEFINE_BINARY_OP
 
     namespace functional
@@ -437,6 +443,7 @@ namespace boost { namespace numeric
         {};
     }
 
+#if defined(BOOST_MSVC)
     inline op::min_assign const &min_assign = boost::detail::pod_singleton<op::min_assign>::instance;
     inline op::max_assign const &max_assign = boost::detail::pod_singleton<op::max_assign>::instance;
     inline op::fdiv const &fdiv = boost::detail::pod_singleton<op::fdiv>::instance;
@@ -454,6 +461,28 @@ namespace boost { namespace numeric
     BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_max)
     BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_zero)
     BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_one)
+#else
+    namespace
+    {
+        op::min_assign const &min_assign = boost::detail::pod_singleton<op::min_assign>::instance;
+        op::max_assign const &max_assign = boost::detail::pod_singleton<op::max_assign>::instance;
+        op::fdiv const &fdiv = boost::detail::pod_singleton<op::fdiv>::instance;
+        op::fdiv const &average = boost::detail::pod_singleton<op::fdiv>::instance; ///< INTERNAL ONLY
+        op::as_min const &as_min = boost::detail::pod_singleton<op::as_min>::instance;
+        op::as_max const &as_max = boost::detail::pod_singleton<op::as_max>::instance;
+        op::as_zero const &as_zero = boost::detail::pod_singleton<op::as_zero>::instance;
+        op::as_one const &as_one = boost::detail::pod_singleton<op::as_one>::instance;
+
+        BOOST_ACCUMULATORS_IGNORE_GLOBAL(min_assign)
+        BOOST_ACCUMULATORS_IGNORE_GLOBAL(max_assign)
+        BOOST_ACCUMULATORS_IGNORE_GLOBAL(fdiv)
+        BOOST_ACCUMULATORS_IGNORE_GLOBAL(average)
+        BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_min)
+        BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_max)
+        BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_zero)
+        BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_one)
+    }
+#endif
 
     ///////////////////////////////////////////////////////////////////////////////
     // promote

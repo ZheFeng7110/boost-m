@@ -62,7 +62,7 @@ struct fragment_part_rule_t
         return t;
     }
 };
-constexpr fragment_part_rule_t fragment_part_rule{};
+BOOST_INLINE_CONSTEXPR fragment_part_rule_t fragment_part_rule{};
 
 } // detail
 } // urls

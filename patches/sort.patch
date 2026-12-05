@@ -29,3 +29,16 @@ index 3711cce5..94fcc18a 100644
  {
      uint32_t Pos = (num & 0xffffffff00000000ULL) ? 32 : 0;
      if ((num >> Pos) & 0xffff0000ULL) Pos += 16;
+diff --git a/upstream/boost/boost/sort/common/util/algorithm.hpp b/upstream/boost/boost/sort/common/util/algorithm.hpp
+index 94fcc18a..ec981739 100644
+--- a/upstream/boost/boost/sort/common/util/algorithm.hpp
++++ b/upstream/boost/boost/sort/common/util/algorithm.hpp
+@@ -85,7 +85,7 @@ namespace util
+ //
+ // this array represent the number of bits needed for to represent the
+ // first 256 numbers
+-static constexpr const uint32_t tmsb[256] =
++inline constexpr const uint32_t tmsb[256] =
+ { 0, 1, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5,
+                 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,
+                 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7,

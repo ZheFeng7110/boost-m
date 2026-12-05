@@ -690,7 +690,7 @@ sources = [
 # System libraries the Windows TUs need, mirroring upstream's WIN32 link set
 # (cobalt/process sockets and process info, log's object_name, atomic's
 # WaitOnAddress). Native MSVC passes *.lib in [target.'cfg(compiler = "msvc")'.build].
-[target.'cfg(os = "windows", not(compiler = "msvc"))'.build]
+[target.'cfg(os = "windows", compiler = "llvm")'.build]
 ldflags = ["-lws2_32", "-lntdll", "-lshell32", "-ladvapi32", "-lsecur32", "-luser32", "-lsynchronization"]
 
 [target.unix.build]

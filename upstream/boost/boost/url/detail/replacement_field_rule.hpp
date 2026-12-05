@@ -31,7 +31,7 @@ struct replacement_field_rule_t
         char const* end) const noexcept;
 };
 
-constexpr replacement_field_rule_t replacement_field_rule{};
+BOOST_INLINE_CONSTEXPR replacement_field_rule_t replacement_field_rule{};
 
 // identifier        ::=  id_start id_continue*
 // id_start          ::=  "a"..."z" | "A"..."Z" | "_"
@@ -47,12 +47,12 @@ struct identifier_rule_t
         char const* end) const noexcept;
 };
 
-constexpr identifier_rule_t identifier_rule{};
+BOOST_INLINE_CONSTEXPR identifier_rule_t identifier_rule{};
 
 // arg_id            ::=  integer | identifier
 // integer           ::=  digit+
 // digit             ::=  "0"..."9"
-static constexpr auto arg_id_rule =
+BOOST_INLINE_CONSTEXPR auto arg_id_rule =
     grammar::variant_rule(
         identifier_rule,
         grammar::unsigned_rule<std::size_t>{});
@@ -67,7 +67,7 @@ struct format_spec_rule_t
         char const* end) const noexcept;
 };
 
-constexpr format_spec_rule_t format_spec_rule{};
+BOOST_INLINE_CONSTEXPR format_spec_rule_t format_spec_rule{};
 
 } // detail
 } // urls

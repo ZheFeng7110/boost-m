@@ -59,7 +59,7 @@ struct relative_part_rule_t
         system::result<value_type>;
 };
 
-constexpr relative_part_rule_t relative_part_rule{};
+BOOST_INLINE_CONSTEXPR relative_part_rule_t relative_part_rule{};
 
 } // detail
 } // urls

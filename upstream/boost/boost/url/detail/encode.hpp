@@ -22,7 +22,7 @@ namespace urls {
 namespace detail {
 
 constexpr
-char const* const hexdigs[] = {
+BOOST_INLINE_CONSTEXPR char const* const hexdigs[] = {
     "0123456789ABCDEF",
     "0123456789abcdef" };
 

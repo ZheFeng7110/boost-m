@@ -87,7 +87,7 @@ struct port_part_rule_t
         system::result<value_type>;
 };
 
-constexpr port_part_rule_t port_part_rule{};
+BOOST_INLINE_CONSTEXPR port_part_rule_t port_part_rule{};
 
 } // detail
 } // urls

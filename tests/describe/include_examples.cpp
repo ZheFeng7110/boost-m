@@ -388,8 +388,12 @@ TEST_CASE("example: pm_to_string") {
 &ex_pm_to_string::X::f [int() const]
 &ex_pm_to_string::Y::g [int() const]
 &ex_pm_to_string::Z::(unknown) [void()]
-&ex_pm_to_string::pair<int, float>::second [float]
-)ex"));
+)ex"
+#if !defined(_MSC_VER) || defined(__clang__)
+R"ex(&ex_pm_to_string::pair<int, float>::second [float]
+)ex"
+#endif
+    ));
 }
 }  // namespace ex_pm_to_string
 

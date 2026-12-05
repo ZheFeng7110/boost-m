@@ -246,7 +246,11 @@ using builtin_u128 = std::_Unsigned128;
 #  define BOOST_DECIMAL_DETAIL_INT128_INLINE_CONSTEXPR inline constexpr
 #  define BOOST_DECIMAL_DETAIL_INT128_EXPORT export
 #else
-#  define BOOST_DECIMAL_DETAIL_INT128_INLINE_CONSTEXPR static constexpr
+#  if defined(__cplusplus) && __cplusplus >= 201703L
+#    define BOOST_DECIMAL_DETAIL_INT128_INLINE_CONSTEXPR inline constexpr
+#  else
+#    define BOOST_DECIMAL_DETAIL_INT128_INLINE_CONSTEXPR static constexpr
+#  endif
 #  define BOOST_DECIMAL_DETAIL_INT128_EXPORT
 #endif
 

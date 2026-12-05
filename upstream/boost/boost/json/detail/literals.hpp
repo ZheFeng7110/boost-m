@@ -28,7 +28,7 @@ enum class literals
     resume,
 };
 
-constexpr char const* literal_strings[] = {
+BOOST_INLINE_CONSTEXPR char const* literal_strings[] = {
     "null",
     "true",
     "false",
@@ -38,7 +38,7 @@ constexpr char const* literal_strings[] = {
     "",
 };
 
-constexpr std::size_t literal_sizes[] = {
+BOOST_INLINE_CONSTEXPR std::size_t literal_sizes[] = {
     4,
     4,
     5,
