@@ -130,3 +130,25 @@ C1001`, `msc1.cpp:1678`). Disabling the macro on `BOOST_MSVC` selects
 upstream's direct-CRTP fallback without affecting GCC or Clang (`clang-cl`
 does not define `BOOST_MSVC`); the 13 helper symbols declared only under that
 macro are guarded in `tools/export_policy.toml`.
+
+`bloom.patch`, `sort.patch`, `unordered.patch`, and the MSVC-module additions to
+`accumulators.patch`, `interprocess.patch`, and `serialization.patch` promote
+internal-linkage `static inline` functions (`mm_testc_si128`, `nbits32`,
+`nbits64`, `get_singleton_module`), `static const` defaults
+(`default_bucket_count`, `default_map_options`), and anonymous-namespace
+references (`boost::numeric::{min_assign,max_assign,fdiv,average,as_min,as_max,as_zero,as_one}`)
+to `inline` / `BOOST_INLINE_CONSTEXPR` so native MSVC C++20 modules can emit
+and reference them from imported templates (`C2129` / `C7631` / `C2039` / `C2065`).
+
+`openmethod.patch` passes `std::decay_t<decltype(Fn)>` to `override_aux` in
+`boost/openmethod/core.hpp` so MSVC 14.52 matches the function-pointer partial
+specialization.
+
+`asio.patch` and `url.patch` also work around two native MSVC 14.52 C++20
+module IFC bugs: `friend` declarations on GMF classes are not preserved across
+IFC import (breaking `private:` `query`/`require` on Asio executors and
+`private:` destructors on `url_view_base`/`url_base`/`static_url_base`, so the
+former stay `public:` under `BOOST_ASIO_MSVC` and the latter become
+`protected:`), and MSVC's IFC serializer drops `const` from `char const*&` in
+`boost::urls::grammar::Rule`'s `requires` parameter list (delegated to
+`is_rule<T>::value` under `BOOST_MSVC`).

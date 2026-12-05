@@ -149,6 +149,29 @@ Windows SDK 10.0.26100.0）。
     参照 GCC 的既有做法从根模块 `:closure` 中略过 `mcpplibs.mwrap.boost.sort` 并输出警告；
     直接 `import mcpplibs.mwrap.boost.sort;` 不受影响。
 
+### 7. 原生 MSVC 测试套件适配（链接参数、`/bigobj`、内部链接与 IFC `friend`/概念缺陷）
+
+全部 120 个库模块编译通过后，测试套件在原生 MSVC 暴露出 6 类问题并已一并修复：
+
+1. **链接参数与 `/bigobj`（`mcpp.toml`）**：
+   - `link.exe` 不接受 `-lws2_32` 等 GNU 风格参数（`LNK4044` 导致全部测试链接失败 `LNK2019`）；
+     将 Windows 链接参数按 `compiler = "msvc"`（使用 `*.lib`）与 `not(compiler = "msvc")`（保留 `-l*`）拆分。
+   - 重模板测试（`tests/geometry/examples_algorithms.cpp`、`tests/math/examples_1.cpp`）超 COFF 节数上限（`C1128`），在 `[target.'cfg(compiler = "msvc")'.build].cxxflags` 补充 `/bigobj`。
+2. **内部链接函数/常量提升（`bloom`、`sort`、`unordered`、`interprocess`、`serialization`、`accumulators` 补丁）**：
+   - 原生 MSVC C++20 模块要求被导出模板引用的辅助函数/常量具备外部链接，否则报 `C2129` / `C7631` / `C2039` / `C2065`。
+   - 将 `mm_testc_si128`（补 `BOOST_BLOOM_SSE2` guard）、`nbits32`/`nbits64`、`get_singleton_module` 从 `static inline` 改为 `inline`；将 `default_bucket_count`、`default_map_options` 改为 `BOOST_INLINE_CONSTEXPR`/`inline constexpr`；将 `boost::numeric::{min_assign,max_assign,fdiv,average,as_min,as_max,as_zero,as_one}` 从匿名命名空间移出并声明为 `inline`。
+3. **MSVC IFC `friend` 丢失（`asio.patch`、`url.patch`）**：
+   - 原生 MSVC 14.52 反序列化 `.ifc` 时丢失 GMF 类上的 `friend` 授权：
+     - `boost::asio` 的 5 个执行器头文件（`io_context.hpp`、`thread_pool.hpp`、`system_executor.hpp`、`inline_executor.hpp`、`inline_or_executor.hpp`）将 `query`/`require` 置于 `private:` 并通过 `friend struct asio_*_fn::impl` 授权，导致 `query_member`/`require_member` 全部失效（影响 20 个 asio/beast/cobalt/mqtt5 测试）。在 `BOOST_ASIO_MSVC` 下保持其为 `public:`（与 `GENERATING_DOCUMENTATION` 一致）。
+     - `boost::urls::{url_view_base,url_base,static_url_base}` 的析构函数为 `private:` + `friend class Derived`，导致 `~url_view()` 被判为 deleted（`C2280`/`C2282`）；改为 `protected:`。
+4. **MSVC IFC `concept` 丢 `const`（`url.patch`）**：
+   - `boost::urls::grammar::Rule` 的 `requires (T t, char const*& it, char const* end)` 经 `.ifc` 反序列化后丢失 `const`（变成 `char*`），导致全部 `grammar::parse`/`squelch`/`tuple_rule` 约束失败。在 `BOOST_MSVC` 下改为 `concept Rule = is_rule<T>::value;`。
+5. **`property_tree` 补齐 `multi_index` 依赖**：
+   - `tests/property_tree.cpp` 需经 ADL 找到 `boost::multi_index::detail::operator==`；在 `tools/export_policy.toml` 新增 `[property_tree.deps] add = ["multi_index"]` 并在 `src/property_tree.cppm` 补充 `export import`。
+6. **`openmethod` 与 `statechart` 测试**：
+   - `patches/openmethod.patch` 在 `boost/openmethod/core.hpp` 使用 `std::decay_t<decltype(Fn)>` 以在 MSVC 14.52 匹配函数指针偏特化。
+   - `tests/statechart.cpp` 将 `#include <boost/mpl/list.hpp>` 移至 `import` 之前，消除默认模板实参重定义（`C2572`）。
+
 ## 待跟进事项
 
 1. **全量 CI 测试与示例验证**：等待 `group A` / `group B` 全部模块编译与测试运行通过，
