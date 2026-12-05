@@ -115,14 +115,43 @@ Windows SDK 10.0.26100.0）。
   - **决策**：在 `tools/export_policy.toml` 为 `boost::units::si::pascal` 添加
     `!defined(BOOST_UNITS_NO_PASCAL)` 保护。
 
+### 6. `uuid`、`convert`、`type_erasure` 与 `build.mcpp`（`boost.sort` 聚合冲突）
+
+- **`uuid`**：
+  - **现象**：`group B` 测试阶段构建 `src/uuid.cppm` 报
+    `boost::uuids::detail::{load,store}_{big,little,native}_u128` 未声明。
+  - **原因**：`boost/uuid/detail/endian.hpp` 将这 6 个 128 位辅助函数置于
+    `#if defined(__SIZEOF_INT128__)` 内，原生 MSVC 不提供 `__uint128_t`。
+  - **决策**：在 `tools/export_policy.toml` 为这 6 个符号添加 `defined(__SIZEOF_INT128__)` 保护。
+- **`convert`**：
+  - **现象**：`src/convert.cppm` 报 `boost::parameter::aux::{tag_if_lvalue_reference,tag_if_otherwise,tag_if_scalar}` 未声明。
+  - **原因**：`boost/parameter/aux_/tag.hpp` 仅在
+    `defined(BOOST_PARAMETER_CAN_USE_MP11) && !BOOST_WORKAROUND(BOOST_MSVC, >= 1910)`
+    分支声明这 3 个辅助类型，MSVC 14.52 走 `BOOST_PARAMETER_HAS_PERFECT_FORWARDING` 分支。
+  - **决策**：在 `tools/export_policy.toml` 按同一上游宏条件添加 `[[convert.guard]]`。
+- **`type_erasure`（MSVC IFC 序列化 ICE）**：
+  - **现象**：`src/type_erasure.cppm(28)` 触发 `fatal error C1001`（`msc1.cpp:1678`）。
+  - **原因**：二分定位到最小复现仅需 `export namespace boost::type_erasure { using boost::type_erasure::any; }`。
+    当 `BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS` 开启时，`any<Concept, T>` 继承自
+    `any_constructor_control<any_constructor_impl<Concept, T>>`，而 `any_constructor_impl`
+    又继承自 `compute_bases<any<Concept, T>, Concept, T>::type`，形成相互 CRTP 环，
+    触发原生 MSVC 14.52 写 `.ifc` 时的内部编译器错误。
+  - **决策**：新增 `patches/type_erasure.patch`，在 `boost/type_erasure/detail/access.hpp`
+    对 `BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS` 增加 `!defined(BOOST_MSVC)`
+    条件（回退至上游自带的直接 CRTP 基类实现，不影响 GCC 与 Clang/`clang-cl`）；在
+    `tools/export_policy.toml` 以 `defined(BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS)`
+    保护该分支下的 13 个辅助符号。
+- **`build.mcpp`（根模块 `:closure` 中的 `boost::sort` 函数/命名空间冲突）**：
+  - **现象**：`boost_closure.cppm` 同时重导出 `boost.range`（导出函数 `boost::sort`）与
+    `boost.sort`（打开命名空间 `boost::sort`）时，原生 MSVC 报
+    `error C2757: 'boost::sort': a symbol with this name already exists and therefore this name cannot be used as a namespace name`。
+  - **决策**：在 `build.mcpp` 中于 `_MSC_VER && !__clang__` 且 `range` feature 启用时，
+    参照 GCC 的既有做法从根模块 `:closure` 中略过 `mcpplibs.mwrap.boost.sort` 并输出警告；
+    直接 `import mcpplibs.mwrap.boost.sort;` 不受影响。
+
 ## 待跟进事项
 
-1. **`type_erasure` MSVC ICE**：在 `280ae791` 的 `group A` 日志中，
-   `src/type_erasure.cppm(28)`（模块文件末尾，写 `.ifc` 阶段）触发
-   `fatal error C1001: Internal compiler error (compiler file 'msc1.cpp', line 1678)`，
-   附带 `note: IFC import detected`。需在 `060138bc` 的 CI 结果出来后确认是否仍复现；
-   若仍复现，需定位触发 ICE 的具体导入或导出项并制定规避方案。
-2. **后续模块、测试与示例验证**：待 `group A` / `group B` 全部模块编译通过后，
+1. **全量 CI 测试与示例验证**：等待 `group A` / `group B` 全部模块编译与测试运行通过，
    继续排查可能出现的链接/运行期问题，并验证 `examples` job；全部落地前补充更新
    `patches/README.md` 对 `math.patch` 新增改动的说明，并将本记录状态置为 `landed`。
 
