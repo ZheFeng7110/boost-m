@@ -20,8 +20,14 @@ export namespace boost { namespace type_erasure {
   using boost::type_erasure::any;
   using boost::type_erasure::any_base;
   using boost::type_erasure::any_cast;
+#if defined(BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS)
+  // Declared only under BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS in
+  // boost/type_erasure/any.hpp, which patches/type_erasure.patch disables on native
+  // MSVC to avoid an IFC serializer ICE (C1001, msc1.cpp:1678) on the mutual CRTP
+  // cycle any -> any_constructor_control<any_constructor_impl> -> compute_bases<any>.
   using boost::type_erasure::any_constructor_control;
   using boost::type_erasure::any_constructor_impl;
+#endif
   using boost::type_erasure::any_cref;
   using boost::type_erasure::any_ref;
   using boost::type_erasure::any_rvref;
@@ -164,7 +170,13 @@ export namespace boost { namespace type_erasure { namespace detail {
   using boost::type_erasure::detail::dynamic_binding_element;
   using boost::type_erasure::detail::dynamic_binding_impl;
   using boost::type_erasure::detail::dynamic_vtable;
+#if defined(BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS)
+  // Declared only under BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS in
+  // boost/type_erasure/any.hpp, which patches/type_erasure.patch disables on native
+  // MSVC to avoid an IFC serializer ICE (C1001, msc1.cpp:1678) on the mutual CRTP
+  // cycle any -> any_constructor_control<any_constructor_impl> -> compute_bases<any>.
   using boost::type_erasure::detail::empty;
+#endif
   using boost::type_erasure::detail::eval_if;
   using boost::type_erasure::detail::eval_if_impl;
   using boost::type_erasure::detail::extract;
@@ -194,10 +206,16 @@ export namespace boost { namespace type_erasure { namespace detail {
   using boost::type_erasure::detail::get_pointer;
   using boost::type_erasure::detail::get_signature;
   using boost::type_erasure::detail::get_vtable_signature;
+#if defined(BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS)
+  // Declared only under BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS in
+  // boost/type_erasure/any.hpp, which patches/type_erasure.patch disables on native
+  // MSVC to avoid an IFC serializer ICE (C1001, msc1.cpp:1678) on the mutual CRTP
+  // cycle any -> any_constructor_control<any_constructor_impl> -> compute_bases<any>.
   using boost::type_erasure::detail::has_constructor;
   using boost::type_erasure::detail::has_copy_constructor;
   using boost::type_erasure::detail::has_move_constructor;
   using boost::type_erasure::detail::has_mutable_copy_constructor;
+#endif
   using boost::type_erasure::detail::has_type;
   using boost::type_erasure::detail::identity;
   using boost::type_erasure::detail::ignore;
@@ -207,15 +225,27 @@ export namespace boost { namespace type_erasure { namespace detail {
   using boost::type_erasure::detail::instantiate_concept_impl;
   using boost::type_erasure::detail::instantiate_concept_rebind_f;
   using boost::type_erasure::detail::is_any;
+#if defined(BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS)
+  // Declared only under BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS in
+  // boost/type_erasure/any.hpp, which patches/type_erasure.patch disables on native
+  // MSVC to avoid an IFC serializer ICE (C1001, msc1.cpp:1678) on the mutual CRTP
+  // cycle any -> any_constructor_control<any_constructor_impl> -> compute_bases<any>.
   using boost::type_erasure::detail::is_any_arg;
   using boost::type_erasure::detail::is_binding_arg;
+#endif
   using boost::type_erasure::detail::is_deduced;
   using boost::type_erasure::detail::is_internal_concept;
   using boost::type_erasure::detail::is_non_const_ref;
   using boost::type_erasure::detail::is_placeholder_arg;
   using boost::type_erasure::detail::is_relaxed_impl;
   using boost::type_erasure::detail::is_rvalue_for_any;
+#if defined(BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS)
+  // Declared only under BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS in
+  // boost/type_erasure/any.hpp, which patches/type_erasure.patch disables on native
+  // MSVC to avoid an IFC serializer ICE (C1001, msc1.cpp:1678) on the mutual CRTP
+  // cycle any -> any_constructor_control<any_constructor_impl> -> compute_bases<any>.
   using boost::type_erasure::detail::is_static_binding_arg;
+#endif
   using boost::type_erasure::detail::is_subconcept_f;
   using boost::type_erasure::detail::is_subconcept_impl;
   using boost::type_erasure::detail::iterator_value_type_impl;
@@ -288,9 +318,15 @@ export namespace boost { namespace type_erasure { namespace detail {
   using boost::type_erasure::detail::resolve_same_type;
   using boost::type_erasure::detail::resolve_same_type_impl;
   using boost::type_erasure::detail::resolve_same_type_t;
+#if defined(BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS)
+  // Declared only under BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS in
+  // boost/type_erasure/any.hpp, which patches/type_erasure.patch disables on native
+  // MSVC to avoid an IFC serializer ICE (C1001, msc1.cpp:1678) on the mutual CRTP
+  // cycle any -> any_constructor_control<any_constructor_impl> -> compute_bases<any>.
   using boost::type_erasure::detail::safe_concept_of;
   using boost::type_erasure::detail::safe_placeholder_of;
   using boost::type_erasure::detail::safe_placeholder_t;
+#endif
   using boost::type_erasure::detail::select_pair;
   using boost::type_erasure::detail::should_be_const;
   using boost::type_erasure::detail::should_be_non_const;

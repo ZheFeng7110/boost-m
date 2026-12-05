@@ -119,3 +119,14 @@ from. A patch that neither applies nor is already applied fails the replay.
 defines it): namespace-scope `const int` objects are TU-local, so the config
 module could not export them, and the Boost.Math examples return them from
 `main`.
+
+`type_erasure.patch` disables `BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS`
+under `BOOST_MSVC` in `boost/type_erasure/detail/access.hpp`. When enabled,
+`boost::type_erasure::any<Concept, T>` inherits from
+`any_constructor_control<any_constructor_impl<Concept, T>>`, whose base
+`compute_bases<any<Concept, T>, Concept, T>::type` forms a mutual CRTP cycle
+that triggers a native MSVC C++20 modules IFC serializer ICE (`fatal error
+C1001`, `msc1.cpp:1678`). Disabling the macro on `BOOST_MSVC` selects
+upstream's direct-CRTP fallback without affecting GCC or Clang (`clang-cl`
+does not define `BOOST_MSVC`); the 13 helper symbols declared only under that
+macro are guarded in `tools/export_policy.toml`.

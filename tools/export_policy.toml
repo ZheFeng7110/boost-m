@@ -452,6 +452,30 @@ it when it is processed before poly_collection.
 """
 names = ["boost::mpl::item_by_order_impl"]
 
+[[type_erasure.guard]]
+if = "defined(BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS)"
+reason = """
+Declared only under BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS in
+boost/type_erasure/any.hpp, which patches/type_erasure.patch disables on native
+MSVC to avoid an IFC serializer ICE (C1001, msc1.cpp:1678) on the mutual CRTP
+cycle any -> any_constructor_control<any_constructor_impl> -> compute_bases<any>.
+"""
+names = [
+    "boost::type_erasure::any_constructor_control",
+    "boost::type_erasure::any_constructor_impl",
+    "boost::type_erasure::detail::empty",
+    "boost::type_erasure::detail::has_constructor",
+    "boost::type_erasure::detail::has_copy_constructor",
+    "boost::type_erasure::detail::has_move_constructor",
+    "boost::type_erasure::detail::has_mutable_copy_constructor",
+    "boost::type_erasure::detail::is_any_arg",
+    "boost::type_erasure::detail::is_binding_arg",
+    "boost::type_erasure::detail::is_static_binding_arg",
+    "boost::type_erasure::detail::safe_concept_of",
+    "boost::type_erasure::detail::safe_placeholder_of",
+    "boost::type_erasure::detail::safe_placeholder_t",
+]
+
 [functional.deps]
 # boost::overloaded_function takes its targets as boost::function
 # (overloaded_function_detail::base's constructor parameter). The classes that
