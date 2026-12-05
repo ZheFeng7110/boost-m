@@ -1,6 +1,6 @@
 ---
 subject: ci
-status: active
+status: landed
 ---
 
 # Windows 原生 MSVC（`msvc@system`）CI 适配记录
@@ -154,8 +154,7 @@ Windows SDK 10.0.26100.0）。
 全部 120 个库模块编译通过后，测试套件在原生 MSVC 暴露出 6 类问题并已一并修复：
 
 1. **链接参数与 `/bigobj`（`mcpp.toml`）**：
-   - `link.exe` 不接受 `-lws2_32` 等 GNU 风格参数（`LNK4044` 导致全部测试链接失败 `LNK2019`）；
-     将 Windows 链接参数按 `compiler = "msvc"`（使用 `*.lib`）与 `not(compiler = "msvc")`（保留 `-l*`）拆分。
+   - `link.exe` 不接受 `-lws2_32` 等 GNU 风格参数（`LNK4044` 导致链接失败 `LNK2019`），而 `windows-llvm-msvc` 的 `clang++` 驱动仍需 `-l*`。最终在 `[target.windows.build]` 保留 `-l*`，并在 `[target.'cfg(compiler = "msvc")'.build]` 追加 `*.lib`（`link.exe` 忽略 `-l*` 后正常链接）。
    - 重模板测试（`tests/geometry/examples_algorithms.cpp`、`tests/math/examples_1.cpp`）超 COFF 节数上限（`C1128`），在 `[target.'cfg(compiler = "msvc")'.build].cxxflags` 补充 `/bigobj`。
 2. **内部链接函数/常量提升（`bloom`、`sort`、`unordered`、`interprocess`、`serialization`、`accumulators` 补丁）**：
    - 原生 MSVC C++20 模块要求被导出模板引用的辅助函数/常量具备外部链接，否则报 `C2129` / `C7631` / `C2039` / `C2065`。
@@ -172,11 +171,35 @@ Windows SDK 10.0.26100.0）。
    - `patches/openmethod.patch` 在 `boost/openmethod/core.hpp` 使用 `std::decay_t<decltype(Fn)>` 以在 MSVC 14.52 匹配函数指针偏特化。
    - `tests/statechart.cpp` 将 `#include <boost/mpl/list.hpp>` 移至 `import` 之前，消除默认模板实参重定义（`C2572`）。
 
-## 待跟进事项
+### 8. 全量测试收尾、子项目与示例适配（`55e9a905` → `817035cc`）
 
-1. **全量 CI 测试与示例验证**：等待 `group A` / `group B` 全部模块编译与测试运行通过，
-   继续排查可能出现的链接/运行期问题，并验证 `examples` job；全部落地前补充更新
-   `patches/README.md` 对 `math.patch` 新增改动的说明，并将本记录状态置为 `landed`。
+1. **Asio `proxy`/`static_proxy` SFINAE 绕过（`patches/asio.patch`，修复全部 21 个 asio/beast/cobalt/mqtt5 测试）**：
+   - 仅开放执行器 `require`/`query` 为 `public:` 后，`require_member<Ex, Prop>::is_valid` 已为 `1`，但 `can_require`、`can_query` 与 `is_convertible<Ex, any_io_executor>` 仍为 `0`。
+   - 经 MSVC 探针定位：`require.hpp`、`query.hpp`、`prefer.hpp`、`require_concept.hpp` 及 `execution/*.hpp` 中的嵌套 `proxy<T>::type` / `static_proxy<T>::type` 包装结构体在 `.ifc` 反序列化后触发表达式 SFINAE 失效。
+   - **决策**：在 `BOOST_ASIO_MSVC` 下跳过 `proxy`/`static_proxy` 包装，走上游已有的 `typedef T type;` 分支（与 `public:` 成员配合语义等价）。
+2. **命名空间作用域非 `inline` `constexpr`/`static const` 提升（修复 33 个 `LNK2001` 与 `rtree/interprocess` 运行时异常）**：
+   - 原生 MSVC C++20 模块中，导入模板若引用 GMF 头文件里具有内部链接的命名空间常量或查表数组，消费者 `.obj` 会生成外部符号引用导致 `LNK2001`；动态初始化的 `static` 变量在消费者侧甚至未初始化（导致 `interprocess` 的 `RegOpenKeyEx(hkey_local_machine, ...)` 失败并抛 `library_error`）。
+   - **决策**：统一提升为 `inline` / `BOOST_INLINE_CONSTEXPR`（`winapi/handles.hpp` 与 `win32_api.hpp` 的指针句柄常量用 `inline const`），并同步更新 `tools/apply_patches.py`、`tools/export_policy.toml`（为 `boost::interprocess::winapi::{hkey_local_machine,invalid_handle_value,key_query_value}` 补齐 `defined(_WIN32)` 守卫）与 `generated/exports/*.inc`：
+     - 新增补丁：`patches/charconv.patch`、`patches/decimal.patch`（含 `int128` 的 `BOOST_DECIMAL_DETAIL_INT128_INLINE_CONSTEXPR`）、`patches/histogram.patch`、`patches/move.patch`、`patches/winapi.patch`。
+     - 补充已有补丁：`patches/system.patch`（`default_location`）、`patches/json.patch`（`literal_strings`/`literal_sizes`）、`patches/math.patch`（`lambert_w_lookup::*`）、`patches/mqtt5.patch`（`reason_codes::*`、encoder 定义与 `detail::*`）、`patches/sort.patch`（`tmsb`）、`patches/url.patch`（`detail::*` 字符集与规则，修正 `encode.hpp` 重复 `constexpr`）、`patches/interprocess.patch`（`win32_api.hpp` 三个动态初始化 `static` 变量）。
+3. **URL 循环 IFC 反序列化与 `RangeRule` 概念（`patches/url.patch`，修复 4 个 url 测试）**：
+   - 将 `url_view_base` 的构造函数与成员数据设为 `protected:`，修复 `url::url()` 被判为 deleted（`C2280`）。
+   - `url_view_base::shared_impl` 继承自 `url_view`（而 `url_view` 又继承自 `url_view_base`），导致 MSVC IFC 反序列化 `result<url_view, error_code>` 时报 `C2504: 'boost::urls::url_view': base class undefined`；将其移出为非嵌套的 `detail::url_view_shared_impl`。
+   - `boost::urls::grammar::RangeRule` 存在与 `Rule` 相同的 `char const*&` 丢 `const` 问题，在 `BOOST_MSVC` 下委托给 `is_range_rule<T>::value`。
+4. **Accumulators 守卫收窄（`patches/accumulators.patch`，修复 GCC 16.1 ICE 与 MSVC `C7631`）**：
+   - 此前无条件将 `functional.hpp`/`functional_fwd.hpp` 中的单例引用改为 `extern` + `inline` 触发了 GCC 16.1 段错误 ICE；改为仅在 `#if defined(BOOST_MSVC)` 下使用 `inline` 引用（覆盖全部一元、二元及尾部算子宏），GCC/Clang 保持原匿名命名空间。
+5. **Serialization `BOOST_DLLEXPORT` 与 `tests/dll` 子项目（`patches/serialization.patch`）**：
+   - `tests/dll` 构建共享 `boost.dll` 时，此前 `force_include.hpp` 仅在 Clang 上清空了 `BOOST_DLLEXPORT`，导致原生 `cl.exe` 仍在静态构建的 serialization 对象中发射 `__declspec(dllexport)`，从而令 `mcpp` 跳过自动导出 `.def`，`boost::filesystem::*` 全部未导出（`LNK2019`）。
+   - **决策**：参照 `codecvt_null.hpp`，将原生 MSVC 的 `BOOST_DLLEXPORT` 限定在 `defined(BOOST_ALL_DYN_LINK) || defined(BOOST_SERIALIZATION_DYN_LINK)` 下。
+6. **测试与示例工作流适配**：
+   - `tests/describe/include_examples.cpp`：在原生 MSVC 下对齐 `pm_to_string` 跳过 `pair<int, float>::second` 的预期输出（并将 `#if` 移出 `CHECK(...)` 宏参数）。
+   - `tests/test/included/example/test_case_template_example.cpp`：在 `ex_harness::normalize` 中将 MSVC 的 `boost__mpl__integral_c` 归一化为 `mpl___integral_c`。
+   - `tests/beast/examples_websocket.cpp`：将 `advanced_server` 中 `ex_http_get(...) + ex_ws_exchange(...)` 拆分为顺序语句，消除 MSVC 右到左求值顺序导致的输出顺序反转。
+   - `.github/workflows/tests.yml`：`examples` 任务的 `git-dep` 步骤在 `toolchain == msvc@system` 且目标标签为早于 MSVC 适配的 `mwrap-1.92.0` 时跳过（后续发布新标签后将自动启用）。
+
+## 验收结果
+
+- PR #16（commit `817035cc`）全部 **23 / 23 项 CI 检查通过**（6 个宿主平台的 Group A/B 库构建与全量 417 个测试、`tests/dll` 与 `tests/test/utf` 子项目、6 平台 `examples` 与模板烟雾测试、`Verify Generation Scripts`、`Check Documents`、`example coverage`）。
 
 ## 本地验证
 

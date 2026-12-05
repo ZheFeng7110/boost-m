@@ -31,7 +31,6 @@
 
 ## 进行中
 
-- [Windows 原生 MSVC（`msvc@system`）CI 适配记录](2026-12-04-windows-msvc-ci-adaptations-design.md) — active
 - [PR #5 第二轮评审的 [nit] 修复：覆盖率按测试程序列出的用例核对](2026-11-21-pr5-review-nits-design.md) — active
 - [子工程复用根工程的构建产物，mcpp 升级到 2026.11.20.1](2026-11-20-sub-project-build-reuse-design.md) — active
 - [模块测试加固的发现复盘：封装层缺陷与上游 Boost 问题（对照 1.93.0.beta1）](2026-11-12-module-tests-findings-and-upstream-bugs-analysis.md) — active
@@ -42,7 +41,7 @@
 
 ### ci
 
-- [Windows 原生 MSVC（`msvc@system`）CI 适配记录](2026-12-04-windows-msvc-ci-adaptations-design.md) — active
+- [Windows 原生 MSVC（`msvc@system`）CI 适配记录](2026-12-04-windows-msvc-ci-adaptations-design.md) — landed
 
 ### docs
 
@@ -71,7 +70,7 @@
 
 ### 2026-12
 
-- [Windows 原生 MSVC（`msvc@system`）CI 适配记录](2026-12-04-windows-msvc-ci-adaptations-design.md) — active
+- [Windows 原生 MSVC（`msvc@system`）CI 适配记录](2026-12-04-windows-msvc-ci-adaptations-design.md) — landed
 
 ### 2026-11
 
