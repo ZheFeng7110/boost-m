@@ -155,9 +155,14 @@ export namespace boost { namespace parameter { namespace aux {
   using boost::parameter::aux::parameter_requirements;
   using boost::parameter::aux::result_of0;
   using boost::parameter::aux::tag;
+#if defined(BOOST_PARAMETER_CAN_USE_MP11) && !BOOST_WORKAROUND(BOOST_MSVC, >= 1910)
+  // boost/parameter/aux_/tag.hpp declares tag_if_lvalue_reference, tag_if_otherwise
+  // and tag_if_scalar only in its MP11 branch, which upstream disables on
+  // MSVC >= 1910 (falling back to the perfect-forwarding MPL branch).
   using boost::parameter::aux::tag_if_lvalue_reference;
   using boost::parameter::aux::tag_if_otherwise;
   using boost::parameter::aux::tag_if_scalar;
+#endif
   using boost::parameter::aux::tagged_argument;
   using boost::parameter::aux::tagged_argument_base;
   using boost::parameter::aux::tagged_argument_list_of_1;
