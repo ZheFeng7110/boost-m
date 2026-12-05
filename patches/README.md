@@ -106,8 +106,9 @@ in every build, now only under `BOOST_SERIALIZATION_DYN_LINK` /
 `BOOST_ALL_DYN_LINK`; and `BOOST_DLLEXPORT` in
 `boost/serialization/force_include.hpp`, which keeps registration code from
 being dropped. On clang for Windows it is now empty and `BOOST_USED` is
-`__attribute__((used))`, which is what ELF builds already use. cl keeps
-`dllexport`.
+`__attribute__((used))`, which is what ELF builds already use; cl also leaves
+it empty unless `BOOST_SERIALIZATION_DYN_LINK` / `BOOST_ALL_DYN_LINK` is
+defined.
 
 Every patch is reviewed against the 1.92.0 tag it was written for;
 `upstream/boost/SOURCE.md` records the archive and checksum the tree comes
