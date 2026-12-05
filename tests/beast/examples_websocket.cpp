@@ -3740,7 +3740,9 @@ TEST_CASE("example: advanced/server/advanced_server") {
     ex_argv_store.push_back(nullptr);
     ex_argv = ex_argv_store.data();
     ex_argc = int(ex_args.size());
-    int rc = (ex_serve_async([a = ex_args] { (void)ex_call_main(&example_main, a); }, ex_port), (ex_http_get(ex_port, "/index.html") + ex_ws_exchange(ex_port, "hello beast")));
+    ex_serve_async([a = ex_args] { (void)ex_call_main(&example_main, a); }, ex_port);
+    int rc = ex_http_get(ex_port, "/index.html");
+    rc += ex_ws_exchange(ex_port, "hello beast");
     CHECK(rc == 0);
     CHECK(ex_out.str() == std::string_view(R"ex(received: 200 OK
 Content-Type: text/html

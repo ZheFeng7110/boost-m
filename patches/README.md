@@ -131,24 +131,40 @@ upstream's direct-CRTP fallback without affecting GCC or Clang (`clang-cl`
 does not define `BOOST_MSVC`); the 13 helper symbols declared only under that
 macro are guarded in `tools/export_policy.toml`.
 
-`bloom.patch`, `sort.patch`, `unordered.patch`, and the MSVC-module additions to
-`accumulators.patch`, `interprocess.patch`, and `serialization.patch` promote
-internal-linkage `static inline` functions (`mm_testc_si128`, `nbits32`,
-`nbits64`, `get_singleton_module`), `static const` defaults
-(`default_bucket_count`, `default_map_options`), and anonymous-namespace
-references (`boost::numeric::{min_assign,max_assign,fdiv,average,as_min,as_max,as_zero,as_one}`)
-to `inline` / `BOOST_INLINE_CONSTEXPR` so native MSVC C++20 modules can emit
-and reference them from imported templates (`C2129` / `C7631` / `C2039` / `C2065`).
+`bloom.patch`, `charconv.patch`, `decimal.patch`, `histogram.patch`,
+`move.patch`, `sort.patch`, `unordered.patch`, `winapi.patch`, and the
+MSVC-module additions to `accumulators.patch`, `interprocess.patch`,
+`json.patch`, `math.patch`, `mqtt5.patch`, `serialization.patch`,
+`system.patch`, and `url.patch` promote internal-linkage `static inline`
+functions (`mm_testc_si128`, `nbits32`, `nbits64`, `get_singleton_module`),
+internal-linkage namespace-scope `constexpr`/`static const` tables and tags
+(`default_bucket_count`, `default_map_options`, `default_location`,
+`INVALID_HANDLE_VALUE_`, `invalid_handle_value`, `hkey_local_machine`,
+`key_query_value`, `AdaptiveSortInsertionSortThreshold`, `tmsb`,
+`literal_strings`/`literal_sizes`, `lambert_w_lookup::*`, `charconv` /
+`decimal` / `int128` lookup tables, `histogram::axis::option::*`, `mqtt5`
+reason codes / encoder defs, and `url` detail charsets / rules), and
+`BOOST_MSVC`-guarded anonymous-namespace references in
+`boost/accumulators/numeric/functional*.hpp` to `inline` /
+`BOOST_INLINE_CONSTEXPR` so native MSVC C++20 modules can emit, initialize, and
+link them from imported templates (`C2129` / `C7631` / `C2039` / `C2065` /
+`LNK2001`).
 
 `openmethod.patch` passes `std::decay_t<decltype(Fn)>` to `override_aux` in
 `boost/openmethod/core.hpp` so MSVC 14.52 matches the function-pointer partial
 specialization.
 
-`asio.patch` and `url.patch` also work around two native MSVC 14.52 C++20
-module IFC bugs: `friend` declarations on GMF classes are not preserved across
-IFC import (breaking `private:` `query`/`require` on Asio executors and
-`private:` destructors on `url_view_base`/`url_base`/`static_url_base`, so the
-former stay `public:` under `BOOST_ASIO_MSVC` and the latter become
-`protected:`), and MSVC's IFC serializer drops `const` from `char const*&` in
-`boost::urls::grammar::Rule`'s `requires` parameter list (delegated to
-`is_rule<T>::value` under `BOOST_MSVC`).
+`asio.patch` and `url.patch` also work around native MSVC 14.52 C++20 module
+IFC bugs: `friend` declarations on GMF classes are not preserved across IFC
+import (breaking `private:` `query`/`require` on Asio executors and `private:`
+constructors/destructors on `url_view_base`/`url_base`/`static_url_base`, so
+the former stay `public:` under `BOOST_ASIO_MSVC` and the latter become
+`protected:`), Asio's `proxy`/`static_proxy` SFINAE wrappers in `require.hpp`,
+`query.hpp`, `prefer.hpp`, `require_concept.hpp`, and `execution/*.hpp` fail
+expression SFINAE after IFC import (so `BOOST_ASIO_MSVC` takes upstream's
+`typedef T type;` fallback), `url_view_base::shared_impl` inheriting from
+`url_view` causes a circular IFC deserialization (`C2504`, resolved by moving
+it to `detail::url_view_shared_impl`), and MSVC's IFC serializer drops `const`
+from `char const*&` in `boost::urls::grammar::Rule` and `RangeRule` `requires`
+parameter lists (delegated to `is_rule<T>::value` / `is_range_rule<T>::value`
+under `BOOST_MSVC`).
