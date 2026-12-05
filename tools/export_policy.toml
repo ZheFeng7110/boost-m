@@ -490,6 +490,12 @@ add = ["function"]
 # which the include edges do not read. Upstream's CMake links Boost::utility.
 add = ["utility"]
 
+[property_tree.deps]
+# boost::property_tree::basic_ptree stores children in a Boost.MultiIndex
+# container whose bidir_node_iterator relies on ADL finding
+# boost::multi_index::detail::operator== (exported by boost.multi_index).
+add = ["multi_index"]
+
 [version.deps]
 # Hand-written module (src/version.cppm): the thin entry re-exports the macro
 # mapping module, where the constants live (one export owner).
@@ -721,11 +727,12 @@ lines = [
 [[bloom.guard]]
 if = "defined(BOOST_BLOOM_SSE2)"
 reason = '''
-M9 platform guard: m128ix2 is the SSE2 branch of fast_multiblock32
-(detail/sse2.hpp, __SSE2__); absent on arm64 (NEON branch).
+M9 platform guard: m128ix2 and mm_testc_si128 are the SSE2 branch of
+fast_multiblock32 (detail/sse2.hpp, __SSE2__); absent on arm64 (NEON branch).
 '''
 names = [
     "boost::bloom::detail::m128ix2",
+    "boost::bloom::detail::mm_testc_si128",
 ]
 
 # --------------------------------------------------------------------------

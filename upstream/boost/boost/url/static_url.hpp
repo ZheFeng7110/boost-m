@@ -55,6 +55,7 @@ class BOOST_SYMBOL_VISIBLE static_url_base
     template<std::size_t>
     friend class static_url;
 
+protected:
     ~static_url_base() = default;
     static_url_base(
         char* buf, std::size_t cap) noexcept;

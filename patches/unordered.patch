@@ -1,0 +1,26 @@
+diff --git a/upstream/boost/boost/unordered/detail/foa/core.hpp b/upstream/boost/boost/unordered/detail/foa/core.hpp
+index a1ccdc17..b196869a 100644
+--- a/upstream/boost/boost/unordered/detail/foa/core.hpp
++++ b/upstream/boost/boost/unordered/detail/foa/core.hpp
+@@ -148,7 +148,7 @@ namespace unordered{
+ namespace detail{
+ namespace foa{
+ 
+-static constexpr std::size_t default_bucket_count=0;
++inline constexpr std::size_t default_bucket_count=0;
+ 
+ /* foa::table_core is the common base of foa::table and foa::concurrent_table,
+  * which in their turn serve as the foundational core of
+diff --git a/upstream/boost/boost/unordered/detail/implementation.hpp b/upstream/boost/boost/unordered/detail/implementation.hpp
+index 16e36493..295a2677 100644
+--- a/upstream/boost/boost/unordered/detail/implementation.hpp
++++ b/upstream/boost/boost/unordered/detail/implementation.hpp
+@@ -93,7 +93,7 @@ namespace boost {
+       template <typename Types> struct table;
+ 
+       static const float minimum_max_load_factor = 1e-3f;
+-      static const std::size_t default_bucket_count = 0;
++      BOOST_INLINE_CONSTEXPR std::size_t default_bucket_count = 0;
+ 
+       struct move_tag
+       {

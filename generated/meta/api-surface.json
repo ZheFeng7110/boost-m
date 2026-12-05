@@ -25,7 +25,7 @@
     "type_traits",
     "utility"
    ],
-   "exported": 711,
+   "exported": 727,
    "gmf": [
     "boost/accumulators/statistics.hpp",
     "boost/accumulators/statistics/p_square_cumulative_distribution.hpp",
@@ -275,7 +275,7 @@
     "container_hash",
     "core"
    ],
-   "exported": 45,
+   "exported": 46,
    "gmf": [
     "boost/bloom.hpp"
    ]
@@ -1212,7 +1212,7 @@
     "move",
     "winapi"
    ],
-   "exported": 726,
+   "exported": 727,
    "gmf": [
     "boost/interprocess/allocators/adaptive_pool.hpp",
     "boost/interprocess/allocators/cached_adaptive_pool.hpp",
@@ -1964,8 +1964,8 @@
    "deps": [
     "any",
     "assert",
-    "bind",
     "concept_check",
+    "multi_index",
     "optional",
     "range",
     "serialization",
@@ -2175,7 +2175,7 @@
     "type_traits",
     "utility"
    ],
-   "exported": 401,
+   "exported": 402,
    "gmf": [
     "boost/archive/basic_xml_archive.hpp",
     "boost/archive/binary_wiarchive.hpp",
@@ -2294,7 +2294,7 @@
     "range",
     "type_traits"
    ],
-   "exported": 160,
+   "exported": 162,
    "gmf": [
     "boost/sort/block_indirect_sort/blk_detail/constants.hpp",
     "boost/sort/common/deque_cnc.hpp",
@@ -2663,7 +2663,7 @@
     "mp11",
     "throw_exception"
    ],
-   "exported": 245,
+   "exported": 247,
    "gmf": [
     "boost/unordered/concurrent_flat_map.hpp",
     "boost/unordered/concurrent_flat_set.hpp",

@@ -164,3 +164,16 @@ index 2011e77b..382eb354 100644
  {}
  
  } // namespace archive
+diff --git a/upstream/boost/boost/serialization/singleton.hpp b/upstream/boost/boost/serialization/singleton.hpp
+index e2c78a15..6f2328ed 100644
+--- a/upstream/boost/boost/serialization/singleton.hpp
++++ b/upstream/boost/boost/serialization/singleton.hpp
+@@ -118,7 +118,7 @@ public:
+     }
+ };
+ 
+-static inline singleton_module & get_singleton_module(){
++inline singleton_module & get_singleton_module(){
+     static singleton_module m;
+     return m;
+ }

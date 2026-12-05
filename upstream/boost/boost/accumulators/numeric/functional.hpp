@@ -437,26 +437,23 @@ namespace boost { namespace numeric
         {};
     }
 
-    namespace
-    {
-        op::min_assign const &min_assign = boost::detail::pod_singleton<op::min_assign>::instance;
-        op::max_assign const &max_assign = boost::detail::pod_singleton<op::max_assign>::instance;
-        op::fdiv const &fdiv = boost::detail::pod_singleton<op::fdiv>::instance;
-        op::fdiv const &average = boost::detail::pod_singleton<op::fdiv>::instance; ///< INTERNAL ONLY
-        op::as_min const &as_min = boost::detail::pod_singleton<op::as_min>::instance;
-        op::as_max const &as_max = boost::detail::pod_singleton<op::as_max>::instance;
-        op::as_zero const &as_zero = boost::detail::pod_singleton<op::as_zero>::instance;
-        op::as_one const &as_one = boost::detail::pod_singleton<op::as_one>::instance;
+    inline op::min_assign const &min_assign = boost::detail::pod_singleton<op::min_assign>::instance;
+    inline op::max_assign const &max_assign = boost::detail::pod_singleton<op::max_assign>::instance;
+    inline op::fdiv const &fdiv = boost::detail::pod_singleton<op::fdiv>::instance;
+    inline op::fdiv const &average = boost::detail::pod_singleton<op::fdiv>::instance; ///< INTERNAL ONLY
+    inline op::as_min const &as_min = boost::detail::pod_singleton<op::as_min>::instance;
+    inline op::as_max const &as_max = boost::detail::pod_singleton<op::as_max>::instance;
+    inline op::as_zero const &as_zero = boost::detail::pod_singleton<op::as_zero>::instance;
+    inline op::as_one const &as_one = boost::detail::pod_singleton<op::as_one>::instance;
 
-        BOOST_ACCUMULATORS_IGNORE_GLOBAL(min_assign)
-        BOOST_ACCUMULATORS_IGNORE_GLOBAL(max_assign)
-        BOOST_ACCUMULATORS_IGNORE_GLOBAL(fdiv)
-        BOOST_ACCUMULATORS_IGNORE_GLOBAL(average)
-        BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_min)
-        BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_max)
-        BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_zero)
-        BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_one)
-    }
+    BOOST_ACCUMULATORS_IGNORE_GLOBAL(min_assign)
+    BOOST_ACCUMULATORS_IGNORE_GLOBAL(max_assign)
+    BOOST_ACCUMULATORS_IGNORE_GLOBAL(fdiv)
+    BOOST_ACCUMULATORS_IGNORE_GLOBAL(average)
+    BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_min)
+    BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_max)
+    BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_zero)
+    BOOST_ACCUMULATORS_IGNORE_GLOBAL(as_one)
 
     ///////////////////////////////////////////////////////////////////////////////
     // promote

@@ -4,10 +4,10 @@
 // gcc, keeping the test pure-header)
 #include "test_assert.hpp"
 #include <cassert>
+#include <boost/mpl/list.hpp>
 #if !defined(__GNUC__) || defined(__clang__)
 import mcpplibs.mwrap.boost.statechart;
 #endif
-#include <boost/mpl/list.hpp>
 #if defined(__GNUC__) && !defined(__clang__)
 // gcc: import skipped above — bring the statechart API in via header instead.
 // (deps/boost has no master boost/statechart.hpp — vendored subset — so

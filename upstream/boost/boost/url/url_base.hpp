@@ -87,6 +87,7 @@ class BOOST_SYMBOL_VISIBLE url_base
         char* old = nullptr;
     };
 
+protected:
     virtual ~url_base() noexcept = default;
     url_base() noexcept = default;
     url_base(detail::url_impl const&) noexcept;

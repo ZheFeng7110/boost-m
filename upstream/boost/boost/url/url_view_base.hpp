@@ -112,6 +112,7 @@ class BOOST_SYMBOL_VISIBLE url_view_base
     {
     }
 
+protected:
     ~url_view_base() = default;
 
     BOOST_URL_CXX14_CONSTEXPR

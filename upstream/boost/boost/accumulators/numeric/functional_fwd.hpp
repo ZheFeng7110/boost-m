@@ -182,16 +182,13 @@ namespace boost { namespace numeric
         struct as_one;
     }
 
-    namespace
-    {
-        extern op::min_assign const &min_assign;
-        extern op::max_assign const &max_assign;
-        extern op::fdiv const &fdiv;
-        extern op::as_min const &as_min;
-        extern op::as_max const &as_max;
-        extern op::as_zero const &as_zero;
-        extern op::as_one const &as_one;
-    }
+    extern op::min_assign const &min_assign;
+    extern op::max_assign const &max_assign;
+    extern op::fdiv const &fdiv;
+    extern op::as_min const &as_min;
+    extern op::as_max const &as_max;
+    extern op::as_zero const &as_zero;
+    extern op::as_one const &as_one;
 
     template<typename To, typename From>
     typename lazy_disable_if<is_const<From>, mpl::if_<is_same<To, From>, To &, To> >::type
