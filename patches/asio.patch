@@ -24,3 +24,138 @@ index 908c6f6d..4a53a8b8 100644
  
  } // namespace detail
  BOOST_ASIO_INLINE_NAMESPACE_END
+diff --git a/upstream/boost/boost/asio/inline_executor.hpp b/upstream/boost/boost/asio/inline_executor.hpp
+index 272ed215..acd5ba02 100644
+--- a/upstream/boost/boost/asio/inline_executor.hpp
++++ b/upstream/boost/boost/asio/inline_executor.hpp
+@@ -36,11 +36,11 @@ public:
+   {
+   }
+ 
+-#if !defined(GENERATING_DOCUMENTATION)
++#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ private:
+   friend struct BOOST_ASIO_VERSIONED_NAME(require_fn)::impl;
+   friend struct BOOST_ASIO_VERSIONED_NAME(prefer_fn)::impl;
+-#endif // !defined(GENERATING_DOCUMENTATION)
++#endif // !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ 
+   /// Obtain an executor with the @c inline_exception_handling.propagate
+   /// property.
+@@ -78,7 +78,7 @@ private:
+         execution::inline_exception_handling_t::terminate_t>();
+   }
+ 
+-#if !defined(GENERATING_DOCUMENTATION)
++#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ private:
+   friend struct BOOST_ASIO_VERSIONED_NAME(query_fn)::impl;
+   friend struct boost::asio::execution::detail::blocking_t<0>;
+diff --git a/upstream/boost/boost/asio/inline_or_executor.hpp b/upstream/boost/boost/asio/inline_or_executor.hpp
+index a8fb0d21..331e6537 100644
+--- a/upstream/boost/boost/asio/inline_or_executor.hpp
++++ b/upstream/boost/boost/asio/inline_or_executor.hpp
+@@ -188,11 +188,11 @@ public:
+   }
+ #endif // !defined(BOOST_ASIO_NO_TS_EXECUTORS)
+ 
+-#if !defined(GENERATING_DOCUMENTATION)
++#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ private:
+   friend struct BOOST_ASIO_VERSIONED_NAME(require_fn)::impl;
+   friend struct BOOST_ASIO_VERSIONED_NAME(prefer_fn)::impl;
+-#endif // !defined(GENERATING_DOCUMENTATION)
++#endif // !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ 
+   /// Obtain an executor with the @c blocking.possibly property.
+   /**
+@@ -348,7 +348,7 @@ private:
+         Blocking, InlineExceptionHandling>(boost::asio::prefer(executor_, p));
+   }
+ 
+-#if !defined(GENERATING_DOCUMENTATION)
++#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ private:
+   friend struct BOOST_ASIO_VERSIONED_NAME(query_fn)::impl;
+   friend struct boost::asio::execution::detail::blocking_t<0>;
+diff --git a/upstream/boost/boost/asio/io_context.hpp b/upstream/boost/boost/asio/io_context.hpp
+index 7a030e9f..76b160ba 100644
+--- a/upstream/boost/boost/asio/io_context.hpp
++++ b/upstream/boost/boost/asio/io_context.hpp
+@@ -568,11 +568,11 @@ public:
+   /// Move assignment operator.
+   basic_executor_type& operator=(basic_executor_type&& other) noexcept;
+ 
+-#if !defined(GENERATING_DOCUMENTATION)
++#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ private:
+   friend struct BOOST_ASIO_VERSIONED_NAME(require_fn)::impl;
+   friend struct BOOST_ASIO_VERSIONED_NAME(prefer_fn)::impl;
+-#endif // !defined(GENERATING_DOCUMENTATION)
++#endif // !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ 
+   /// Obtain an executor with the @c blocking.possibly property.
+   /**
+@@ -710,7 +710,7 @@ private:
+         context_ptr(), std::allocator<void>(), bits());
+   }
+ 
+-#if !defined(GENERATING_DOCUMENTATION)
++#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ private:
+   friend struct BOOST_ASIO_VERSIONED_NAME(query_fn)::impl;
+   friend struct boost::asio::execution::detail::mapping_t<0>;
+diff --git a/upstream/boost/boost/asio/system_executor.hpp b/upstream/boost/boost/asio/system_executor.hpp
+index 58ad3228..3b02c227 100644
+--- a/upstream/boost/boost/asio/system_executor.hpp
++++ b/upstream/boost/boost/asio/system_executor.hpp
+@@ -46,11 +46,11 @@ public:
+   {
+   }
+ 
+-#if !defined(GENERATING_DOCUMENTATION)
++#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ private:
+   friend struct BOOST_ASIO_VERSIONED_NAME(require_fn)::impl;
+   friend struct BOOST_ASIO_VERSIONED_NAME(prefer_fn)::impl;
+-#endif // !defined(GENERATING_DOCUMENTATION)
++#endif // !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ 
+   /// Obtain an executor with the @c blocking.possibly property.
+   /**
+@@ -177,7 +177,7 @@ private:
+         Relationship, std::allocator<void>>();
+   }
+ 
+-#if !defined(GENERATING_DOCUMENTATION)
++#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ private:
+   friend struct BOOST_ASIO_VERSIONED_NAME(query_fn)::impl;
+   friend struct boost::asio::execution::detail::blocking_t<0>;
+diff --git a/upstream/boost/boost/asio/thread_pool.hpp b/upstream/boost/boost/asio/thread_pool.hpp
+index 61a9c242..2cdd3147 100644
+--- a/upstream/boost/boost/asio/thread_pool.hpp
++++ b/upstream/boost/boost/asio/thread_pool.hpp
+@@ -274,11 +274,11 @@ public:
+   /// Move assignment operator.
+   basic_executor_type& operator=(basic_executor_type&& other) noexcept;
+ 
+-#if !defined(GENERATING_DOCUMENTATION)
++#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ private:
+   friend struct BOOST_ASIO_VERSIONED_NAME(require_fn)::impl;
+   friend struct BOOST_ASIO_VERSIONED_NAME(prefer_fn)::impl;
+-#endif // !defined(GENERATING_DOCUMENTATION)
++#endif // !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ 
+   /// Obtain an executor with the @c blocking.possibly property.
+   /**
+@@ -439,7 +439,7 @@ private:
+         pool_, std::allocator<void>(), bits_);
+   }
+ 
+-#if !defined(GENERATING_DOCUMENTATION)
++#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+ private:
+   friend struct BOOST_ASIO_VERSIONED_NAME(query_fn)::impl;
+   friend struct boost::asio::execution::detail::mapping_t<0>;
