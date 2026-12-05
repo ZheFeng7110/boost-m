@@ -1212,7 +1212,7 @@
     "move",
     "winapi"
    ],
-   "exported": 727,
+   "exported": 730,
    "gmf": [
     "boost/interprocess/allocators/adaptive_pool.hpp",
     "boost/interprocess/allocators/cached_adaptive_pool.hpp",
@@ -1589,7 +1589,7 @@
     "type_traits",
     "utility"
    ],
-   "exported": 327,
+   "exported": 387,
    "gmf": [
     "boost/mqtt5.hpp",
     "boost/mqtt5/websocket.hpp"
@@ -2805,7 +2805,7 @@
   },
   "winapi": {
    "deps": [],
-   "exported": 427,
+   "exported": 429,
    "gmf": [
     "boost/winapi/bcrypt.hpp",
     "boost/winapi/character_code_conversion.hpp",

@@ -382,18 +382,26 @@ TEST_CASE("example: pm_to_string") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     int rc = example_main();
     CHECK(rc == 0);
-    CHECK(ex_out.str() == std::string_view(R"ex(&ex_pm_to_string::X::m [int]
+    const std::string_view expected =
+#if !defined(_MSC_VER) || defined(__clang__)
+        R"ex(&ex_pm_to_string::X::m [int]
 &ex_pm_to_string::X::f [int() const]
 &ex_pm_to_string::Y::m [int]
 &ex_pm_to_string::X::f [int() const]
 &ex_pm_to_string::Y::g [int() const]
 &ex_pm_to_string::Z::(unknown) [void()]
-)ex"
-#if !defined(_MSC_VER) || defined(__clang__)
-R"ex(&ex_pm_to_string::pair<int, float>::second [float]
-)ex"
+&ex_pm_to_string::pair<int, float>::second [float]
+)ex";
+#else
+        R"ex(&ex_pm_to_string::X::m [int]
+&ex_pm_to_string::X::f [int() const]
+&ex_pm_to_string::Y::m [int]
+&ex_pm_to_string::X::f [int() const]
+&ex_pm_to_string::Y::g [int() const]
+&ex_pm_to_string::Z::(unknown) [void()]
+)ex";
 #endif
-    ));
+    CHECK(ex_out.str() == expected);
 }
 }  // namespace ex_pm_to_string
 

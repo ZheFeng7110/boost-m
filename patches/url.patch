@@ -315,13 +315,14 @@ index 27973a0b..eaccf866 100644
      url_base() noexcept = default;
      url_base(detail::url_impl const&) noexcept;
 diff --git a/upstream/boost/boost/url/detail/encode.hpp b/upstream/boost/boost/url/detail/encode.hpp
-index 9c6f785a..c16890a7 100644
+index 9c6f785a..e38d76ef 100644
 --- a/upstream/boost/boost/url/detail/encode.hpp
 +++ b/upstream/boost/boost/url/detail/encode.hpp
-@@ -22,7 +22,7 @@ namespace urls {
+@@ -21,8 +21,7 @@ namespace boost {
+ namespace urls {
  namespace detail {
  
- constexpr
+-constexpr
 -char const* const hexdigs[] = {
 +BOOST_INLINE_CONSTEXPR char const* const hexdigs[] = {
      "0123456789ABCDEF",
@@ -704,3 +705,29 @@ index 7d59598c..2164d19f 100644
      // Returns reference to the active implementation.
      // Uses external_impl_ if set, otherwise local impl_.
      BOOST_URL_CXX14_CONSTEXPR
+diff --git a/upstream/boost/boost/url/grammar/range_rule.hpp b/upstream/boost/boost/url/grammar/range_rule.hpp
+index 631fb435..97fa9fec 100644
+--- a/upstream/boost/boost/url/grammar/range_rule.hpp
++++ b/upstream/boost/boost/url/grammar/range_rule.hpp
+@@ -85,6 +85,13 @@ using is_range_rule = implementation_defined::is_range_rule<
+         RangeRule>::type>;
+ 
+ #ifdef BOOST_URL_HAS_CONCEPTS
++#if defined(BOOST_MSVC)
++// MSVC's C++20 module IFC serializer drops `const` from `char const*&` in a
++// concept requires-parameter list, making RangeRule<R> evaluate to false for
++// imported rules. Delegate to is_range_rule<T>.
++template <class T>
++concept RangeRule = is_range_rule<T>::value;
++#else
+ template <class T>
+ concept RangeRule =
+     requires (T r, char const*& it, char const* end)
+@@ -94,6 +101,7 @@ concept RangeRule =
+         { r.next(it, end) } -> std::same_as<system::result<typename T::value_type>>;
+     };
+ #endif
++#endif
+ 
+ template<class T>
+ class any_rule;

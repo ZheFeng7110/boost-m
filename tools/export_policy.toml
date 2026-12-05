@@ -1592,6 +1592,9 @@ names = [
     "boost::interprocess::winapi::win32_find_data_w",
     "boost::interprocess::winapi::winapi_traits",
     "boost::interprocess::winapi::write_file",
+    "boost::interprocess::winapi::hkey_local_machine",
+    "boost::interprocess::winapi::invalid_handle_value",
+    "boost::interprocess::winapi::key_query_value",
 ]
 
 [[interprocess.guard]]

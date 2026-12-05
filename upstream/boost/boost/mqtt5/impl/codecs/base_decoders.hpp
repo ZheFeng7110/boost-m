@@ -345,7 +345,7 @@ struct prop_parser {
 };
 
 template <typename Props>
-constexpr auto props_ = prop_parser<Props> {};
+inline constexpr auto props_ = prop_parser<Props> {};
 
 } // end namespace prop
 

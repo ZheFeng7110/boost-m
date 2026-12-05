@@ -192,10 +192,10 @@ public:
     }
 };
 
-constexpr auto byte_ = int_def<uint8_t> {};
-constexpr auto int16_ = int_def<uint16_t> {};
-constexpr auto int32_ = int_def<uint32_t> {};
-constexpr auto varlen_ = int_def<varint_t> {};
+inline constexpr auto byte_ = int_def<uint8_t> {};
+inline constexpr auto int16_ = int_def<uint16_t> {};
+inline constexpr auto int32_ = int_def<uint32_t> {};
+inline constexpr auto varlen_ = int_def<varint_t> {};
 
 
 template <typename T>
@@ -286,9 +286,9 @@ public:
 
 using utf8_def = array_def<true>;
 
-constexpr auto utf8_ = utf8_def {};
-constexpr auto binary_ = array_def<true> {}; // for now
-constexpr auto verbatim_ = array_def<false> {};
+inline constexpr auto utf8_ = utf8_def {};
+inline constexpr auto binary_ = array_def<true> {}; // for now
+inline constexpr auto verbatim_ = array_def<false> {};
 
 
 template <typename T, typename U>
@@ -504,8 +504,8 @@ public:
     }
 };
 
-constexpr auto props_ = props_def<false> {};
-constexpr auto props_may_omit_ = props_def<true> {};
+inline constexpr auto props_ = props_def<false> {};
+inline constexpr auto props_may_omit_ = props_def<true> {};
 
 } // end namespace prop
 

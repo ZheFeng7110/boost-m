@@ -23,9 +23,9 @@
 namespace boost::mqtt5::detail {
 
 /* max varint number (268'435'455) + fixed header size (1 + 4) */
-static constexpr int32_t default_max_send_size = 268'435'460;
+inline constexpr int32_t default_max_send_size = 268'435'460;
 
-static constexpr int32_t default_max_recv_size = 65'536;
+inline constexpr int32_t default_max_recv_size = 65'536;
 
 enum class control_code_e : std::uint8_t {
     no_packet = 0b00000000, // 0
@@ -47,8 +47,8 @@ enum class control_code_e : std::uint8_t {
     auth = 0b11110000, // 15
 };
 
-constexpr struct with_pid_ {} with_pid {};
-constexpr struct no_pid_ {} no_pid {};
+inline constexpr struct with_pid_ {} with_pid {};
+inline constexpr struct no_pid_ {} no_pid {};
 
 template <typename Allocator>
 class control_packet {

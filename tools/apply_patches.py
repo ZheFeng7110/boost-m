@@ -32,7 +32,7 @@ PATCHES = [
     "config_cstdlib", "config_user", "container", "convert", "decimal", "histogram", "hof", "interprocess", "io", "json", "lambda", "math",
     "move", "mqtt5", "multi_array", "openmethod", "parameter", "range_adaptors", "numeric", "regex",
     "safe_numerics", "serialization", "sort", "system", "test", "thread", "type_erasure", "ublas", "units",
-    "unordered", "url", "variant",
+    "unordered", "url", "variant", "winapi",
 ]
 
 # A vendored file that is an addition, not a patch of an upstream file.
