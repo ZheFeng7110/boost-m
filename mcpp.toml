@@ -676,6 +676,29 @@ all-modules = { implies = ["optional", "variant", "variant2", "any", "core", "co
   sources = ["upstream/boost/libs/log/src/dump_ssse3.cpp"]
   flags = [{ glob = "upstream/boost/libs/log/src/dump_ssse3.cpp", cxxflags = ["-mssse3"] }]
   implies = ["log"]
+[features.backend-asio-openssl]
+  description = "Use OpenSSL (compat.openssl) as the Boost.Asio SSL/TLS backend (default)"
+  defines = ["BOOST_MWRAP_ASIO_SSL_OPENSSL"]
+[features.backend-asio-wolfssl]
+  description = "Use wolfSSL (compat.wolfssl) as the Boost.Asio SSL/TLS backend"
+  defines = ["BOOST_MWRAP_ASIO_SSL_WOLFSSL", "BOOST_ASIO_USE_WOLFSSL"]
+[features.no-icu]
+  description = "Build Boost.Regex without ICU Unicode support (default)"
+[features.use-icu]
+  description = "Enable Boost.Regex ICU Unicode support (u32regex via xim:icu)"
+  defines = ["BOOST_HAS_ICU"]
+[feature-deps.backend-asio-openssl]
+  compat.openssl = "3.5.9"
+[feature-deps.backend-asio-wolfssl]
+  compat.wolfssl = "5.9.4"
+[target.'cfg(os = "linux")'.feature-xlings.use-icu]
+  "xim:icu" = "78.3"
+[feature-mutex-groups.asio.backend]
+  members = ["backend-asio-openssl", "backend-asio-wolfssl"]
+  default = "backend-asio-openssl"
+[feature-mutex-groups.regex.icu]
+  members = ["no-icu", "use-icu"]
+  default = "no-icu"
 # -- </gen-features> --
 
 # Per-OS TU exclusion: the feature sources glob both platform directories and

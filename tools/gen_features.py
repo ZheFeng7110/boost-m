@@ -351,6 +351,51 @@ PROFILE_FEATURES = [
     },
 ]
 
+# Gated feature mutex groups (mcpp SPEC-004 §8.3).
+# Each group declares mutually exclusive member features gated by a parent
+# library feature. Members never appear in `[features] default` or `implies`.
+MUTEX_GROUP_FEATURES = [
+    {
+        "feature": "backend-asio-openssl",
+        "description": "Use OpenSSL (compat.openssl) as the Boost.Asio SSL/TLS backend (default)",
+        "defines": ["BOOST_MWRAP_ASIO_SSL_OPENSSL"],
+        "feature_deps": {"compat.openssl": "3.5.9"},
+    },
+    {
+        "feature": "backend-asio-wolfssl",
+        "description": "Use wolfSSL (compat.wolfssl) as the Boost.Asio SSL/TLS backend",
+        "defines": ["BOOST_MWRAP_ASIO_SSL_WOLFSSL", "BOOST_ASIO_USE_WOLFSSL"],
+        "feature_deps": {"compat.wolfssl": "5.9.4"},
+    },
+    {
+        "feature": "no-icu",
+        "description": "Build Boost.Regex without ICU Unicode support (default)",
+    },
+    {
+        "feature": "use-icu",
+        "description": "Enable Boost.Regex ICU Unicode support (u32regex via xim:icu)",
+        "defines": ["BOOST_HAS_ICU"],
+        "target_feature_xlings": {
+            'cfg(os = "linux")': {"xim:icu": "78.3"},
+        },
+    },
+]
+
+MUTEX_GROUPS = [
+    {
+        "gate": "asio",
+        "group": "backend",
+        "members": ["backend-asio-openssl", "backend-asio-wolfssl"],
+        "default": "backend-asio-openssl",
+    },
+    {
+        "gate": "regex",
+        "group": "icu",
+        "members": ["no-icu", "use-icu"],
+        "default": "no-icu",
+    },
+]
+
 # Files a profile feature owns exclusively. A base feature's coarse glob would
 # also match them; because a `sources` entry — including a target `!`-exclusion
 # — wins over a profile's re-add (verified 2026-09-21), the base glob must be
@@ -540,6 +585,26 @@ def render_toml_block():
                 ", ".join('"{}"'.format(feature_name(d)) for d in deps)))
     for p in PROFILE_FEATURES:
         lines.extend(_profile_table(p))
+    for mf in MUTEX_GROUP_FEATURES:
+        lines.append("[features.{}]".format(mf["feature"]))
+        if mf.get("description"):
+            lines.append('  description = "{}"'.format(mf["description"]))
+        if mf.get("defines"):
+            lines.append("  defines = {}".format(_toml_list(mf["defines"])))
+    for mf in MUTEX_GROUP_FEATURES:
+        if mf.get("feature_deps"):
+            lines.append("[feature-deps.{}]".format(mf["feature"]))
+            for dep_key, dep_ver in mf["feature_deps"].items():
+                lines.append('  {} = "{}"'.format(dep_key, dep_ver))
+        for sel, xdeps in mf.get("target_feature_xlings", {}).items():
+            lines.append("[target.'{}'.feature-xlings.{}]".format(sel, mf["feature"]))
+            for pkg, ver in xdeps.items():
+                lines.append('  "{}" = "{}"'.format(pkg, ver))
+    for g in MUTEX_GROUPS:
+        lines.append("[feature-mutex-groups.{}.{}]".format(g["gate"], g["group"]))
+        lines.append("  members = {}".format(_toml_list(g["members"])))
+        if g.get("default"):
+            lines.append('  default = "{}"'.format(g["default"]))
     lines.append(GEN_END)
     return "\n".join(lines) + "\n"
 

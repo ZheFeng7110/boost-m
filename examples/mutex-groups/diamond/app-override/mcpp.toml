@@ -1,0 +1,10 @@
+[package]
+name        = "diamond-app-override"
+version     = "0.1.0"
+description = "Diamond consumer arbitrating via override = true (wolfssl + use-icu)"
+license     = "Apache-2.0"
+
+[dependencies]
+diamond-lib-a        = { path = "../lib-a" }
+diamond-lib-b        = { path = "../lib-b" }
+mcpplibs.mwrap.boost = { path = "../../../..", override = true, features = ["backend-asio-wolfssl", "use-icu"] }

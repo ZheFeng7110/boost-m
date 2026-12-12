@@ -1,0 +1,8 @@
+[package]
+name        = "boost-mutex-regex-icu"
+version     = "0.1.0"
+description = "Consumer: regex with use-icu (replaces default no-icu)"
+license     = "Apache-2.0"
+
+[dependencies]
+mcpplibs.mwrap.boost = { path = "../../..", features = ["regex", "use-icu"] }
