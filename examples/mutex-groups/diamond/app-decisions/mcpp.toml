@@ -1,7 +1,7 @@
 [package]
 name        = "diamond-app-decisions"
 version     = "0.1.0"
-description = "Diamond consumer arbitrating deep transitive dep via [decisions] (openssl + no-icu)"
+description = "Diamond consumer arbitrating deep transitive dep via [decisions] (openssl + none)"
 license     = "Apache-2.0"
 
 [dependencies]
@@ -9,4 +9,4 @@ diamond-lib-a = { path = "../lib-a" }
 diamond-lib-b = { path = "../lib-b" }
 
 [decisions."mcpplibs.mwrap.boost"]
-features = ["backend-asio-openssl", "no-icu"]
+features = ["backend-asio-openssl", "backend-regex-none"]

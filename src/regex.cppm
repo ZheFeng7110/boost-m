@@ -11,7 +11,7 @@ module;
 #include <boost/regex/v5/perl_matcher_common.hpp>
 #include <boost/regex/v5/perl_matcher_non_recursive.hpp>
 #include <boost/regex/v5/regex_fwd.hpp>
-#if defined(MCPP_FEATURE_USE_ICU)
+#if defined(MCPP_FEATURE_BACKEND_REGEX_ICU)
 #include <boost/regex/icu.hpp>
 #endif
 
@@ -25,7 +25,7 @@ export import mcpplibs.mwrap.boost.type_traits;
 
 #include "../generated/exports/regex.inc"
 
-#if defined(MCPP_FEATURE_USE_ICU)
+#if defined(MCPP_FEATURE_BACKEND_REGEX_ICU)
 export namespace boost {
   using boost::icu_regex_traits;
   using boost::u32regex;

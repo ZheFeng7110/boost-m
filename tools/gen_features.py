@@ -368,11 +368,11 @@ MUTEX_GROUP_FEATURES = [
         "feature_deps": {"compat.wolfssl": "5.9.4"},
     },
     {
-        "feature": "no-icu",
-        "description": "Build Boost.Regex without ICU Unicode support (default)",
+        "feature": "backend-regex-none",
+        "description": "Build Boost.Regex without external Unicode backend (default)",
     },
     {
-        "feature": "use-icu",
+        "feature": "backend-regex-icu",
         "description": "Enable Boost.Regex ICU Unicode support (u32regex via xim:icu)",
         "defines": ["BOOST_HAS_ICU"],
         "target_feature_xlings": {
@@ -390,9 +390,9 @@ MUTEX_GROUPS = [
     },
     {
         "gate": "regex",
-        "group": "icu",
-        "members": ["no-icu", "use-icu"],
-        "default": "no-icu",
+        "group": "backend",
+        "members": ["backend-regex-none", "backend-regex-icu"],
+        "default": "backend-regex-none",
     },
 ]
 

@@ -40,16 +40,17 @@ status: active
     - `backend-asio-wolfssl`：定义 `BOOST_MWRAP_ASIO_SSL_WOLFSSL`、`BOOST_ASIO_USE_WOLFSSL`，
       `[feature-deps.backend-asio-wolfssl]` 拉取 `compat.wolfssl = "5.9.4"`。
     - 命名延续 `backend-<lib>-<impl>`，兼容消费侧 `backend = "asio-wolfssl"` 语法糖。
-  - **`regex` 门控互斥组 `[feature-mutex-groups.regex.icu]`**：
-    - `members = ["no-icu", "use-icu"]`
-    - `default = "no-icu"`
-    - `no-icu`：无额外宏与依赖。
-    - `use-icu`：定义 `BOOST_HAS_ICU`，通过
-      `[target.'cfg(os = "linux")'.feature-xlings.use-icu]` 按需拉取 `"xim:icu" = "78.3"`。
+  - **`regex` 门控互斥组 `[feature-mutex-groups.regex.backend]`**：
+    - `members = ["backend-regex-none", "backend-regex-icu"]`
+    - `default = "backend-regex-none"`
+    - `backend-regex-none`：无额外宏与依赖。
+    - `backend-regex-icu`：定义 `BOOST_HAS_ICU`，通过
+      `[target.'cfg(os = "linux")'.feature-xlings.backend-regex-icu]` 按需拉取 `"xim:icu" = "78.3"`。
+    - 命名与 `asio` 统一为 `backend-<lib>-<impl>`，兼容消费侧 `backend = "regex-icu"` 语法糖。
 
 ### 2.2 构建程序与模块门面
 
-- [`build.mcpp`](../../build.mcpp)：当 `mcpp::has_feature("use-icu")` 为真时，查询
+- [`build.mcpp`](../../build.mcpp)：当 `mcpp::has_feature("backend-regex-icu")` 为真时，查询
   `mcpp::xpkg_dir("xim", "icu")`，注入 `include`、`lib` 搜索路径、`runtime_search_dir`
   以及 `icui18n` / `icuuc` / `icudata`；若未供给则报错退出（不静默降级）。
 - [`src/asio.cppm`](../../src/asio.cppm)：
@@ -61,7 +62,7 @@ status: active
     `WOLFSSL_ASIO` / OpenSSL 兼容层（见 §4.1），暂在 GMF 中 `#include <wolfssl/ssl.h>`
     并通过 `wolfSSL_lib_version()` 验证真实编译、链接与符号隔离。
 - [`src/regex.cppm`](../../src/regex.cppm)：
-  - `MCPP_FEATURE_USE_ICU`：在 GMF 中 `#include <boost/regex/icu.hpp>`，导出
+  - `MCPP_FEATURE_BACKEND_REGEX_ICU`：在 GMF 中 `#include <boost/regex/icu.hpp>`，导出
     `boost::u32regex`、`boost::icu_regex_traits`、`boost::make_u32regex`、
     `boost::u32regex_{match,search,replace}`、`boost::u32regex_{iterator,token_iterator}`
     等实体，以及 `mcpplibs::mwrap::boost_regex_icu::enabled` 常量。
@@ -85,16 +86,16 @@ status: active
 
 | 场景 | 依赖与互斥组解析 | 编译与运行验证 |
 |---|---|---|
-| `--features optional` | `asio.backend` 与 `regex.icu` 均为 `dormant`，零 TLS / ICU 依赖 | 通过 |
-| `asio-default` | `asio.backend → backend-asio-openssl (default)`；`mcpp.lock` 仅含 `compat.openssl 3.5.9`；`asio` 经 `date-time → numeric → range → regex` 传递唤醒 `regex.icu → no-icu (default)` | 运行通过，`boost::asio::ssl::context(tls_client)` 构造成功，`OpenSSL 3.5.9` |
+| `--features optional` | `asio.backend` 与 `regex.backend` 均为 `dormant`，零 TLS / ICU 依赖 | 通过 |
+| `asio-default` | `asio.backend → backend-asio-openssl (default)`；`mcpp.lock` 仅含 `compat.openssl 3.5.9`；`asio` 经 `date-time → numeric → range → regex` 传递唤醒 `regex.backend → backend-regex-none (default)` | 运行通过，`boost::asio::ssl::context(tls_client)` 构造成功，`OpenSSL 3.5.9` |
 | `asio-wolfssl` (`backend = "asio-wolfssl"`) | `asio.backend → backend-asio-wolfssl (request)`；`mcpp.lock` 仅含 `compat.wolfssl 5.9.4`，`compat.openssl` 未进入图与锁 | 运行通过，`wolfSSL 5.9.4`；`nm` 确认仅有 `wolfSSL_lib_version`，无 OpenSSL 符号 |
 | `transitive-gate` (`beast + backend-asio-wolfssl`) | `beast` 传递蕴含 `asio` 打开门控；仅拉取 `compat.wolfssl 5.9.4` | 运行通过，`wolfSSL 5.9.4` |
-| `regex-default` | `asio.backend: dormant`，`regex.icu: no-icu (default)`，未拉取 `xim:icu` | 运行通过，`readelf -d` 无 `libicu*` |
-| `regex-icu` | `regex.icu: use-icu (request)`，自动供给 `xim:icu@78.3` | 运行通过，`boost::make_u32regex("\\p{Lo}+")` 匹配并替换 UTF-8 中文 `"世界"` |
+| `regex-default` | `asio.backend: dormant`，`regex.backend: backend-regex-none (default)`，未拉取 `xim:icu` | 运行通过，`readelf -d` 无 `libicu*` |
+| `regex-icu` (`backend = "regex-icu"`) | `regex.backend: backend-regex-icu (request)`，自动供给 `xim:icu@78.3` | 运行通过，`boost::make_u32regex("\\p{Lo}+")` 匹配并替换 UTF-8 中文 `"世界"` |
 | `gate-refusal` (`optional + backend-asio-wolfssl`) | 拒绝 `[feature-mutex-group-gate]`（文本与 `--format json` 完整） | exit 2（符合预期） |
-| `diamond/app-conflict` | 一次拒绝 `[feature-mutex-group-conflict]`，同时列出 `asio.backend` 与 `regex.icu` 请求表及组合 `override` 修复行 | exit 2（符合预期） |
-| `diamond/app-override` (`wolfssl + use-icu`) | 输出两条 `decision` note，`mcpp.lock` 仅含 `compat.wolfssl 5.9.4` | 运行通过，`ssl=wolfssl icu=true matched='仲裁'` |
-| `diamond/app-decisions` (`[decisions]` 裁定 `openssl + no-icu`) | 输出两条 `decision` note，`mcpp.lock` 仅含 `compat.openssl 3.5.9` | 修复 `mcpp#1092` commit `f88d7d1b` 后运行通过且 `readelf -d` 确认无 `libicu*` 泄漏 |
+| `diamond/app-conflict` | 一次拒绝 `[feature-mutex-group-conflict]`，同时列出 `asio.backend` 与 `regex.backend` 请求表及组合 `override` 修复行 | exit 2（符合预期） |
+| `diamond/app-override` (`wolfssl + backend-regex-icu`) | 输出两条 `decision` note，`mcpp.lock` 仅含 `compat.wolfssl 5.9.4` | 运行通过，`ssl=wolfssl icu=true matched='仲裁'` |
+| `diamond/app-decisions` (`[decisions]` 裁定 `openssl + backend-regex-none`) | 输出两条 `decision` note，`mcpp.lock` 仅含 `compat.openssl 3.5.9` | 修复 `mcpp#1092` commit `f88d7d1b` 后运行通过且 `readelf -d` 确认无 `libicu*` 泄漏 |
 
 注：`diamond/app-decisions` 首次实测暴露出 `mcpp` 依赖 `build.mcpp` 读取未仲裁 `aggregatedRequest`
 的缺陷（被覆盖的 `use-icu` 仍触发 `build.mcpp` 注入 `-licui18n -licuuc -licudata`），该缺陷
@@ -128,10 +129,10 @@ Boost.Asio 在 `BOOST_ASIO_USE_WOLFSSL` 下通过 wolfSSL 的 OpenSSL 兼容层�
   `libicudata.so`，且其 `DT_NEEDED` 依赖 `libstdc++.so.6`。在 Linux 默认 `gcc@16.1.0` 静态链接
   `libstdc++.a` 下，`mcpp` 的链接检查会报告 `788 symbols ... Also provided by libstdc++.so.6.0.34`。
 - **平台覆盖受限**：`xim:icu` 目前仅支持 Linux（`x86_64`、`aarch64`），macOS 与 Windows 尚未配置
-  ICU 依赖来源，因此在非 Linux 平台上开启 `use-icu` 时 `build.mcpp` 会因 `xpkg_dir("xim", "icu")`
+  ICU 依赖来源，因此在非 Linux 平台上开启 `backend-regex-icu` 时 `build.mcpp` 会因 `xpkg_dir("xim", "icu")`
   为空而报错退出。
 
-**后续行动**：在 `mcpp-index` 引入跨平台静态 `compat.icu` 库包（改由 `[feature-deps.use-icu]`
+**后续行动**：在 `mcpp-index` 引入跨平台静态 `compat.icu` 库包（改由 `[feature-deps.backend-regex-icu]`
 直接依赖，消除 `build.mcpp` 硬编码链接逻辑与动静 `libstdc++` 混链告警），或在各平台补齐
 ICU 载荷并与动态 C++ runtime 策略对齐。
 
@@ -147,9 +148,9 @@ ICU 载荷并与动态 C++ runtime 策略对齐。
 
 ### 4.4 特性命名作用域与历史 `log-dump` profile 统一
 
-- **ICU 特性命名**：当前按最小实验写作 `use-icu` / `no-icu`。若后续 `boost-m` 包装
-  `boost.locale` 等同样支持 ICU 开关的库，需决定是否统一带库前缀（`regex-use-icu` /
-  `regex-no-icu`），避免单包内跨库歧义；正式发布前应一次性定名。
+- **ICU 特性命名（已完成）**：已统一为 `backend-regex-none` / `backend-regex-icu`（互斥组
+  `[feature-mutex-groups.regex.backend]`），与 `asio` 的 `backend-<lib>-<impl>` 风格保持一致，
+  避免后续接入 `boost.locale` 等其他 ICU 消费库时的命名冲突。
 - **`asio` 无 SSL 需求场景**：当前 `asio` 激活时默认启用 `backend-asio-openssl`，导致所有
   `asio`（以及 `beast`、`cobalt`、`process`、`mqtt5`）消费者在未显式选择时都会拉取
   `compat.openssl`。正式方案需评估是否引入第三成员 `backend-asio-none`（或将 SSL 拆为独立
