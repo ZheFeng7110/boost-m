@@ -9,6 +9,8 @@
 #   [<lib>]
 #   gmf               = exact GMF/bundle include set (paths below upstream/boost)
 #   defines           = extra -D macros of the bundle (must match the .cppm GMF)
+#   facade-conditional-includes = #if condition -> additional GMF headers
+#                     supplied only when an optional backend is enabled
 #   inline-namespaces = inline namespaces whose members are exported through
 #                       the enclosing namespace (macro-selected inline names)
 #   add               = names no collector reaches that consumers need
@@ -17,6 +19,7 @@
 #                     reason = "...", else = ["<line>", ...] (optional)
 #   [[<lib>.drop]]    names = [...], reason = "..."
 #   [[<lib>.extra]]   namespace = "boost", lines = [...], reason = "..."
+#                     if = "<condition>" (optional)
 #                     (namespace = "" exports into the global namespace)
 #   [[<lib>.republish]] namespace = "boost::dll::fs", reason = "...",
 #                     if = "<condition>" (optional) — the namespace holds
@@ -542,12 +545,71 @@ names = [
 ]
 
 # --------------------------------------------------------------------------
+# regex
+
+[regex]
+facade-conditional-includes = { "defined(MCPP_FEATURE_BACKEND_REGEX_ICU)" = ["boost/regex/icu.hpp"] }
+
+[[regex.extra]]
+namespace = "boost"
+if = "defined(MCPP_FEATURE_BACKEND_REGEX_ICU)"
+reason = "The optional ICU backend declares these names outside the baseline AST bundle."
+lines = [
+    "using boost::icu_regex_traits;",
+    "using boost::u32regex;",
+    "using boost::make_u32regex;",
+    "using boost::u32regex_match;",
+    "using boost::u32regex_search;",
+    "using boost::u32regex_replace;",
+    "using boost::u32regex_iterator;",
+    "using boost::u32regex_token_iterator;",
+    "using boost::make_u32regex_iterator;",
+    "using boost::make_u32regex_token_iterator;",
+]
+
+# --------------------------------------------------------------------------
 # asio
 
 [asio]
-# The optional SSL backend contributes these declarations only in the
-# feature-gated facade; the baseline AST bundle does not load a TLS provider.
-facade-includes = ["boost/asio/ssl.hpp"]
+# The baseline AST bundle does not load a TLS provider.
+facade-conditional-includes = { "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)" = ["boost/asio/ssl.hpp"] }
+
+[[asio.extra]]
+namespace = "boost::asio::ssl"
+if = "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)"
+reason = "The optional SSL/TLS backend declares these names outside the baseline AST bundle."
+lines = [
+    "using boost::asio::ssl::context_base;",
+    "using boost::asio::ssl::host_name_verification;",
+    "using boost::asio::ssl::verify_context;",
+    "using boost::asio::ssl::verify_mode;",
+    "using boost::asio::ssl::verify_none;",
+    "using boost::asio::ssl::verify_peer;",
+    "using boost::asio::ssl::verify_fail_if_no_peer_cert;",
+    "using boost::asio::ssl::verify_client_once;",
+]
+
+[[asio.extra]]
+namespace = "boost::asio::ssl::error"
+if = "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)"
+reason = "The optional SSL/TLS backend declares these names outside the baseline AST bundle."
+lines = [
+    "using boost::asio::ssl::error::stream_errors;",
+    "using boost::asio::ssl::error::stream_truncated;",
+    "using boost::asio::ssl::error::unspecified_system_error;",
+    "using boost::asio::ssl::error::unexpected_result;",
+    "using boost::asio::ssl::error::make_error_code;",
+    "using boost::asio::ssl::error::get_stream_category;",
+]
+
+[[asio.extra]]
+namespace = "boost::asio::error"
+if = "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)"
+reason = "The optional SSL/TLS backend declares these names outside the baseline AST bundle."
+lines = [
+    "using boost::asio::error::ssl_errors;",
+    "using boost::asio::error::get_ssl_category;",
+]
 
 [[asio.extra]]
 namespace = "boost::asio::stream_errc"

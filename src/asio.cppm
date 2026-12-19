@@ -38,33 +38,6 @@ export import mcpplibs.mwrap.boost.type_traits;
 
 #include "../generated/exports/asio.inc"
 
-#if defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)
-export namespace boost { namespace asio { namespace ssl {
-  using boost::asio::ssl::context_base;
-  using boost::asio::ssl::host_name_verification;
-  using boost::asio::ssl::verify_context;
-  using boost::asio::ssl::verify_mode;
-  using boost::asio::ssl::verify_none;
-  using boost::asio::ssl::verify_peer;
-  using boost::asio::ssl::verify_fail_if_no_peer_cert;
-  using boost::asio::ssl::verify_client_once;
-}}}
-
-export namespace boost { namespace asio { namespace ssl { namespace error {
-  using boost::asio::ssl::error::stream_errors;
-  using boost::asio::ssl::error::stream_truncated;
-  using boost::asio::ssl::error::unspecified_system_error;
-  using boost::asio::ssl::error::unexpected_result;
-  using boost::asio::ssl::error::make_error_code;
-  using boost::asio::ssl::error::get_stream_category;
-}}}}
-
-export namespace boost { namespace asio { namespace error {
-  using boost::asio::error::ssl_errors;
-  using boost::asio::error::get_ssl_category;
-}}}
-#endif
-
 #if defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL)
 export namespace mcpplibs::mwrap::boost_asio_ssl {
   inline constexpr const char* backend_name() noexcept { return "openssl"; }

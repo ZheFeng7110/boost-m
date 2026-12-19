@@ -169,9 +169,12 @@ spelling, so feature `type-traits` enables `mcpplibs.mwrap.boost.type_traits`.
 | `all-modules` | All 118 module entries (117 library interfaces + `macros`); not `log`, not `unit-test-framework` |
 | `macros`, `version` | The mapping module and its thin re-export |
 | `backend-log-avx2`, `backend-log-ssse3` | Build-time Boost.Log dump implementation, x86_64 only, one per axis |
+| `backend-asio-openssl`, `backend-asio-wolfssl` | Asio SSL/TLS backend, OpenSSL by default |
+| `backend-regex-none`, `backend-regex-icu` | Regex Unicode backend, no ICU by default |
 
-Features are additive across dependency edges. Enabling a feature adds its `implies` closure, so
-selecting one library pulls exactly what its interface imports.
+Library features are additive across dependency edges. Enabling a feature adds its `implies` closure, so
+selecting one library pulls exactly what its interface imports. Backend mutex groups select one member
+when their parent library feature is active.
 
 ### 4.1 Build-time profiles
 
@@ -186,6 +189,48 @@ a diagnostic naming the features.
 [dependencies]
 mcpplibs.mwrap.boost = { version = "1.92.0", backend = "log-avx2" }
 ```
+
+### 4.2 Asio and Regex backend selection
+
+Requires mcpp **2026.12.18.1** or newer. The `asio.backend` and `regex.backend`
+mutex groups activate when `asio` or `regex` is selected, including through
+another library's `implies` closure.
+
+| Group | Default | Alternative | Dependency |
+|---|---|---|---|
+| `asio.backend` | `backend-asio-openssl` | `backend-asio-wolfssl` | `compat.openssl` 3.5.9 or `compat.wolfssl` 5.9.4 with `asio` |
+| `regex.backend` | `backend-regex-none` | `backend-regex-icu` | ICU 78.3 via `xim:icu` (Linux) when selected |
+
+Both TLS backends export `boost::asio::ssl` from the Asio module. The ICU
+backend additionally exports `boost::u32regex`, `make_u32regex`, Unicode
+matching, searching, replacement and iterators from the Regex module. ICU
+currently requires a Linux target compatible with the shared `xim:icu` payload.
+With Linux GCC, select the toolchain's shared C++ runtime in the root project
+to share libstdc++ with ICU and avoid duplicate runtime symbols.
+
+```toml
+[build]
+cxx_runtime = "toolchain-coupled"
+
+[dependencies]
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["asio", "regex", "backend-asio-wolfssl", "backend-regex-icu"] }
+```
+
+For a single backend, `backend = "asio-wolfssl"` or `backend = "regex-icu"`
+is shorthand for the corresponding feature. A member request requires its
+parent feature to be active. An explicit choice replaces the group default
+and its dependencies. Conflicting choices across dependencies are rejected
+during resolution. The root can arbitrate with `override = true` on its
+dependency declaration, or use a transitive decision as shown below.
+
+```toml
+[decisions."mcpplibs.mwrap.boost"]
+features = ["backend-asio-openssl", "backend-regex-none"]
+```
+
+Use `mcpp why features` to inspect group choices and their sources. The
+consumer examples under `examples/mutex-groups/` exercise both backends,
+transitive activation, conflicts and root arbitration.
 
 ## 5. Platforms, ABI and runtime
 
@@ -286,7 +331,7 @@ immutable; this is a new identity, not a rename.
 
 ## 8. Toolchain pin and tests
 
-The tested build tool is pinned in `.xlings.json` (`mcpp 2026.11.27.1`); CI runs
+The tested build tool is pinned in `.xlings.json` (`mcpp 2026.12.18.1`); CI runs
 the same pin on every leg. Generation (regenerating export lists or auditing
 headers) additionally needs the clang++ 23.1.3 pinned in `.xlings.json` and the
 pinned MinGW sysroot under `tools/`; ordinary consumers only use the committed

@@ -25,6 +25,7 @@
 namespace   = "mcpplibs.mwrap"
 name        = "boost"
 version     = "1.92.0"
+mcpp        = ">=2026.12.18.1"
 description = "Boost 1.92.0 C++23 named module wrapper — import mcpplibs.mwrap.boost.optional; API spelling unchanged"
 license     = "Apache-2.0"
 authors     = ["mcpp-community"]
@@ -685,7 +686,7 @@ all-modules = { implies = ["optional", "variant", "variant2", "any", "core", "co
 [features.backend-regex-none]
   description = "Build Boost.Regex without external Unicode backend (default)"
 [features.backend-regex-icu]
-  description = "Enable Boost.Regex ICU Unicode support (u32regex via xim:icu)"
+  description = "Enable Boost.Regex ICU Unicode support (u32regex via xim:icu on Linux)"
   defines = ["BOOST_HAS_ICU"]
 [feature-deps.backend-asio-openssl]
   compat.openssl = "3.5.9"

@@ -81,11 +81,12 @@ class Policy:
                         reaches them (body-only references, ADL-only friends)
       facade-includes   headers the src/<lib>.cppm GMF includes beyond the
                         bundle (not part of the export computation)
+      facade-conditional-includes  #if condition -> additional GMF headers
     [[<lib>.guard]]     if / reason / names / else — wrap the matching exports
                         in `#if <if>`; `else` lines go to the `#else` branch
     [[<lib>.drop]]      reason / names / namespaces — never export the
                         matching names (or anything inside the namespaces)
-    [[<lib>.extra]]     namespace / reason / lines — verbatim declarations
+    [[<lib>.extra]]     namespace / reason / lines / optional if — verbatim declarations
     [[<lib>.republish]] namespace / reason / if — the library's `using
                         namespace <target>;` inside <namespace> names a
                         namespace another target library owns: re-export
@@ -151,6 +152,9 @@ class Policy:
 
     def facade_includes(self, lib):
         return list(self.lib(lib).get("facade-includes", ()))
+
+    def facade_conditional_includes(self, lib):
+        return self.lib(lib).get("facade-conditional-includes", {})
 
     def facade_omit_imports(self, lib):
         return list(self.lib(lib).get("facade", {}).get("omit-imports", ()))
@@ -1308,8 +1312,12 @@ def emit_inc(lib, records, out_dir, claimed, policy, extra_deps=(),
         lines.append("export " + (" ".join(
             "namespace {} {{".format(n) for n in key) if key else "{"))
         for x in extras.get(key, ()):
+            if x.get("if"):
+                lines.append("#if " + x["if"])
             lines += _comment(x["reason"])
             lines += ["  " + ln for ln in x["lines"]]
+            if x.get("if"):
+                lines.append("#endif")
         open_guard = None
         for q, guard in sorted(groups.get(key, ()), key=lambda e: e[0]):
             if guard is not open_guard:
@@ -1382,10 +1390,11 @@ _EXPORT_IMPORT = re.compile(r'^\s*export\s+import\s+([\w.]+)\s*;', re.MULTILINE)
 
 
 def check_facade(lib, gfm_headers, extra_includes=(), deps=(),
-                 omit_imports=()):
+                 omit_imports=(), conditional_includes=None):
     """Problems of src/<lib>.cppm against the generated data: its GMF must
     include exactly the bundle's header set (the export list was computed
-    from it), plus the `facade-includes` the policy declares. Its `export
+    from it), plus the `facade-includes` the policy declares. Conditional
+    headers must occur once, in the declared #if include block. Its `export
     import` block must cover every .deps edge: the .inc leaves out what an
     earlier module claimed, so an edge the facade does not re-export loses
     those names for consumers. An edge the facade cannot take (range ->
@@ -1401,6 +1410,19 @@ def check_facade(lib, gfm_headers, extra_includes=(), deps=(),
     have = set(_GMF_INCLUDE.findall(head))
     want = {h.relative_to(bc.DEPS).as_posix() for h in gfm_headers}
     problems = []
+    for condition, headers in (conditional_includes or {}).items():
+        # These optional headers are deliberately absent from the AST bundle.
+        # Match the complete include-only block so an #else branch or an
+        # unconditional duplicate cannot silently enable a backend.
+        block = re.compile(r'^#if ' + re.escape(condition) +
+                           r'\n((?:#include <[^>]+>\n)+)#endif$', re.MULTILINE)
+        blocks = block.findall(head)
+        guarded = {h for b in blocks for h in _GMF_INCLUDE.findall(b)}
+        for header in headers:
+            if header not in guarded or _GMF_INCLUDE.findall(head).count(header) != 1:
+                problems.append("src/{}.cppm must include <{}> exactly once under #if {}"
+                                .format(lib, header, condition))
+        have.difference_update(headers)
     for h in sorted(want - have):
         problems.append("src/{}.cppm GMF lacks #include <{}>".format(lib, h))
     for h in sorted(have - want - set(extra_includes)):
@@ -1958,7 +1980,8 @@ def generate(args, out):
                 if dfile.exists() else []
             problems += check_facade(lib, gfm_by_lib[lib],
                                      policy.facade_includes(lib), deps,
-                                     policy.facade_omit_imports(lib))
+                                     policy.facade_omit_imports(lib),
+                                     policy.facade_conditional_includes(lib))
     report = bc.ROOT / "target" / "gen" / "gen_report.json"
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n",

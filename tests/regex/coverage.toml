@@ -21,7 +21,7 @@ case = "regex/examples:example: credit_card_example"
 [[example]]
 path   = "libs/regex/example/snippets/icu_example.cpp"
 status = "excluded"
-reason = "needs ICU (the package builds regex without ICU)"
+reason = "requires the optional Linux ICU backend; examples/mutex-groups/regex-icu separately tests Unicode matching and replacement"
 
 [[example]]
 path   = "libs/regex/example/snippets/mfc_example.cpp"
@@ -123,19 +123,19 @@ case  = "regex/api:doc: error_type"
 doc    = "libs/regex/doc/icu_strings.qbk#unicode_algo"
 title  = "Unicode Regular Expression Algorithms"
 status = "excluded"
-reason = "needs ICU (the package builds regex without ICU)"
+reason = "requires the optional Linux ICU backend; examples/mutex-groups/regex-icu separately tests Unicode matching and replacement"
 
 [[snippet]]
 doc    = "libs/regex/doc/icu_strings.qbk#unicode_iter"
 title  = "Unicode Aware Regex Iterators"
 status = "excluded"
-reason = "needs ICU (the package builds regex without ICU)"
+reason = "requires the optional Linux ICU backend; examples/mutex-groups/regex-icu separately tests Unicode matching and replacement"
 
 [[snippet]]
 doc    = "libs/regex/doc/icu_strings.qbk#unicode_types"
 title  = "Unicode regular expression types"
 status = "excluded"
-reason = "needs ICU (the package builds regex without ICU)"
+reason = "requires the optional Linux ICU backend; examples/mutex-groups/regex-icu separately tests Unicode matching and replacement"
 
 [[snippet]]
 doc   = "libs/regex/doc/introduction.qbk#intro"

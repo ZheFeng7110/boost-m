@@ -129,8 +129,10 @@ static_assert(mcpplibs::mwrap::boost::macros::BOOST_VERSION == raw_version);
 | `all-modules` | 全部 118 个模块条目（117 个库接口 + `macros`）；不含 `log`，不含 `unit-test-framework` |
 | `macros`、`version` | 映射模块及其薄重导出 |
 | `backend-log-avx2`、`backend-log-ssse3` | 构建期的 Boost.Log dump 实现，仅限 x86_64，每条轴各择其一 |
+| `backend-asio-openssl`、`backend-asio-wolfssl` | Asio SSL/TLS 后端，默认 OpenSSL |
+| `backend-regex-none`、`backend-regex-icu` | Regex Unicode 后端，默认无 ICU |
 
-特征在各依赖边上可累加。启用某特征会追加其 `implies` 闭包，因此选中一个库时，拉取的正好是该库接口所导入的内容。
+库特征在各依赖边上可累加。启用某特征会追加其 `implies` 闭包，因此选中一个库时，拉取的正好是该库接口所导入的内容。后端互斥组在父库特征激活时选择一个成员。
 
 ### 4.1 构建期配置档
 
@@ -140,6 +142,34 @@ static_assert(mcpplibs::mwrap::boost::macros::BOOST_VERSION == raw_version);
 [dependencies]
 mcpplibs.mwrap.boost = { version = "1.92.0", backend = "log-avx2" }
 ```
+
+### 4.2 Asio 与 Regex 后端选择
+
+需要 mcpp **2026.12.18.1** 或更新版本。`asio.backend` 与 `regex.backend` 互斥组由 `asio`、`regex` 特征激活，其他库通过 `implies` 传递启用时也生效。
+
+| 互斥组 | 默认成员 | 可选成员 | 依赖 |
+|---|---|---|---|
+| `asio.backend` | `backend-asio-openssl` | `backend-asio-wolfssl` | `compat.openssl` 3.5.9 或启用 `asio` 特征的 `compat.wolfssl` 5.9.4 |
+| `regex.backend` | `backend-regex-none` | `backend-regex-icu` | 选择 ICU 时引入 `xim:icu` 78.3（Linux） |
+
+两个 TLS 后端都通过 Asio 模块导出 `boost::asio::ssl`。ICU 后端额外通过 Regex 模块导出 `boost::u32regex`、`make_u32regex`、Unicode 匹配、搜索、替换和迭代器。目前 ICU 需要兼容 `xim:icu` 动态库载荷的 Linux 目标。Linux GCC 工程可以在根清单中选择工具链的共享 C++ 运行时，与 ICU 共用 libstdc++，避免运行时符号重叠。
+
+```toml
+[build]
+cxx_runtime = "toolchain-coupled"
+
+[dependencies]
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["asio", "regex", "backend-asio-wolfssl", "backend-regex-icu"] }
+```
+
+单独选择一个后端时，也可写 `backend = "asio-wolfssl"` 或 `backend = "regex-icu"`。请求成员时须激活其父库特征。显式选择会替换默认成员及其依赖。不同依赖请求同组的不同成员时，mcpp 在解析阶段拒绝构建。根工程可以在依赖声明中使用 `override = true` 仲裁，也可以通过下列表直接裁定传递依赖的特征。
+
+```toml
+[decisions."mcpplibs.mwrap.boost"]
+features = ["backend-asio-openssl", "backend-regex-none"]
+```
+
+使用 `mcpp why features` 查看互斥组的选择及来源。`examples/mutex-groups/` 中的消费者工程覆盖了不同后端、传递激活、冲突拒绝与根工程仲裁。
 
 ## 5. 平台、ABI 与运行时
 
@@ -195,7 +225,7 @@ clang-msvc 上有两个影响模块的 clang 缺陷（llvm 22.1.8 与 23.1.3 均
 
 ## 8. 工具链固定与测试
 
-受测的构建工具固定在 `.xlings.json` 中（`mcpp 2026.11.27.1`）；CI 在每条组合上运行同一固定版本。生成（重新生成导出列表或审计头文件）还需要 `.xlings.json` 中固定的 clang++ 23.1.3，以及 `tools/` 下固定的 MinGW sysroot；普通消费者只使用已提交的生成文件。
+受测的构建工具固定在 `.xlings.json` 中（`mcpp 2026.12.18.1`）；CI 在每条组合上运行同一固定版本。生成（重新生成导出列表或审计头文件）还需要 `.xlings.json` 中固定的 clang++ 23.1.3，以及 `tools/` 下固定的 MinGW sysroot；普通消费者只使用已提交的生成文件。
 
 ```sh
 mcpp build --features optional  # build the selected features

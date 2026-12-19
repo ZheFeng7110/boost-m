@@ -177,3 +177,19 @@ ICU 载荷并与动态 C++ runtime 策略对齐。
 - 当前 `boost-m` CI 使用已发布的 `mcpp` 版本（早于 `#1092`），因此 PR #19 需保持 Draft，待包含
   `#1092` 的 `mcpp` 版本发布并升级 `.xlings.json` / CI pin 后，再补充 `asio` SSL 与 `regex`
   ICU 的正式测试并转为 Ready for review。
+
+## 5. 2026-12-19 正式接入
+
+- `mcpp v2026.12.18.1` 正式发布门控互斥特性组与根仲裁支持。仓库 `.xlings.json`、CI
+  `MCPP_VERSION`、使用指南同步升级，`[package] mcpp = ">=2026.12.18.1"` 声明最低引擎版本。
+  保留 `asio.backend` 默认 OpenSSL、`regex.backend` 默认无 ICU 的设计。
+- `tools/export_policy.toml` 记录 SSL 与 ICU 的条件 GMF 头文件及额外导出，生成器校验头文件的
+  `#if` 条件并生成条件导出。`gen_exports.py --check`、`gen_features.py --check`、可达导出检查通过。
+- `tools/ci/test_mutex_groups.py` 把九个消费者示例正式纳入 CI，检查解析结果、门控与冲突的拒绝诊断、
+  TLS 依赖图及锁文件、ICU ELF 动态依赖和实际运行。Linux x86_64 GCC 运行完整矩阵，其余 CI 组合运行默认后端。
+- Linux GCC 16.1.0 上使用发布版 mcpp 验证了全部九个场景，其中 wolfSSL 相关三项使用
+  `mcpp-index#1084` 的候选本地索引。`#1084` 尚未合入，公开索引的 wolfSSL 后端 CI 依赖该 PR 发布。
+  Linux LLVM 23.1.3 的两个默认后端示例也通过。Linux GCC 下原有 Asio 与 Regex 测试共
+  17 个程序全部通过。
+- ICU 示例根工程使用 `cxx_runtime = "toolchain-coupled"` 与 ICU 共享 libstdc++，实测消除了 §4.2
+  的运行时符号重叠告警；ICU 载荷仍限兼容该动态库的 Linux 目标。后续跨平台静态 ICU 包仍是独立工作。

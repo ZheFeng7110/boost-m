@@ -1125,6 +1125,11 @@ export namespace boost { namespace asio { namespace detail { namespace socket_op
 }}}}
 
 export namespace boost { namespace asio { namespace error {
+#if defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)
+  // The optional SSL/TLS backend declares these names outside the baseline AST bundle.
+  using boost::asio::error::ssl_errors;
+  using boost::asio::error::get_ssl_category;
+#endif
   using boost::asio::error::addrinfo_category;
   using boost::asio::error::addrinfo_errors;
   using boost::asio::error::addrinfo_errors::service_not_found;
@@ -1528,10 +1533,33 @@ export namespace boost { namespace asio { namespace socket_errc {
 }}}
 
 export namespace boost { namespace asio { namespace ssl {
+#if defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)
+  // The optional SSL/TLS backend declares these names outside the baseline AST bundle.
+  using boost::asio::ssl::context_base;
+  using boost::asio::ssl::host_name_verification;
+  using boost::asio::ssl::verify_context;
+  using boost::asio::ssl::verify_mode;
+  using boost::asio::ssl::verify_none;
+  using boost::asio::ssl::verify_peer;
+  using boost::asio::ssl::verify_fail_if_no_peer_cert;
+  using boost::asio::ssl::verify_client_once;
+#endif
   using boost::asio::ssl::context;
   using boost::asio::ssl::stream;
   using boost::asio::ssl::stream_base;
 }}}
+
+export namespace boost { namespace asio { namespace ssl { namespace error {
+#if defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)
+  // The optional SSL/TLS backend declares these names outside the baseline AST bundle.
+  using boost::asio::ssl::error::stream_errors;
+  using boost::asio::ssl::error::stream_truncated;
+  using boost::asio::ssl::error::unspecified_system_error;
+  using boost::asio::ssl::error::unexpected_result;
+  using boost::asio::ssl::error::make_error_code;
+  using boost::asio::ssl::error::get_stream_category;
+#endif
+}}}}
 
 export namespace boost { namespace asio { namespace stream_errc {
   // boost/asio/error.hpp simulates the proposed stream_errc / socket_errc scoped

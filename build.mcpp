@@ -26,6 +26,7 @@
 #include <fstream>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 import mcpp;
@@ -125,6 +126,11 @@ int main()
     }
 
     if (mcpp::has_feature("backend-regex-icu")) {
+        if (std::string_view(mcpp::target_os()) != "linux") {
+            std::fputs("build.mcpp: feature 'backend-regex-icu' requires the Linux xim:icu payload\n",
+                       stderr);
+            return 1;
+        }
         const char* icuDir = mcpp::xpkg_dir("xim", "icu");
         if (!icuDir || !*icuDir) {
             std::fputs(

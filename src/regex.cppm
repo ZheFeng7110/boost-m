@@ -26,19 +26,6 @@ export import mcpplibs.mwrap.boost.type_traits;
 #include "../generated/exports/regex.inc"
 
 #if defined(MCPP_FEATURE_BACKEND_REGEX_ICU)
-export namespace boost {
-  using boost::icu_regex_traits;
-  using boost::u32regex;
-  using boost::make_u32regex;
-  using boost::u32regex_match;
-  using boost::u32regex_search;
-  using boost::u32regex_replace;
-  using boost::u32regex_iterator;
-  using boost::u32regex_token_iterator;
-  using boost::make_u32regex_iterator;
-  using boost::make_u32regex_token_iterator;
-}
-
 export namespace mcpplibs::mwrap::boost_regex_icu {
   inline constexpr bool enabled = true;
 }

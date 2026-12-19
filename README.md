@@ -63,9 +63,12 @@ grouping spelling (`type-traits` enables `mcpplibs.mwrap.boost.type_traits`).
 | `macros` | The mapped macro constants module; `version` re-exports it |
 | `log`, `unit-test-framework` | Compiled libraries with no module: include the upstream headers |
 | `backend-log-avx2`, `backend-log-ssse3` | Build-time Boost.Log dump implementation (x86_64 only, mutually exclusive) |
+| `backend-asio-openssl`, `backend-asio-wolfssl` | Asio SSL/TLS backend (default OpenSSL) |
+| `backend-regex-none`, `backend-regex-icu` | Regex Unicode backend (default no ICU, ICU on Linux) |
 
-List the libraries you import; each brings its `implies` closure. Features are
-additive across dependency edges.
+List the libraries you import; each brings its `implies` closure. Library features are
+additive across dependency edges. Asio and Regex backend selection uses gated mutex groups
+in mcpp 2026.12.18.1+, described in [the usage guide](docs/usage.md#42-asio-and-regex-backend-selection).
 
 ## Tests and platforms
 

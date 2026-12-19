@@ -4,5 +4,9 @@ version     = "0.1.0"
 description = "Consumer: regex with backend-regex-icu via backend= sugar (replaces default backend-regex-none)"
 license     = "Apache-2.0"
 
+[build]
+# xim:icu links shared libstdc++; use the toolchain's shared C++ runtime too.
+cxx_runtime = "toolchain-coupled"
+
 [dependencies]
 mcpplibs.mwrap.boost = { path = "../../..", features = ["regex"], backend = "regex-icu" }

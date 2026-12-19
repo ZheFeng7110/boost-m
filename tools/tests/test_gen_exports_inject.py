@@ -158,6 +158,23 @@ class FacadeImportTests(unittest.TestCase):
         self.assertIn("but src/range.cppm imports it",
                       self.check(["core"], ["core"])[0])
 
+    def test_conditional_facade_include(self):
+        path = self.root / "src" / "range.cppm"
+        original = path.read_text()
+        condition = "defined(MCPP_FEATURE_BACKEND_RANGE_EXTRA)"
+        header = "boost/range/extra.hpp"
+        guarded = f"#if {condition}\n#include <{header}>\n#endif\n"
+
+        def check(extra):
+            path.write_text(original.replace("export module", extra + "export module"))
+            return gen_exports.check_facade(
+                "range", self.gmf, conditional_includes={condition: [header]})
+
+        self.assertEqual(check(guarded), [])
+        self.assertTrue(check(""))
+        self.assertTrue(check(f"#include <{header}>\n"))
+        self.assertTrue(check(guarded + f"#include <{header}>\n"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -35,7 +35,7 @@
 # `examples` job, which `needs: [test]`: they start only after both groups have
 # passed on all seven hosts.
 #
-# mcpp comes from the repository's own pin: xlings installs `mcpp 2026.11.27.1`
+# mcpp comes from the repository's own pin: xlings installs `mcpp 2026.12.18.1`
 # (only that entry of `.xlings.json`; its `llvm` pin is the generator's), and
 # the job asserts that CI's MCPP_VERSION and the manifest pin are the same
 # build. Toolchains are then installed by mcpp into its sandbox (`~/.mcpp`),
@@ -62,7 +62,7 @@ env:
   XLINGS_VERSION: v2026.10.26.1
   XLINGS_NON_INTERACTIVE: '1'
   # Must match [workspace].mcpp in .xlings.json — checked on every leg.
-  MCPP_VERSION: "2026.11.27.1"
+  MCPP_VERSION: "2026.12.18.1"
   # Pinned MSVC toolset and Windows SDK on windows-latest (setup-msvc-dev).
   MSVC_TOOLSET: "14.52"
   WINDOWS_SDK: "10.0.26100.0"
@@ -403,6 +403,22 @@ jobs:
         shell: bash
         working-directory: examples
         run: mcpp run -p profiles --toolchain "${{ matrix.toolchain }}"
+
+      # The ICU payload is Linux-only. Run the entire backend/diamond matrix
+      # on the Linux x86_64 GCC leg; default backends are exercised on all legs.
+      - name: Test Asio and Regex backend selection (default)
+        if: matrix.name != 'linux-gcc' || matrix.arch != 'x86_64'
+        shell: bash
+        run: |
+          PY="$(command -v python3 || command -v python)"
+          "$PY" tools/ci/test_mutex_groups.py --toolchain "${{ matrix.toolchain }}" --case asio-default --case regex-default
+
+      - name: Test Asio and Regex feature mutex groups
+        if: matrix.name == 'linux-gcc' && matrix.arch == 'x86_64'
+        shell: bash
+        run: |
+          PY="$(command -v python3 || command -v python)"
+          "$PY" tools/ci/test_mutex_groups.py --toolchain "${{ matrix.toolchain }}"
 
       # examples/git-dep consumes the published `mwrap-<version>` tag, which
       # exists only after the first release. Until then the step reports a skip

@@ -4,6 +4,10 @@ version     = "0.1.0"
 description = "Diamond consumer arbitrating via override = true (wolfssl + icu)"
 license     = "Apache-2.0"
 
+[build]
+# The ICU payload uses shared libstdc++; share the C++ runtime on Linux GCC.
+cxx_runtime = "toolchain-coupled"
+
 [dependencies]
 diamond-lib-a        = { path = "../lib-a" }
 diamond-lib-b        = { path = "../lib-b" }
