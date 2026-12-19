@@ -193,3 +193,16 @@ ICU 载荷并与动态 C++ runtime 策略对齐。
   17 个程序全部通过。
 - ICU 示例根工程使用 `cxx_runtime = "toolchain-coupled"` 与 ICU 共享 libstdc++，实测消除了 §4.2
   的运行时符号重叠告警；ICU 载荷仍限兼容该动态库的 Linux 目标。后续跨平台静态 ICU 包仍是独立工作。
+
+## 6. 无 TLS 默认后端与 Log dump 迁移
+
+- `asio.backend` 增加 `backend-asio-none` 并设为默认成员。该成员无额外宏、依赖或
+  SSL 实现，普通 Asio 消费者无需引入 OpenSSL 或 wolfSSL。TLS 消费者显式选择
+  `backend-asio-openssl` 或 `backend-asio-wolfssl`。原 OpenSSL 默认消费者示例迁移为
+  `asio-openssl`，`asio-default` 验证无 TLS 依赖及普通 Asio 操作。
+- `backend-log-avx2` 和 `backend-log-ssse3` 迁入可选的
+  `[feature-mutex-groups.log.dump]`。只启用 `log` 时仍使用基础 dump 实现。
+  消费者需显式或传递启用 `log`，例如 `features = ["log"], backend = "log-avx2"`。
+  两个成员仍使用原有宏、专属源文件及逐 TU 编译选项。
+- 删除 `generated/meta/profiles.lst` 及 `build.mcpp` 中的手工互斥检查，由 mcpp
+  在解析阶段处理门控、冲突与根仲裁。构建程序保留 x86_64 架构限制。

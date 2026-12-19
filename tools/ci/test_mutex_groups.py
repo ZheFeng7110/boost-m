@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the published mcpp resolver and the Asio/Regex consumer examples."""
+"""Exercise the published mcpp resolver and the backend consumer examples."""
 
 import argparse
 import json
@@ -15,7 +15,8 @@ PACKAGE = "mcpplibs.mwrap.boost"
 
 # Expected member suffix and source for asio.backend and regex.backend.
 CASES = {
-    "asio-default": (("openssl", "default"), ("none", "default")),
+    "asio-default": (("none", "default"), ("none", "default")),
+    "asio-openssl": (("openssl", "request"), ("none", "default")),
     "asio-wolfssl": (("wolfssl", "request"), ("none", "default")),
     "regex-default": ((None, "dormant"), ("none", "default")),
     "regex-icu": ((None, "dormant"), ("icu", "request")),
@@ -52,7 +53,7 @@ def check_selection(report, expected):
         assert group["gate_active"] == bool(member), group
     packages = {p["package"]["canonical"].split("@")[0]: p for p in data["packages"]}
     tls = expected[0][0]
-    selected = {"compat." + tls} if tls else set()
+    selected = {"compat." + tls} if tls in ("openssl", "wolfssl") else set()
     assert packages.keys() & TLS_PACKAGES == selected, packages.keys()
     if tls == "wolfssl":
         assert "asio" in packages["compat.wolfssl"]["features"]["active"]
@@ -93,14 +94,34 @@ def run_case(case, toolchain):
         needed = subprocess.check_output(["readelf", "-d", launch["program"]], text=True)
         has_icu = any("(NEEDED)" in line and "[libicu" in line for line in needed.splitlines())
         assert has_icu == (expected[1][0] == "icu"), needed
-        if selected:
-            # The TLS providers are static archives. Check the resulting image
-            # for symbols from the provider that the resolver rejected, too.
-            symbols = subprocess.check_output(
-                ["nm", "--defined-only", launch["program"]], text=True)
-            unused = ("OpenSSL_version" if expected[0][0] == "wolfssl"
-                      else "wolfSSL_lib_version")
-            assert all(not line.endswith(" " + unused) for line in symbols.splitlines()), unused
+        # TLS providers are static archives. Check for symbols from every
+        # provider that the resolver excluded, including the no-TLS default.
+        symbols = subprocess.check_output(
+            ["nm", "--defined-only", launch["program"]], text=True)
+        for package, symbol in (("compat.openssl", "OpenSSL_version"),
+                                ("compat.wolfssl", "wolfSSL_lib_version")):
+            if package not in selected:
+                assert all(not line.endswith(" " + symbol) for line in symbols.splitlines()), symbol
+
+
+def check_log_group(toolchain):
+    for features, active, source, status, code in (
+        ("optional", None, "dormant", "dormant", 0),
+        ("log", None, "none", "ok", 0),
+        ("log,backend-log-avx2", "backend-log-avx2", "request", "ok", 0),
+        ("log,backend-log-ssse3", "backend-log-ssse3", "request", "ok", 0),
+        ("backend-log-avx2", None, None, "gate", 2),
+        ("log,backend-log-avx2,backend-log-ssse3", None, None, "conflict", 2),
+    ):
+        report = why(ROOT, toolchain, "--features", features, exit_code=code)
+        group = next(g for g in report["data"]["groups"]
+                     if g["package"] == PACKAGE and g["group"] == "log.dump")
+        assert group["status"] == status, group
+        if code == 0:
+            assert (group["active"], group["source"]) == (active, source), group
+        else:
+            reason = "prepare.feature-mutex-group-" + status
+            assert any(d["code"] == reason for d in report["diagnostics"]), report
 
 
 def main():
@@ -110,6 +131,11 @@ def main():
     args = parser.parse_args()
     check_selection(why(ROOT, args.toolchain, "--features", "optional"),
                     ((None, "dormant"), (None, "dormant")))
+    check_selection(why(ROOT, args.toolchain, "--features", "beast"),
+                    (("none", "default"), ("none", "default")))
+    check_selection(why(ROOT, args.toolchain, "--features", "asio,backend-asio-none"),
+                    (("none", "request"), ("none", "default")))
+    check_log_group(args.toolchain)
     for case in args.case or [*CASES, *REFUSALS]:
         run_case(case, args.toolchain)
     print("mutex groups OK", flush=True)

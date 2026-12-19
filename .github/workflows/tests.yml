@@ -405,13 +405,14 @@ jobs:
         run: mcpp run -p profiles --toolchain "${{ matrix.toolchain }}"
 
       # The ICU payload is Linux-only. Run the entire backend/diamond matrix
-      # on the Linux x86_64 GCC leg; default backends are exercised on all legs.
-      - name: Test Asio and Regex backend selection (default)
+      # on the Linux x86_64 GCC leg. All legs exercise Asio default and
+      # OpenSSL, plus default Regex.
+      - name: Test Asio and Regex backend selection
         if: matrix.name != 'linux-gcc' || matrix.arch != 'x86_64'
         shell: bash
         run: |
           PY="$(command -v python3 || command -v python)"
-          "$PY" tools/ci/test_mutex_groups.py --toolchain "${{ matrix.toolchain }}" --case asio-default --case regex-default
+          "$PY" tools/ci/test_mutex_groups.py --toolchain "${{ matrix.toolchain }}" --case asio-default --case asio-openssl --case regex-default
 
       - name: Test Asio and Regex feature mutex groups
         if: matrix.name == 'linux-gcc' && matrix.arch == 'x86_64'

@@ -169,25 +169,25 @@ spelling, so feature `type-traits` enables `mcpplibs.mwrap.boost.type_traits`.
 | `all-modules` | All 118 module entries (117 library interfaces + `macros`); not `log`, not `unit-test-framework` |
 | `macros`, `version` | The mapping module and its thin re-export |
 | `backend-log-avx2`, `backend-log-ssse3` | Build-time Boost.Log dump implementation, x86_64 only, one per axis |
-| `backend-asio-openssl`, `backend-asio-wolfssl` | Asio SSL/TLS backend, OpenSSL by default |
+| `backend-asio-none`, `backend-asio-openssl`, `backend-asio-wolfssl` | Asio SSL/TLS backend, no SSL/TLS by default |
 | `backend-regex-none`, `backend-regex-icu` | Regex Unicode backend, no ICU by default |
 
 Library features are additive across dependency edges. Enabling a feature adds its `implies` closure, so
 selecting one library pulls exactly what its interface imports. Backend mutex groups select one member
-when their parent library feature is active.
+when their parent library feature is active and a member is requested or a default is declared.
 
 ### 4.1 Build-time profiles
 
 `backend-log-avx2` / `backend-log-ssse3` compile Boost.Log's AVX2/SSSE3 dump TUs
 with per-TU `-mavx2` / `-mssse3` and the package-side dispatch macros. The base
 build deliberately excludes those TUs (unconditional `<immintrin.h>` breaks
-non-x86 targets). Both are x86_64-gated and mutually exclusive on the same axis;
-`build.mcpp` refuses the other architecture and a second profile on the axis with
-a diagnostic naming the features.
+non-x86 targets). The optional `log.dump` mutex group is gated by `log`. Without a member
+request the base dump implementation is used. mcpp rejects conflicting member
+requests during resolution, and `build.mcpp` restricts both members to x86_64.
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", backend = "log-avx2" }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["log"], backend = "log-avx2" }
 ```
 
 ### 4.2 Asio and Regex backend selection
@@ -198,11 +198,12 @@ another library's `implies` closure.
 
 | Group | Default | Alternative | Dependency |
 |---|---|---|---|
-| `asio.backend` | `backend-asio-openssl` | `backend-asio-wolfssl` | `compat.openssl` 3.5.9 or `compat.wolfssl` 5.9.4 with `asio` |
+| `asio.backend` | `backend-asio-none` | `backend-asio-openssl`, `backend-asio-wolfssl` | `compat.openssl` 3.5.9 or `compat.wolfssl` 5.9.4 with `asio` |
 | `regex.backend` | `backend-regex-none` | `backend-regex-icu` | ICU 78.3 via `xim:icu` (Linux) when selected |
 
-Both TLS backends export `boost::asio::ssl` from the Asio module. The ICU
-backend additionally exports `boost::u32regex`, `make_u32regex`, Unicode
+The default Asio backend has no TLS dependency. Explicitly select OpenSSL or
+wolfSSL to enable TLS. Both TLS backends export `boost::asio::ssl` from the
+Asio module. The ICU backend additionally exports `boost::u32regex`, `make_u32regex`, Unicode
 matching, searching, replacement and iterators from the Regex module. ICU
 currently requires a Linux target compatible with the shared `xim:icu` payload.
 With Linux GCC, select the toolchain's shared C++ runtime in the root project
@@ -229,7 +230,7 @@ features = ["backend-asio-openssl", "backend-regex-none"]
 ```
 
 Use `mcpp why features` to inspect group choices and their sources. The
-consumer examples under `examples/mutex-groups/` exercise both backends,
+consumer examples under `examples/mutex-groups/` exercise backend selection,
 transitive activation, conflicts and root arbitration.
 
 ## 5. Platforms, ABI and runtime

@@ -1,17 +1,11 @@
 #include <cassert>
-#include <cstring>
 import std;
 import mcpplibs.mwrap.boost.asio;
 
 int main() {
     namespace asio = boost::asio;
-    assert(std::string_view(mcpplibs::mwrap::boost_asio_ssl::backend_name()) == "openssl");
-    const char* ver = mcpplibs::mwrap::boost_asio_ssl::runtime_version();
-    assert(ver != nullptr && std::strstr(ver, "OpenSSL") != nullptr);
-
-    asio::ssl::context ctx(asio::ssl::context::tls_client);
-    ctx.set_verify_mode(asio::ssl::verify_peer);
-    ctx.set_verify_callback(asio::ssl::host_name_verification("localhost"));
+    assert(std::string_view(mcpplibs::mwrap::boost_asio_ssl::backend_name()) == "none");
+    assert(std::string_view(mcpplibs::mwrap::boost_asio_ssl::runtime_version()) == "none");
 
     asio::io_context io;
     bool ran = false;
@@ -19,7 +13,7 @@ int main() {
     io.run();
     assert(ran);
 
-    std::println("asio-default OK: backend={} version={}",
-                 mcpplibs::mwrap::boost_asio_ssl::backend_name(), ver);
+    std::println("asio-default OK: backend={}",
+                 mcpplibs::mwrap::boost_asio_ssl::backend_name());
     return 0;
 }

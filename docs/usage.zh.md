@@ -129,18 +129,18 @@ static_assert(mcpplibs::mwrap::boost::macros::BOOST_VERSION == raw_version);
 | `all-modules` | 全部 118 个模块条目（117 个库接口 + `macros`）；不含 `log`，不含 `unit-test-framework` |
 | `macros`、`version` | 映射模块及其薄重导出 |
 | `backend-log-avx2`、`backend-log-ssse3` | 构建期的 Boost.Log dump 实现，仅限 x86_64，每条轴各择其一 |
-| `backend-asio-openssl`、`backend-asio-wolfssl` | Asio SSL/TLS 后端，默认 OpenSSL |
+| `backend-asio-none`、`backend-asio-openssl`、`backend-asio-wolfssl` | Asio SSL/TLS 后端，默认无 SSL/TLS |
 | `backend-regex-none`、`backend-regex-icu` | Regex Unicode 后端，默认无 ICU |
 
-库特征在各依赖边上可累加。启用某特征会追加其 `implies` 闭包，因此选中一个库时，拉取的正好是该库接口所导入的内容。后端互斥组在父库特征激活时选择一个成员。
+库特征在各依赖边上可累加。启用某特征会追加其 `implies` 闭包，因此选中一个库时，拉取的正好是该库接口所导入的内容。后端互斥组在父库特征激活且存在成员请求或默认值时选择一个成员。
 
 ### 4.1 构建期配置档
 
-`backend-log-avx2` / `backend-log-ssse3` 以逐翻译单元的 `-mavx2` / `-mssse3` 以及包侧分派宏来编译 Boost.Log 的 AVX2/SSSE3 dump 翻译单元。基础构建有意排除这些翻译单元（无条件的 `<immintrin.h>` 会破坏非 x86 目标）。两者都受 x86_64 约束，且在同一轴上互斥；当架构不符或同一轴上出现第二个配置档时，`build.mcpp` 会以指出相应特征的诊断信息拒绝。
+`backend-log-avx2` / `backend-log-ssse3` 以逐翻译单元的 `-mavx2` / `-mssse3` 以及包侧分派宏来编译 Boost.Log 的 AVX2/SSSE3 dump 翻译单元。基础构建有意排除这些翻译单元（无条件的 `<immintrin.h>` 会破坏非 x86 目标）。可选互斥组 `log.dump` 由 `log` 特征激活；未请求成员时使用基础 dump 实现。mcpp 在解析阶段拒绝互斥成员冲突，`build.mcpp` 继续限制两个成员仅用于 x86_64。
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", backend = "log-avx2" }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["log"], backend = "log-avx2" }
 ```
 
 ### 4.2 Asio 与 Regex 后端选择
@@ -149,10 +149,10 @@ mcpplibs.mwrap.boost = { version = "1.92.0", backend = "log-avx2" }
 
 | 互斥组 | 默认成员 | 可选成员 | 依赖 |
 |---|---|---|---|
-| `asio.backend` | `backend-asio-openssl` | `backend-asio-wolfssl` | `compat.openssl` 3.5.9 或启用 `asio` 特征的 `compat.wolfssl` 5.9.4 |
+| `asio.backend` | `backend-asio-none` | `backend-asio-openssl`、`backend-asio-wolfssl` | `compat.openssl` 3.5.9 或启用 `asio` 特征的 `compat.wolfssl` 5.9.4 |
 | `regex.backend` | `backend-regex-none` | `backend-regex-icu` | 选择 ICU 时引入 `xim:icu` 78.3（Linux） |
 
-两个 TLS 后端都通过 Asio 模块导出 `boost::asio::ssl`。ICU 后端额外通过 Regex 模块导出 `boost::u32regex`、`make_u32regex`、Unicode 匹配、搜索、替换和迭代器。目前 ICU 需要兼容 `xim:icu` 动态库载荷的 Linux 目标。Linux GCC 工程可以在根清单中选择工具链的共享 C++ 运行时，与 ICU 共用 libstdc++，避免运行时符号重叠。
+Asio 默认无 TLS 依赖，显式选择 OpenSSL 或 wolfSSL 后才启用 TLS。两个 TLS 后端都通过 Asio 模块导出 `boost::asio::ssl`。ICU 后端额外通过 Regex 模块导出 `boost::u32regex`、`make_u32regex`、Unicode 匹配、搜索、替换和迭代器。目前 ICU 需要兼容 `xim:icu` 动态库载荷的 Linux 目标。Linux GCC 工程可以在根清单中选择工具链的共享 C++ 运行时，与 ICU 共用 libstdc++，避免运行时符号重叠。
 
 ```toml
 [build]

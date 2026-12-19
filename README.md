@@ -63,7 +63,7 @@ grouping spelling (`type-traits` enables `mcpplibs.mwrap.boost.type_traits`).
 | `macros` | The mapped macro constants module; `version` re-exports it |
 | `log`, `unit-test-framework` | Compiled libraries with no module: include the upstream headers |
 | `backend-log-avx2`, `backend-log-ssse3` | Build-time Boost.Log dump implementation (x86_64 only, mutually exclusive) |
-| `backend-asio-openssl`, `backend-asio-wolfssl` | Asio SSL/TLS backend (default OpenSSL) |
+| `backend-asio-none`, `backend-asio-openssl`, `backend-asio-wolfssl` | Asio SSL/TLS backend (default: no SSL/TLS) |
 | `backend-regex-none`, `backend-regex-icu` | Regex Unicode backend (default no ICU, ICU on Linux) |
 
 List the libraries you import; each brings its `implies` closure. Library features are

@@ -671,14 +671,14 @@ all-modules = { implies = ["optional", "variant", "variant2", "any", "core", "co
   defines = ["BOOST_LOG_USE_SSSE3", "BOOST_LOG_USE_AVX2"]
   sources = ["upstream/boost/libs/log/src/dump_ssse3.cpp", "upstream/boost/libs/log/src/dump_avx2.cpp"]
   flags = [{ glob = "upstream/boost/libs/log/src/dump_ssse3.cpp", cxxflags = ["-mssse3"] }, { glob = "upstream/boost/libs/log/src/dump_avx2.cpp", cxxflags = ["-mavx2"] }]
-  implies = ["log"]
 [features.backend-log-ssse3]
   defines = ["BOOST_LOG_USE_SSSE3"]
   sources = ["upstream/boost/libs/log/src/dump_ssse3.cpp"]
   flags = [{ glob = "upstream/boost/libs/log/src/dump_ssse3.cpp", cxxflags = ["-mssse3"] }]
-  implies = ["log"]
+[features.backend-asio-none]
+  description = "Build Boost.Asio without SSL/TLS support (default)"
 [features.backend-asio-openssl]
-  description = "Use OpenSSL (compat.openssl) as the Boost.Asio SSL/TLS backend (default)"
+  description = "Use OpenSSL (compat.openssl) as the Boost.Asio SSL/TLS backend"
   defines = ["BOOST_MWRAP_ASIO_SSL_OPENSSL"]
 [features.backend-asio-wolfssl]
   description = "Use wolfSSL (compat.wolfssl) as the Boost.Asio SSL/TLS backend"
@@ -694,9 +694,11 @@ all-modules = { implies = ["optional", "variant", "variant2", "any", "core", "co
   compat.wolfssl = { version = "5.9.4", features = ["asio"] }
 [target.'cfg(os = "linux")'.feature-xlings.backend-regex-icu]
   "xim:icu" = "78.3"
+[feature-mutex-groups.log.dump]
+  members = ["backend-log-avx2", "backend-log-ssse3"]
 [feature-mutex-groups.asio.backend]
-  members = ["backend-asio-openssl", "backend-asio-wolfssl"]
-  default = "backend-asio-openssl"
+  members = ["backend-asio-none", "backend-asio-openssl", "backend-asio-wolfssl"]
+  default = "backend-asio-none"
 [feature-mutex-groups.regex.backend]
   members = ["backend-regex-none", "backend-regex-icu"]
   default = "backend-regex-none"
