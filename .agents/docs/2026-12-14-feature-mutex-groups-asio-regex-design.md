@@ -116,12 +116,22 @@ Boost.Asio 在 `BOOST_ASIO_USE_WOLFSSL` 下通过 wolfSSL 的 OpenSSL 兼容层�
    `WOLFSSL_ASIO` 选项），导致
    `boost/asio/ssl/context_base.hpp:140: error: 'SSL_OP_ALL' was not declared in this scope`。
 
-**后续行动**：在 `mcpp-index` 中为 `compat.wolfssl` 新增 `asio`（或 `openssl-compat`）feature，
-补齐 `*/wolfssl` 头文件目录与 `WOLFSSL_ASIO` / `OPENSSL_EXTRA` / `OPENSSL_ALL` 宏及对应源文件；
-随后在 `boost-m` 中将 `[feature-deps.backend-asio-wolfssl]` 改为
-`compat.wolfssl = { version = "5.9.4", features = ["asio"] }`，并在 [`src/asio.cppm`](../../src/asio.cppm)
-中使 wolfSSL 分支与 OpenSSL 分支一样完整 `#include <boost/asio/ssl.hpp>` 并导出完整
-`boost::asio::ssl` 模块面。
+**2026-12-19 跟进**：
+
+- [mcpp-index#1084](https://github.com/mcpplibs/mcpp-index/pull/1084) 为 `compat.wolfssl@5.9.4`
+  增加可选的 `asio` feature，对照上游 CMake `WOLFSSL_ASIO` 配置启用 OpenSSL 兼容层、OCSP、
+  加密私钥、MD5 和 DES3，按 feature 编译 `md5.c` / `des3.c`，通过同一份条件 `options.h`
+  保持库与消费者配置一致。Linux 上默认配置和 Asio 配置的消费者测试均通过。
+- 当前 mcpp 不支持 feature 内的 `include_dirs`，全局暴露 `*/wolfssl` 可能遮蔽其他依赖的
+  OpenSSL 头文件。已在 [mcpp#1106](https://github.com/mcpp-community/mcpp/issues/1106) 请求支持
+  同一包内按 feature 暴露的头文件目录。
+- `boost-m` 将 `[feature-deps.backend-asio-wolfssl]` 改为
+  `compat.wolfssl = { version = "5.9.4", features = ["asio"] }`。
+  [`patches/asio.patch`](../../patches/asio.patch) 在 `BOOST_ASIO_USE_WOLFSSL` 下直接包含
+  `<wolfssl/openssl/...>`，待 mcpp 支持并且索引配置采用 feature-gated include dirs 后移除该 hunk。
+  [`src/asio.cppm`](../../src/asio.cppm) 的两个 TLS 后端共用 SSL 头文件和模块导出，并导出
+  验证模式常量。使用候选本地索引和 GCC 16.1.0 的 `asio-wolfssl` 模块消费者已完成真实 TLS
+  loopback 握手与数据传输，`nm` 确认存在 wolfSSL 的静态 TLS 符号，`readelf -d` 无 OpenSSL 动态库。
 
 ### 4.2 `xim:icu@78.3` 的动静 C++ 运行时混链与跨平台覆盖
 

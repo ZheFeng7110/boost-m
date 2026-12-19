@@ -392,3 +392,53 @@ index 5f795f6f..dd4be0cd 100644
      struct type
      {
        template <typename P>
+diff --git a/upstream/boost/boost/asio/ssl/detail/openssl_types.hpp b/upstream/boost/boost/asio/ssl/detail/openssl_types.hpp
+index e3138904..c972ada0 100644
+--- a/upstream/boost/boost/asio/ssl/detail/openssl_types.hpp
++++ b/upstream/boost/boost/asio/ssl/detail/openssl_types.hpp
+@@ -19,7 +19,17 @@
+ #include <boost/asio/detail/socket_types.hpp>
+ #if defined(BOOST_ASIO_USE_WOLFSSL)
+ # include <wolfssl/options.h>
+-#endif // defined(BOOST_ASIO_USE_WOLFSSL)
++# include <wolfssl/openssl/conf.h>
++# include <wolfssl/openssl/ssl.h>
++# if !defined(OPENSSL_NO_ENGINE)
++#  include <wolfssl/openssl/engine.h>
++# endif // !defined(OPENSSL_NO_ENGINE)
++# include <wolfssl/openssl/dh.h>
++# include <wolfssl/openssl/err.h>
++# include <wolfssl/openssl/rsa.h>
++# include <wolfssl/openssl/x509.h>
++# include <wolfssl/openssl/x509v3.h>
++#else // defined(BOOST_ASIO_USE_WOLFSSL)
+ #include <openssl/conf.h>
+ #include <openssl/ssl.h>
+ #if !defined(OPENSSL_NO_ENGINE)
+@@ -30,5 +40,6 @@
+ #include <openssl/rsa.h>
+ #include <openssl/x509.h>
+ #include <openssl/x509v3.h>
++#endif // defined(BOOST_ASIO_USE_WOLFSSL)
+
+ #endif // BOOST_ASIO_SSL_DETAIL_OPENSSL_TYPES_HPP
+diff --git a/upstream/boost/boost/asio/ssl/verify_mode.hpp b/upstream/boost/boost/asio/ssl/verify_mode.hpp
+index fb605fe1..693599b3 100644
+--- a/upstream/boost/boost/asio/ssl/verify_mode.hpp
++++ b/upstream/boost/boost/asio/ssl/verify_mode.hpp
+@@ -51,10 +51,11 @@ const int verify_fail_if_no_peer_cert = implementation_defined;
+ /// @ref verify_peer is set.
+ const int verify_client_once = implementation_defined;
+ #else
+-const int verify_none = SSL_VERIFY_NONE;
+-const int verify_peer = SSL_VERIFY_PEER;
+-const int verify_fail_if_no_peer_cert = SSL_VERIFY_FAIL_IF_NO_PEER_CERT;
+-const int verify_client_once = SSL_VERIFY_CLIENT_ONCE;
++BOOST_ASIO_INLINE_OR_STATIC_VARIABLE const int verify_none = SSL_VERIFY_NONE;
++BOOST_ASIO_INLINE_OR_STATIC_VARIABLE const int verify_peer = SSL_VERIFY_PEER;
++BOOST_ASIO_INLINE_OR_STATIC_VARIABLE const int verify_fail_if_no_peer_cert =
++    SSL_VERIFY_FAIL_IF_NO_PEER_CERT;
++BOOST_ASIO_INLINE_OR_STATIC_VARIABLE const int verify_client_once = SSL_VERIFY_CLIENT_ONCE;
+ #endif
+
+ } // namespace ssl

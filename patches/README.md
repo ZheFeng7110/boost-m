@@ -155,6 +155,15 @@ link them from imported templates (`C2129` / `C7631` / `C2039` / `C2065` /
 `boost/openmethod/core.hpp` so MSVC 14.52 matches the function-pointer partial
 specialization.
 
+`asio.patch` also selects `<wolfssl/openssl/...>` directly when
+`BOOST_ASIO_USE_WOLFSSL` is defined. The native wolfSSL include root is already
+public; the additional OpenSSL compatibility include root needs to be exposed
+only by `compat.wolfssl[asio]`. Remove the SSL-header hunk once
+[mcpp#1106](https://github.com/mcpp-community/mcpp/issues/1106) is implemented
+and the index descriptor uses feature-gated `include_dirs`.
+The SSL verification-mode constants use Asio's inline-variable macro so
+the module can export them on C++23.
+
 `asio.patch` and `url.patch` also work around native MSVC 14.52 C++20 module
 IFC bugs: `friend` declarations on GMF classes are not preserved across IFC
 import (breaking `private:` `query`/`require` on Asio executors and `private:`

@@ -544,6 +544,11 @@ names = [
 # --------------------------------------------------------------------------
 # asio
 
+[asio]
+# The optional SSL backend contributes these declarations only in the
+# feature-gated facade; the baseline AST bundle does not load a TLS provider.
+facade-includes = ["boost/asio/ssl.hpp"]
+
 [[asio.extra]]
 namespace = "boost::asio::stream_errc"
 reason = '''

@@ -690,7 +690,7 @@ all-modules = { implies = ["optional", "variant", "variant2", "any", "core", "co
 [feature-deps.backend-asio-openssl]
   compat.openssl = "3.5.9"
 [feature-deps.backend-asio-wolfssl]
-  compat.wolfssl = "5.9.4"
+  compat.wolfssl = { version = "5.9.4", features = ["asio"] }
 [target.'cfg(os = "linux")'.feature-xlings.backend-regex-icu]
   "xim:icu" = "78.3"
 [feature-mutex-groups.asio.backend]

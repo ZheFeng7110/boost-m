@@ -365,7 +365,7 @@ MUTEX_GROUP_FEATURES = [
         "feature": "backend-asio-wolfssl",
         "description": "Use wolfSSL (compat.wolfssl) as the Boost.Asio SSL/TLS backend",
         "defines": ["BOOST_MWRAP_ASIO_SSL_WOLFSSL", "BOOST_ASIO_USE_WOLFSSL"],
-        "feature_deps": {"compat.wolfssl": "5.9.4"},
+        "feature_deps": {"compat.wolfssl": {"version": "5.9.4", "features": ["asio"]}},
     },
     {
         "feature": "backend-regex-none",
@@ -594,8 +594,13 @@ def render_toml_block():
     for mf in MUTEX_GROUP_FEATURES:
         if mf.get("feature_deps"):
             lines.append("[feature-deps.{}]".format(mf["feature"]))
-            for dep_key, dep_ver in mf["feature_deps"].items():
-                lines.append('  {} = "{}"'.format(dep_key, dep_ver))
+            for dep_key, dep in mf["feature_deps"].items():
+                if isinstance(dep, str):
+                    value = json.dumps(dep)
+                else:
+                    fields = ["{} = {}".format(key, json.dumps(val)) for key, val in dep.items()]
+                    value = "{ " + ", ".join(fields) + " }"
+                lines.append("  {} = {}".format(dep_key, value))
         for sel, xdeps in mf.get("target_feature_xlings", {}).items():
             lines.append("[target.'{}'.feature-xlings.{}]".format(sel, mf["feature"]))
             for pkg, ver in xdeps.items():
