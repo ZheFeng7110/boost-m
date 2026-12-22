@@ -39,17 +39,17 @@ def version_block(key, global_url, cn_url, sha256, indent):
             f'{pad}["{key}"] = {{\n'
             f'{inner}url = "{global_url}",\n'
             f'{inner}sha256 = "{sha256}",\n'
-            f'{pad}}},\n'
+            f"{pad}}},\n"
         )
     url_inner = " " * (indent + 8)
     return (
         f'{pad}["{key}"] = {{\n'
-        f'{inner}url = {{\n'
+        f"{inner}url = {{\n"
         f'{url_inner}GLOBAL = "{global_url}",\n'
         f'{url_inner}CN     = "{cn_url}",\n'
-        f'{inner}}},\n'
+        f"{inner}}},\n"
         f'{inner}sha256 = "{sha256}",\n'
-        f'{pad}}},\n'
+        f"{pad}}},\n"
     )
 
 
@@ -60,7 +60,7 @@ def remove_entry(lines, key):
     line; the nested `url = {` closes deeper, so an indent-aware scan never
     mistakes it for the block end.
     """
-    header = re.compile(r'^(\s*)\["%s"\] = \{\s*$' % re.escape(key))
+    header = re.compile(rf'^(\s*)\["{re.escape(key)}"\] = \{{\s*$')
     out = []
     i = 0
     while i < len(lines):
@@ -78,7 +78,7 @@ def remove_entry(lines, key):
 
 
 def insert_after_platform(lines, platform, block):
-    pattern = re.compile(r'^\s*%s\s*=\s*\{\s*$' % re.escape(platform))
+    pattern = re.compile(rf"^\s*{re.escape(platform)}\s*=\s*\{{\s*$")
     for idx, line in enumerate(lines):
         if pattern.match(line):
             lines.insert(idx + 1, block)
@@ -89,14 +89,22 @@ def insert_after_platform(lines, platform, block):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--file", required=True, help="descriptor to patch in place")
-    parser.add_argument("--key", required=True, help="bare xpm version key, no leading v")
+    parser.add_argument(
+        "--key", required=True, help="bare xpm version key, no leading v"
+    )
     parser.add_argument("--global-url", required=True)
-    parser.add_argument("--cn-url",
-                        help="gitcode mirror asset; omit while no mirror exists "
-                             "(rerun with it to replace the block)")
+    parser.add_argument(
+        "--cn-url",
+        help="gitcode mirror asset; omit while no mirror exists "
+        "(rerun with it to replace the block)",
+    )
     parser.add_argument("--sha256", required=True)
-    parser.add_argument("--indent", type=int, default=12,
-                        help="indent of the version key lines (default: 12)")
+    parser.add_argument(
+        "--indent",
+        type=int,
+        default=12,
+        help="indent of the version key lines (default: 12)",
+    )
     args = parser.parse_args()
 
     with open(args.file, "r", encoding="utf-8") as handle:
@@ -108,13 +116,16 @@ def main():
         if url is not None and asset not in url:
             sys.exit(f"error: {label} URL does not name the asset '{asset}': {url}")
     if tag not in args.global_url:
-        sys.exit(f"error: GLOBAL URL does not name the immutable tag '{tag}': {args.global_url}")
+        sys.exit(
+            f"error: GLOBAL URL does not name the immutable tag '{tag}': {args.global_url}"
+        )
     if len(args.sha256) != 64 or any(c not in "0123456789abcdef" for c in args.sha256):
         sys.exit(f"error: --sha256 must be a lowercase hex digest: {args.sha256}")
 
     lines = remove_entry(lines, args.key)
-    block = version_block(args.key, args.global_url, args.cn_url,
-                          args.sha256, args.indent)
+    block = version_block(
+        args.key, args.global_url, args.cn_url, args.sha256, args.indent
+    )
     for platform in PLATFORMS:
         if not insert_after_platform(lines, platform, block):
             sys.exit(f"error: platform '{platform}' not found in {args.file}")

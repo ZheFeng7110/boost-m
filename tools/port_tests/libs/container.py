@@ -1,4 +1,5 @@
 """Boost.Container: libs/container/example/*.cpp (examples.cpp)."""
+
 import common as c
 
 HEADER = """\
@@ -15,8 +16,26 @@ HEADER = """\
 
 
 def run(group):
-    files = [f for f in sorted((c.lib_dir("container") / "example").glob("*.cpp")) if "extended_allocators" not in f.name]
-    return c.port(["--lib", "container", "--modules", "container,move",
-                   "--add-include", "boost/container/detail/workaround.hpp", "--add-include", "boost/move/core.hpp",
-                   *c.oracle_link("container_oracle"), "--out", "tests/container/examples.cpp", "--header", HEADER]
-                  + [str(f) for f in files])
+    files = [
+        f
+        for f in sorted((c.lib_dir("container") / "example").glob("*.cpp"))
+        if "extended_allocators" not in f.name
+    ]
+    return c.port(
+        [
+            "--lib",
+            "container",
+            "--modules",
+            "container,move",
+            "--add-include",
+            "boost/container/detail/workaround.hpp",
+            "--add-include",
+            "boost/move/core.hpp",
+            *c.oracle_link("container_oracle"),
+            "--out",
+            "tests/container/examples.cpp",
+            "--header",
+            HEADER,
+        ]
+        + [str(f) for f in files]
+    )

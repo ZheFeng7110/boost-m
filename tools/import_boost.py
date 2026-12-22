@@ -26,7 +26,7 @@ from pathlib import Path
 
 VERSION = "1.92.0"
 TARBALL_NAME = "boost_{}.tar.gz".format(VERSION.replace(".", "_"))
-DEFAULT_URL = "https://archives.boost.io/release/{}/source/{}".format(VERSION, TARBALL_NAME)
+DEFAULT_URL = f"https://archives.boost.io/release/{VERSION}/source/{TARBALL_NAME}"
 PIN_SHA256 = "c4a3b310ddd2472416e091067166b0713be97c63f38c212c484ada022fd296ce"
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,16 +40,38 @@ KEEP_ROOT = {"boost", "libs", "tools", "CMakeLists.txt", "LICENSE_1_0.txt", "REA
 # Directory names deleted at any depth (same semantics as the retired
 # clean-boost.ps1): docs, examples, website assets and CI config.
 PRUNED_DIRS = {
-    "doc", "docs", "example", "examples", "more", "status",
-    ".github", ".travis", ".circleci", ".ci", ".appveyor", ".azure-pipelines",
+    "doc",
+    "docs",
+    "example",
+    "examples",
+    "more",
+    "status",
+    ".github",
+    ".travis",
+    ".circleci",
+    ".ci",
+    ".appveyor",
+    ".azure-pipelines",
 }
 
 # File names deleted at any depth: standalone docs, Jamfile/build files and CI config.
 PRUNED_FILES = {
-    "index.html", "index.htm", "INSTALL", "bootstrap.bat", "bootstrap.sh",
-    "Jamroot", "boost-build.jam", "boostcpp.jam", "bootstrap.jam",
-    "Jamfile.v2", "build.jam",
-    "appveyor.yml", ".travis.yml", ".appveyor.yml", ".cirrus.yml", "azure-pipelines.yml",
+    "index.html",
+    "index.htm",
+    "INSTALL",
+    "bootstrap.bat",
+    "bootstrap.sh",
+    "Jamroot",
+    "boost-build.jam",
+    "boostcpp.jam",
+    "bootstrap.jam",
+    "Jamfile.v2",
+    "build.jam",
+    "appveyor.yml",
+    ".travis.yml",
+    ".appveyor.yml",
+    ".cirrus.yml",
+    "azure-pipelines.yml",
 }
 
 # Image/style files deleted only at the boost root (test data images inside
@@ -85,11 +107,11 @@ def download(url: str, dest: Path) -> None:
     def report(count, block_size, total_size):
         done = count * block_size
         if total_size > 0:
-            print("  {:.1f} / {:.1f} MB".format(done / 1e6, total_size / 1e6), end="\r")
+            print(f"  {done / 1e6:.1f} / {total_size / 1e6:.1f} MB", end="\r")
         else:
-            print("  {:.1f} MB".format(done / 1e6), end="\r")
+            print(f"  {done / 1e6:.1f} MB", end="\r")
 
-    print("downloading {}".format(url))
+    print(f"downloading {url}")
     urllib.request.urlretrieve(url, tmp, reporthook=report)
     print()
     os.replace(tmp, dest)
@@ -113,9 +135,7 @@ def keep_rel_path(parts: tuple, is_dir: bool = False) -> bool:
         return False
     if Path(name).suffix.lower() in ANYWHERE_EXTENSIONS:
         return False
-    if len(parts) == 1 and Path(name).suffix.lower() in ROOT_EXTENSIONS:
-        return False
-    return True
+    return not (len(parts) == 1 and Path(name).suffix.lower() in ROOT_EXTENSIONS)
 
 
 def extract_selected(tf: tarfile.TarFile) -> tuple:
@@ -127,7 +147,7 @@ def extract_selected(tf: tarfile.TarFile) -> tuple:
         if len(parts) < 2 or parts[0].startswith("boost_"):
             parts = parts[1:] if len(parts) >= 2 else ()
         else:
-            print("warning: unexpected tarball layout: {}".format(member.name))
+            print(f"warning: unexpected tarball layout: {member.name}")
             parts = ()
         if not keep_rel_path(parts, member.isdir()):
             pruned += 1
@@ -136,12 +156,12 @@ def extract_selected(tf: tarfile.TarFile) -> tuple:
             (DST / Path(*parts)).mkdir(parents=True, exist_ok=True)
             continue
         if not member.isreg():
-            print("warning: skipping non-regular member: {}".format(member.name))
+            print(f"warning: skipping non-regular member: {member.name}")
             pruned += 1
             continue
         src = tf.extractfile(member)
         if src is None:
-            print("warning: cannot read member: {}".format(member.name))
+            print(f"warning: cannot read member: {member.name}")
             pruned += 1
             continue
         dst = DST / Path(*parts)
@@ -172,8 +192,11 @@ def write_source_md(actual_sha256: str, url: str) -> None:
     were line-normalized. The upstream README.md / LICENSE_1_0.txt beside it stay
     byte-identical to the release; this file never replaces them.
     """
+
     def block(title, items):
-        return "## {}\n\n{}\n".format(title, "\n".join("- `{}`".format(i) for i in sorted(items)))
+        return "## {}\n\n{}\n".format(
+            title, "\n".join(f"- `{i}`" for i in sorted(items))
+        )
 
     text = """# Vendored Boost source
 
@@ -219,10 +242,15 @@ listed as pruned is copied byte-for-byte, except the normalized files above.
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--tarball", type=Path, default=DEFAULT_TARBALL,
-                    help="path to the boost tarball (default: {})".format(DEFAULT_TARBALL))
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--tarball",
+        type=Path,
+        default=DEFAULT_TARBALL,
+        help=f"path to the boost tarball (default: {DEFAULT_TARBALL})",
+    )
     ap.add_argument("--url", default=DEFAULT_URL, help="download URL for the tarball")
     args = ap.parse_args()
 
@@ -230,17 +258,20 @@ def main() -> int:
     if not tarball.exists():
         download(args.url, tarball)
 
-    print("verifying sha256 of {}".format(tarball))
+    print(f"verifying sha256 of {tarball}")
     actual = sha256_of(tarball)
     if actual != PIN_SHA256:
-        print("error: sha256 mismatch\n  expected: {}\n  actual:   {}".format(PIN_SHA256, actual),
-              file=sys.stderr)
+        print(
+            f"error: sha256 mismatch\n  expected: {PIN_SHA256}\n  actual:   {actual}",
+            file=sys.stderr,
+        )
         return 1
-    print("sha256 OK: {}".format(actual))
+    print(f"sha256 OK: {actual}")
 
     if DST.exists():
-        print("removing old {}".format(DST))
+        print(f"removing old {DST}")
         import shutil
+
         shutil.rmtree(DST)
     DST.mkdir(parents=True)
 
@@ -250,8 +281,9 @@ def main() -> int:
     write_source_md(actual, args.url)
 
     libs = sum(1 for p in (DST / "libs").iterdir() if p.is_dir())
-    print("imported {} files ({:.1f} MB) into {}, skipped {} members, {} libraries"
-          .format(imported, total_bytes / 1e6, DST, pruned, libs))
+    print(
+        f"imported {imported} files ({total_bytes / 1e6:.1f} MB) into {DST}, skipped {pruned} members, {libs} libraries"
+    )
     return 0
 
 

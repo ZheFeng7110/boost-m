@@ -1,17 +1,18 @@
 """The design-record tools on a scratch repository: index, checks, moves."""
+
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import archive_records  # noqa: E402
-import check_docs  # noqa: E402
-import gen_index  # noqa: E402
-import records as rc  # noqa: E402
+import archive_records
+import check_docs
+import gen_index
+import records as rc
 
 NEW = "2026-11-09"
 
@@ -41,7 +42,9 @@ class Repo:
         return check_docs.check(self.root)
 
     def git_init(self):
-        run = lambda *a: subprocess.run(["git", *a], cwd=self.root, check=True, capture_output=True)
+        run = lambda *a: subprocess.run(
+            ["git", *a], cwd=self.root, check=True, capture_output=True
+        )
         run("init", "-q")
         run("add", "-A")
 
@@ -57,7 +60,9 @@ class DocToolsTest(unittest.TestCase):
         self.repo = Repo()
         self.addCleanup(self.repo.close)
         self.repo.write("docs/usage.md", "# Usage\n")
-        self.repo.write(".agents/docs/2026-09-01-old.md", "# 旧记录\n\n[gone](../../docs/gone.md)\n")
+        self.repo.write(
+            ".agents/docs/2026-09-01-old.md", "# 旧记录\n\n[gone](../../docs/gone.md)\n"
+        )
 
     def assertClean(self):
         self.assertEqual(self.repo.errors(), [])
@@ -68,7 +73,9 @@ class DocToolsTest(unittest.TestCase):
 
     # ── index ──
     def test_index_lists_records_and_is_checked(self):
-        self.repo.write(f".agents/docs/{NEW}-a-design.md", front("generator", "active") + "# A\n")
+        self.repo.write(
+            f".agents/docs/{NEW}-a-design.md", front("generator", "active") + "# A\n"
+        )
         self.assertFails("README.md: stale")
         self.repo.index()
         self.assertClean()
@@ -101,8 +108,11 @@ class DocToolsTest(unittest.TestCase):
         self.assertFails("subject is one short")
 
     def test_superseded_needs_existing_successor(self):
-        self.repo.write(f".agents/docs/{NEW}-b.md",
-                        front(status="superseded", extra="superseded_by: 2026-12-01-x.md\n") + "# B\n")
+        self.repo.write(
+            f".agents/docs/{NEW}-b.md",
+            front(status="superseded", extra="superseded_by: 2026-12-01-x.md\n")
+            + "# B\n",
+        )
         self.repo.index()
         self.assertFails("names no record")
         self.repo.write(".agents/docs/2026-12-01-x.md", front() + "# X\n")
@@ -110,7 +120,9 @@ class DocToolsTest(unittest.TestCase):
         self.assertClean()
 
     def test_new_record_links_must_resolve(self):
-        self.repo.write(f".agents/docs/{NEW}-b.md", front() + "# B\n\n[x](../../docs/nope.md)\n")
+        self.repo.write(
+            f".agents/docs/{NEW}-b.md", front() + "# B\n\n[x](../../docs/nope.md)\n"
+        )
         self.repo.index()
         self.assertFails("link does not resolve: ../../docs/nope.md")
 
@@ -134,36 +146,62 @@ class DocToolsTest(unittest.TestCase):
 
     # ── moves ──
     def test_relocate_rewrites_links_both_ways(self):
-        self.repo.write(".agents/docs/2026-09-02-b.md",
-                        "# B\n\n[old](2026-09-01-old.md#s) [u](../../docs/usage.md)\n"
-                        "```\n[skip](2026-09-01-old.md)\n```\n")
+        self.repo.write(
+            ".agents/docs/2026-09-02-b.md",
+            "# B\n\n[old](2026-09-01-old.md#s) [u](../../docs/usage.md)\n"
+            "```\n[skip](2026-09-01-old.md)\n```\n",
+        )
         self.repo.write("tools/x.py", "# see .agents/docs/2026-09-01-old.md\r\n")
         self.repo.git_init()
-        moves = {".agents/docs/2026-09-02-b.md": ".agents/docs/archive/2026/2026-09-02-b.md"}
-        moves[".agents/docs/2026-09-01-old.md"] = ".agents/docs/archive/2026/2026-09-01-old.md"
+        moves = {
+            ".agents/docs/2026-09-02-b.md": ".agents/docs/archive/2026/2026-09-02-b.md"
+        }
+        moves[".agents/docs/2026-09-01-old.md"] = (
+            ".agents/docs/archive/2026/2026-09-01-old.md"
+        )
         rc.relocate(self.repo.root, moves, self.repo.tracked())
         b = self.repo.read(".agents/docs/archive/2026/2026-09-02-b.md")
         self.assertIn("[old](2026-09-01-old.md#s)", b)
         self.assertIn("[u](../../../../docs/usage.md)", b)
         self.assertIn("[skip](2026-09-01-old.md)", b)  # fenced code untouched
-        self.assertEqual(self.repo.read("tools/x.py"),
-                         "# see .agents/docs/archive/2026/2026-09-01-old.md\r\n")
+        self.assertEqual(
+            self.repo.read("tools/x.py"),
+            "# see .agents/docs/archive/2026/2026-09-01-old.md\r\n",
+        )
 
     def test_archive_moves_past_years_but_keeps_active(self):
         self.repo.write(f".agents/docs/{NEW}-c.md", front(status="active") + "# C\n")
-        self.repo.write(".agents/docs/2026-12-30-d.md", front() + "# D\n\n[o](2026-09-01-old.md)\n")
+        self.repo.write(
+            ".agents/docs/2026-12-30-d.md", front() + "# D\n\n[o](2026-09-01-old.md)\n"
+        )
         self.repo.index()
         self.repo.git_init()
-        self.assertEqual(archive_records.main(["--root", str(self.repo.root), "--today", "2027-01-05"]), 0)
+        self.assertEqual(
+            archive_records.main(
+                ["--root", str(self.repo.root), "--today", "2027-01-05"]
+            ),
+            0,
+        )
         base = self.repo.root / rc.ARCHIVE / "2026"
-        self.assertEqual(sorted(p.name for p in base.iterdir()),
-                         ["2026-09-01-old.md", "2026-12-30-d.md"])
+        self.assertEqual(
+            sorted(p.name for p in base.iterdir()),
+            ["2026-09-01-old.md", "2026-12-30-d.md"],
+        )
         self.assertTrue((self.repo.root / rc.RECORDS / f"{NEW}-c.md").is_file())
         self.assertClean()
 
     def test_archive_refuses_the_current_year(self):
         with self.assertRaises(SystemExit):
-            archive_records.main(["--root", str(self.repo.root), "--year", "2027", "--today", "2027-01-05"])
+            archive_records.main(
+                [
+                    "--root",
+                    str(self.repo.root),
+                    "--year",
+                    "2027",
+                    "--today",
+                    "2027-01-05",
+                ]
+            )
 
 
 if __name__ == "__main__":

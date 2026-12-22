@@ -29,7 +29,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "tools"
 
@@ -60,7 +59,7 @@ def assert_clean(step):
         print("  clean: git diff --exit-code HEAD --")
         return
 
-    print("\n{} left the working tree dirty.".format(step), file=sys.stderr)
+    print(f"\n{step} left the working tree dirty.", file=sys.stderr)
     stat = git_text("diff", "--stat", "HEAD", "--")
     if stat:
         print(stat, file=sys.stderr, end="")
@@ -75,9 +74,7 @@ def run_step(name, *arguments, check_diff=True):
     print("\n==> {}".format(" ".join(command)), flush=True)
     result = subprocess.run(command, cwd=ROOT, check=False)
     if result.returncode != 0:
-        raise SystemExit(
-            "{} failed with exit code {}".format(name, result.returncode)
-        )
+        raise SystemExit(f"{name} failed with exit code {result.returncode}")
     if check_diff:
         assert_clean(name)
 
@@ -95,14 +92,13 @@ def _base_revisions():
     if event == "pull_request":
         base_ref = os.environ.get("GITHUB_BASE_REF")
         if base_ref:
-            revisions.extend(["origin/{}".format(base_ref), base_ref])
+            revisions.extend([f"origin/{base_ref}", base_ref])
     elif event == "push":
         before = os.environ.get("GITHUB_EVENT_BEFORE")
         if before and set(before) != {"0"}:
             revisions.append(before)
 
-    return [r for r in revisions
-            if _revision_exists("{}^{{commit}}".format(r))]
+    return [r for r in revisions if _revision_exists(f"{r}^{{commit}}")]
 
 
 def _merge_base():

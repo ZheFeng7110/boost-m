@@ -1,5 +1,6 @@
 """Hand-written modules must not require nonexistent generated bundle TUs;
 the linkage audit reuses its last report while its inputs hold."""
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,23 +13,31 @@ import gen_exports
 
 class AuditSpecialModulesTests(unittest.TestCase):
     def test_linkage_audit_skips_special_modules(self):
-        with mock.patch("sys.argv", ["gen_audit.py"]), \
-                mock.patch.object(gen_audit.bc, "TARGET_LIBS", ["atomic", "version"]), \
-                mock.patch.object(gen_audit, "audit_lib", return_value=(0, 0, 0, 0)) as audit:
+        with (
+            mock.patch("sys.argv", ["gen_audit.py"]),
+            mock.patch.object(gen_audit.bc, "TARGET_LIBS", ["atomic", "version"]),
+            mock.patch.object(
+                gen_audit, "audit_lib", return_value=(0, 0, 0, 0)
+            ) as audit,
+        ):
             self.assertEqual(gen_audit.main(), 0)
         audit.assert_called_once()
         self.assertEqual(audit.call_args.args[:2], ("atomic", gen_audit.bc.AUDIT_DIR))
 
     def test_explicit_special_module_needs_no_bundle(self):
-        with mock.patch("sys.argv", ["gen_audit.py", "--libs", "version"]), \
-                mock.patch.object(gen_audit, "audit_lib") as audit:
+        with (
+            mock.patch("sys.argv", ["gen_audit.py", "--libs", "version"]),
+            mock.patch.object(gen_audit, "audit_lib") as audit,
+        ):
             self.assertEqual(gen_audit.main(), 0)
         audit.assert_not_called()
 
     def test_macro_audit_keeps_special_module_headers(self):
-        with mock.patch("sys.argv", ["gen_audit.py", "--macros", "--libs", "version"]), \
-                mock.patch.object(gen_audit, "audit_lib") as linkage, \
-                mock.patch.object(gen_audit, "macros_audit", return_value=0) as audit:
+        with (
+            mock.patch("sys.argv", ["gen_audit.py", "--macros", "--libs", "version"]),
+            mock.patch.object(gen_audit, "audit_lib") as linkage,
+            mock.patch.object(gen_audit, "macros_audit", return_value=0) as audit,
+        ):
             self.assertEqual(gen_audit.main(), 0)
         linkage.assert_not_called()
         audit.assert_called_once_with(["version"], gen_audit.bc.AUDIT_DIR)
@@ -60,8 +69,9 @@ class AuditCacheTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def audit(self):
-        with mock.patch.object(gen_exports, "parse_bundle", return_value=(
-                self.tu, [self.header])) as parse:
+        with mock.patch.object(
+            gen_exports, "parse_bundle", return_value=(self.tu, [self.header])
+        ) as parse:
             counts = gen_audit.audit_lib("x", self.out, self.policy)
         return counts, parse.call_count
 
@@ -82,13 +92,15 @@ class AuditCacheTests(unittest.TestCase):
     def test_gate_key_change_invalidates(self):
         self.audit()
         self.policy = gen_exports.Policy(
-            {"x": {"gmf": ["boost/x.hpp"], "defines": ["X_ONLY"]}})
+            {"x": {"gmf": ["boost/x.hpp"], "defines": ["X_ONLY"]}}
+        )
         self.assertEqual(self.audit()[1], 1)
 
     def test_no_cache_always_dumps(self):
         self.audit()
-        with mock.patch.object(gen_exports, "parse_bundle", return_value=(
-                self.tu, [self.header])) as parse:
+        with mock.patch.object(
+            gen_exports, "parse_bundle", return_value=(self.tu, [self.header])
+        ) as parse:
             gen_audit.audit_lib("x", self.out, self.policy, use_cache=False)
         parse.assert_called_once()
 

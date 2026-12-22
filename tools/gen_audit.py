@@ -70,9 +70,17 @@ _LIB_MACRO_FAMILY = {
     "msm": ("BOOST_MSM_",),
     "foreach": ("BOOST_FOREACH",),
     # predef's API is its detection families (BOOST_OS_/BOOST_COMP_/...)
-    "predef": ("BOOST_PREDEF", "BOOST_OS_", "BOOST_COMP_", "BOOST_ARCH_",
-               "BOOST_HW_", "BOOST_LIB_", "BOOST_PLAT_", "BOOST_ENDIAN_",
-               "BOOST_LANG_"),
+    "predef": (
+        "BOOST_PREDEF",
+        "BOOST_OS_",
+        "BOOST_COMP_",
+        "BOOST_ARCH_",
+        "BOOST_HW_",
+        "BOOST_LIB_",
+        "BOOST_PLAT_",
+        "BOOST_ENDIAN_",
+        "BOOST_LANG_",
+    ),
     "static_assert": ("BOOST_STATIC_ASSERT",),
     "hof": ("BOOST_HOF_",),
     "units": ("BOOST_UNITS_",),
@@ -80,11 +88,12 @@ _LIB_MACRO_FAMILY = {
 # Longest-first so nested families bucket correctly (BOOST_LAMBDA2_ before
 # BOOST_LAMBDA_).
 _FAMILY_PREFIXES = sorted(
-    {p for fams in _LIB_MACRO_FAMILY.values() for p in fams},
-    key=len, reverse=True)
+    {p for fams in _LIB_MACRO_FAMILY.values() for p in fams}, key=len, reverse=True
+)
 
 _DEFINE_RE = re.compile(
-    r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(\([^)\n]*\))?", re.MULTILINE)
+    r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(\([^)\n]*\))?", re.MULTILINE
+)
 _UNDEF_RE = re.compile(r"^[ \t]*#[ \t]*undef[ \t]+([A-Za-z_]\w*)", re.MULTILINE)
 
 
@@ -121,8 +130,9 @@ def _inc_entity_count(lib):
     inc = bc.GEN_DIR / (lib + ".inc")
     if not inc.is_file():
         return None
-    m = re.search(r"entities=(\d+)",
-                  inc.read_text(encoding="utf-8", errors="ignore")[:400])
+    m = re.search(
+        r"entities=(\d+)", inc.read_text(encoding="utf-8", errors="ignore")[:400]
+    )
     return int(m.group(1)) if m else None
 
 
@@ -136,8 +146,11 @@ def macro_headers_of(lib):
     d = bc.BOOST_ROOT / lib
     out = []
     if d.is_dir():
-        out = [p for p in d.rglob("*.h") if p.is_file()
-               and "detail" not in p.relative_to(bc.BOOST_ROOT).parts]
+        out = [
+            p
+            for p in d.rglob("*.h")
+            if p.is_file() and "detail" not in p.relative_to(bc.BOOST_ROOT).parts
+        ]
     single = bc.BOOST_ROOT / (lib + ".h")
     if single.is_file():
         out.append(single)
@@ -151,38 +164,67 @@ def macros_audit(libs, out):
         kinds, n_headers = macro_surface_of(lib, macro_headers_of(lib))
         fam_counts = Counter(_macro_family(name) for name in kinds)
         own_prefixes = _LIB_MACRO_FAMILY.get(lib, ())
-        own = sum(1 for name in kinds
-                  if any(name.startswith(p) for p in own_prefixes))
-        top = ", ".join("{} {}".format(fam, cnt)
-                        for fam, cnt in fam_counts.most_common(3))
-        rows.append((lib, n_headers, len(kinds),
-                     sum(1 for k in kinds.values() if k == "function"),
-                     own, _inc_entity_count(lib), top))
-        print("{}: headers={} macros={} (function-like={}) own-family={} "
-              "top: {}".format(lib, n_headers, len(kinds),
-                               rows[-1][3], own, top))
+        own = sum(1 for name in kinds if any(name.startswith(p) for p in own_prefixes))
+        top = ", ".join(f"{fam} {cnt}" for fam, cnt in fam_counts.most_common(3))
+        rows.append(
+            (
+                lib,
+                n_headers,
+                len(kinds),
+                sum(1 for k in kinds.values() if k == "function"),
+                own,
+                _inc_entity_count(lib),
+                top,
+            )
+        )
+        print(
+            f"{lib}: headers={n_headers} macros={len(kinds)} (function-like={rows[-1][3]}) own-family={own} "
+            f"top: {top}"
+        )
 
     t3 = set(bc.LIBS_T3 + bc.LIBS_INCLUDE_ONLY_M9)
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "macro_surface.txt", "w", encoding="utf-8") as fh:
-        fh.write("# boost-module macro-surface audit (boost {}) - M10 T3 "
-                 "boundary check\n".format(bc.BOOST_VERSION))
-        fh.write("# macros = unique names #defined in the library's own "
-                 "public header set (libs.json for module libs,\n")
-        fh.write("#   boost/<lib>/**.hpp non-detail heuristic otherwise), "
-                 "minus #undef'd names.\n")
-        fh.write("# Module libs keep this face inside their GMF (macros never "
-                 "reach module consumers); include-only\n")
-        fh.write("# libs inject it into every consumer TU - hence no module "
-                 "(plan sec. 2, user decision sec. 5.3).\n")
-        fh.write("# exports = entities in the generated module export list "
-                 "(module libs only).\n\n")
-        fh.write("{:<18} {:>8} {:>7} {:>9} {:>6} {:>8}\n".format(
-            "lib", "headers", "macros", "func-like", "own", "exports"))
+        fh.write(
+            f"# boost-module macro-surface audit (boost {bc.BOOST_VERSION}) - M10 T3 "
+            "boundary check\n"
+        )
+        fh.write(
+            "# macros = unique names #defined in the library's own "
+            "public header set (libs.json for module libs,\n"
+        )
+        fh.write(
+            "#   boost/<lib>/**.hpp non-detail heuristic otherwise), "
+            "minus #undef'd names.\n"
+        )
+        fh.write(
+            "# Module libs keep this face inside their GMF (macros never "
+            "reach module consumers); include-only\n"
+        )
+        fh.write(
+            "# libs inject it into every consumer TU - hence no module "
+            "(plan sec. 2, user decision sec. 5.3).\n"
+        )
+        fh.write(
+            "# exports = entities in the generated module export list "
+            "(module libs only).\n\n"
+        )
+        fh.write(
+            "{:<18} {:>8} {:>7} {:>9} {:>6} {:>8}\n".format(
+                "lib", "headers", "macros", "func-like", "own", "exports"
+            )
+        )
         for lib, n_headers, total, nfun, own, exports, _top in rows:
-            fh.write("{:<18} {:>8} {:>7} {:>9} {:>6} {:>8}\n".format(
-                lib + ("*" if lib in t3 else ""), n_headers, total, nfun,
-                own, exports if exports is not None else "-"))
+            fh.write(
+                "{:<18} {:>8} {:>7} {:>9} {:>6} {:>8}\n".format(
+                    lib + ("*" if lib in t3 else ""),
+                    n_headers,
+                    total,
+                    nfun,
+                    own,
+                    exports if exports is not None else "-",
+                )
+            )
         fh.write("\n# * = include-only (T3 candidate or M9 downgrade)\n")
     print("wrote {}".format(out / "macro_surface.txt"))
     return 0
@@ -190,11 +232,13 @@ def macros_audit(libs, out):
 
 def _audit_key(lib, gfm, policy):
     import gen_exports as ge
+
     h = hashlib.sha256()
     h.update(b"gate:" + ge.gate_key(lib, gfm, policy).encode())
     h.update(b"code:" + ge._code_hash().encode())
-    h.update(b"audit:" + hashlib.sha256(
-        Path(__file__).read_bytes()).hexdigest().encode())
+    h.update(
+        b"audit:" + hashlib.sha256(Path(__file__).read_bytes()).hexdigest().encode()
+    )
     return h.hexdigest()
 
 
@@ -202,21 +246,25 @@ def audit_lib(lib, out_dir, policy, use_cache=True):
     """Linkage audit of one library from the compiler's AST of its bundle TU
     (the same compile gen_exports.py runs; its pruned-GMF cache is reused)."""
     import gen_exports as ge
+
     g = policy.gmf(lib)
     gfm = [bc.DEPS / h for h in g] if g else bc.gfm_headers_of(lib)
     out = out_dir / (lib + ".txt")
     cache = bc.CACHE_DIR / (lib + ".audit.json")
     key = _audit_key(lib, gfm, policy) if use_cache else None
     cached = ge._load_json(cache) if use_cache else None
-    if cached is not None and cached.get("key") == key \
-            and ge._manifest_ok(cached.get("inputs")):
+    if (
+        cached is not None
+        and cached.get("key") == key
+        and ge._manifest_ok(cached.get("inputs"))
+    ):
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(cached["text"], encoding="utf-8", newline="\n")
         return tuple(cached["counts"])
 
     parsed = ge.parse_bundle(lib, gfm, policy, use_cache=use_cache)
     if parsed is None:
-        raise SystemExit("error: {} does not compile".format(lib))
+        raise SystemExit(f"error: {lib} does not compile")
     tu = parsed[0]
     m = ge.Model(tu)
 
@@ -224,66 +272,93 @@ def audit_lib(lib, out_dir, policy, use_cache=True):
     for d in m.decls:
         if ge.home_of_file(d.file) != lib:
             continue
-        loc = "{}:{}".format(Path(d.file).name, d.line)
+        loc = f"{Path(d.file).name}:{d.line}"
         if d.kind == "FriendDecl":
             friends.append(loc)
             continue
         if d.attrs.get("isImplicit") or d.friend or m.is_pattern(d):
             continue
         parent = d.parent
-        if parent is not None and parent.kind == "NamespaceDecl" and \
-                not parent.name and d.kind in ge.EXPORT_KINDS:
+        if (
+            parent is not None
+            and parent.kind == "NamespaceDecl"
+            and not parent.name
+            and d.kind in ge.EXPORT_KINDS
+        ):
             anon.append("{} {}".format(loc, d.name or "<unnamed>"))
             continue
         qn = m.qualified_name(d)
         if not qn.startswith("boost::"):
             continue
-        if d.kind in ("FunctionDecl", "FunctionTemplateDecl") and \
-                m.namespace_chain(d) and not m.linkage_ok(d):
-            static_fns.append("{} {} (internal linkage)".format(loc, qn))
+        if (
+            d.kind in ("FunctionDecl", "FunctionTemplateDecl")
+            and m.namespace_chain(d)
+            and not m.linkage_ok(d)
+        ):
+            static_fns.append(f"{loc} {qn} (internal linkage)")
         if m.is_specialization(d) and m.namespace_chain(m.primary(d)):
-            specs.append("{} {}".format(loc, qn))
+            specs.append(f"{loc} {qn}")
 
-    text = "".join((
-        "# audit {} (boost {})\n".format(lib, bc.BOOST_VERSION),
-        "# {} static/internal free functions\n".format(len(static_fns)),
-        "\n".join(sorted(static_fns)) + "\n\n",
-        "# {} anonymous-namespace entities\n".format(len(anon)),
-        "\n".join(sorted(anon)) + "\n\n",
-        "# {} explicit specializations\n".format(len(specs)),
-        "\n".join(sorted(specs)) + "\n\n",
-        "# {} friend operator decls (info)\n".format(len(friends)),
-        "\n".join(sorted(friends)) + "\n",
-    ))
+    text = "".join(
+        (
+            f"# audit {lib} (boost {bc.BOOST_VERSION})\n",
+            f"# {len(static_fns)} static/internal free functions\n",
+            "\n".join(sorted(static_fns)) + "\n\n",
+            f"# {len(anon)} anonymous-namespace entities\n",
+            "\n".join(sorted(anon)) + "\n\n",
+            f"# {len(specs)} explicit specializations\n",
+            "\n".join(sorted(specs)) + "\n\n",
+            f"# {len(friends)} friend operator decls (info)\n",
+            "\n".join(sorted(friends)) + "\n",
+        )
+    )
     counts = (len(static_fns), len(anon), len(specs), len(friends))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8", newline="\n")
     if use_cache:
         bc.CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(
-            {"key": key, "inputs": ge._input_manifest(tu, bc.ROOT),
-             "text": text, "counts": list(counts)}),
-            encoding="utf-8")
+        cache.write_text(
+            json.dumps(
+                {
+                    "key": key,
+                    "inputs": ge._input_manifest(tu, bc.ROOT),
+                    "text": text,
+                    "counts": list(counts),
+                }
+            ),
+            encoding="utf-8",
+        )
     return counts
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--libs", nargs="*", default=None,
-                    help="subset of libraries (default: all target libs, "
-                         "+T3/include-only candidates in --macros mode)")
+    ap.add_argument(
+        "--libs",
+        nargs="*",
+        default=None,
+        help="subset of libraries (default: all target libs, "
+        "+T3/include-only candidates in --macros mode)",
+    )
     ap.add_argument("--out", type=Path, default=bc.AUDIT_DIR)
-    ap.add_argument("--macros", action="store_true",
-                    help="macro-surface statistics (M10 T3 boundary check) "
-                         "instead of the linkage audit")
+    ap.add_argument(
+        "--macros",
+        action="store_true",
+        help="macro-surface statistics (M10 T3 boundary check) "
+        "instead of the linkage audit",
+    )
     args = ap.parse_args()
 
     if args.macros:
-        libs = args.libs if args.libs is not None else \
-            bc.TARGET_LIBS + bc.LIBS_T3 + bc.LIBS_INCLUDE_ONLY_M9
+        libs = (
+            args.libs
+            if args.libs is not None
+            else bc.TARGET_LIBS + bc.LIBS_T3 + bc.LIBS_INCLUDE_ONLY_M9
+        )
         return macros_audit(libs, args.out)
 
     import gen_exports as ge
+
     ge._FILE_TO_LIB.update(bc.build_file_to_lib())
     policy = ge.Policy.load()
     libs = args.libs or bc.TARGET_LIBS
@@ -292,7 +367,7 @@ def main() -> int:
         # Hand-written modules such as mcpplibs.mwrap.boost.version intentionally have no
         # gen_exports bundle TU. Their headers still participate in --macros.
         if lib in bc.LIBS_SPECIAL:
-            print("skip {} (hand-written module, no generated bundle)".format(lib))
+            print(f"skip {lib} (hand-written module, no generated bundle)")
             continue
         n = audit_lib(lib, args.out, policy)
         total = [t + x for t, x in zip(total, n)]

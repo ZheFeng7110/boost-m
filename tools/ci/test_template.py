@@ -17,15 +17,16 @@ Usage:
     python3 tools/ci/test_template.py --template lib # a named template
     python3 tools/ci/test_template.py --keep         # leave the fixture on disk
 """
+
 import argparse
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import tomllib
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -90,8 +91,13 @@ def install_fixture(home, namespace, name, version):
     if donor_indices.is_dir():
         shutil.copytree(donor_indices, home / "indices", dirs_exist_ok=True)
 
-    package_dir = (registry / "data/xpkgs" / (namespace + "-x-" + name)
-                   / version / (name + "-" + version))
+    package_dir = (
+        registry
+        / "data/xpkgs"
+        / (namespace + "-x-" + name)
+        / version
+        / (name + "-" + version)
+    )
     package_dir.parent.mkdir(parents=True, exist_ok=True)
     package_dir.symlink_to(ROOT, target_is_directory=True)
 
@@ -99,12 +105,19 @@ def install_fixture(home, namespace, name, version):
     index.mkdir(parents=True, exist_ok=True)
     entry = '{url="https://example.invalid/candidate.tar.gz",sha256="fixture"}'
     descriptor = (
-        'package={spec="1",namespace=' + json.dumps(namespace) +
-        ',name=' + json.dumps(name) +
-        ',description="Installed template fixture",type="package",xpm={')
-    descriptor += ",".join(
-        platform + "={[" + json.dumps(version) + "]=" + entry + "}"
-        for platform in ("linux", "macosx", "windows")) + "}}\n"
+        'package={spec="1",namespace='
+        + json.dumps(namespace)
+        + ",name="
+        + json.dumps(name)
+        + ',description="Installed template fixture",type="package",xpm={'
+    )
+    descriptor += (
+        ",".join(
+            platform + "={[" + json.dumps(version) + "]=" + entry + "}"
+            for platform in ("linux", "macosx", "windows")
+        )
+        + "}}\n"
+    )
     (index / (namespace + "." + name + ".lua")).write_text(descriptor)
     return package_dir
 
@@ -118,12 +131,13 @@ def check_rendered(manifest_path, identity, version, template_features):
     for segment in identity.split("."):
         assert isinstance(node, dict) and list(node) == [segment], (
             "expected exactly one dependency keyed by the complete selector "
-            "{}, got {}".format(identity, node))
+            f"{identity}, got {node}"
+        )
         node = node[segment]
     options = node
     assert isinstance(options, dict), (
-        "the rendered dependency must be the table form so features survive: {}"
-        .format(options))
+        f"the rendered dependency must be the table form so features survive: {options}"
+    )
     assert options.get("version") == version, options
     assert "default-features" in options or "features" in options, options
     if template_features:
@@ -160,8 +174,9 @@ def main():
     parser.add_argument("--mcpp", default="mcpp")
     parser.add_argument("--template", help="named template; omit for the default")
     parser.add_argument("--toolchain", help="pin the toolchain for this test")
-    parser.add_argument("--keep", action="store_true",
-                        help="keep the fixture and generated project")
+    parser.add_argument(
+        "--keep", action="store_true", help="keep the fixture and generated project"
+    )
     args = parser.parse_args()
 
     namespace, name, version = package_identity()
@@ -188,16 +203,24 @@ def main():
         package_dir = install_fixture(home, namespace, name, version)
         env = dict(os.environ, MCPP_HOME=str(home))
 
-        run([args.mcpp, "new", "--list-templates", selector],
-            temporary, env)
-        run([args.mcpp, "new", "quickstart", "--template",
-             selector + (":" + args.template if args.template else "")],
-            temporary, env)
+        run([args.mcpp, "new", "--list-templates", selector], temporary, env)
+        run(
+            [
+                args.mcpp,
+                "new",
+                "quickstart",
+                "--template",
+                selector + (":" + args.template if args.template else ""),
+            ],
+            temporary,
+            env,
+        )
 
         project = temporary / "quickstart"
         manifest = project / "mcpp.toml"
-        options = check_rendered(manifest, identity, version,
-                                 template_features(args.template))
+        options = check_rendered(
+            manifest, identity, version, template_features(args.template)
+        )
         redirect_to_fixture(manifest, identity, version, options, package_dir)
 
         build = [args.mcpp, "build", "--strict"]

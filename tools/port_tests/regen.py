@@ -45,13 +45,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import common as c  # noqa: E402
+import common as c
 
 LIB_DIR = HERE / "libs"
 
 
 def load(lib):
-    spec = importlib.util.spec_from_file_location("port_tests_" + lib, LIB_DIR / (lib + ".py"))
+    spec = importlib.util.spec_from_file_location(
+        "port_tests_" + lib, LIB_DIR / (lib + ".py")
+    )
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -67,7 +69,7 @@ def all_jobs():
 
 
 def job_name(lib, group):
-    return lib if group is None else "%s:%s" % (lib, group)
+    return lib if group is None else f"{lib}:{group}"
 
 
 def select(targets):
@@ -79,7 +81,7 @@ def select(targets):
         lib, _, group = t.partition(":")
         hit = [(l, g) for l, g in jobs if l == lib and (not group or g == group)]
         if not hit:
-            raise SystemExit("unknown target %r (see --list)" % t)
+            raise SystemExit(f"unknown target {t!r} (see --list)")
         out += [j for j in hit if j not in out]
     return out
 
@@ -94,10 +96,25 @@ def run_job(spec):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     ap.add_argument("targets", nargs="*", help="LIB or LIB:GROUP (default: all)")
-    ap.add_argument("--list", action="store_true", help="list the libraries and their groups")
-    ap.add_argument("--prepare", action="store_true", help="only extract the release and build the oracle libraries")
-    ap.add_argument("--archive", help="the release tarball (default: target/vendor-import/, else downloaded)")
-    ap.add_argument("-j", "--jobs", type=int, default=min(8, os.cpu_count() or 1), help="parallel jobs (default: %(default)s)")
+    ap.add_argument(
+        "--list", action="store_true", help="list the libraries and their groups"
+    )
+    ap.add_argument(
+        "--prepare",
+        action="store_true",
+        help="only extract the release and build the oracle libraries",
+    )
+    ap.add_argument(
+        "--archive",
+        help="the release tarball (default: target/vendor-import/, else downloaded)",
+    )
+    ap.add_argument(
+        "-j",
+        "--jobs",
+        type=int,
+        default=min(8, os.cpu_count() or 1),
+        help="parallel jobs (default: %(default)s)",
+    )
     ap.add_argument("--job", help=argparse.SUPPRESS)
     args = ap.parse_args()
 
@@ -124,25 +141,37 @@ def main():
         log = c.LOGS / (name.replace(":", "-") + ".log")
         start = time.time()
         with open(log, "w") as f:
-            rc = subprocess.call([sys.executable, str(Path(__file__).resolve()), "--job", name],
-                                 stdout=f, stderr=subprocess.STDOUT, cwd=c.ROOT)
+            rc = subprocess.call(
+                [sys.executable, str(Path(__file__).resolve()), "--job", name],
+                stdout=f,
+                stderr=subprocess.STDOUT,
+                cwd=c.ROOT,
+            )
         return name, rc, time.time() - start, log
 
     failed, flags = [], []
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         for name, rc, secs, log in pool.map(one, jobs):
-            print("%-24s %s %4.0fs  %s" % (name, "ok  " if rc == 0 else "FAIL", secs, log.relative_to(c.ROOT)))
+            status = "ok  " if rc == 0 else "FAIL"
+            print(f"{name:24s} {status} {secs:4.0f}s  {log.relative_to(c.ROOT)}")
             sys.stdout.flush()
             if rc:
                 failed.append(name)
-            flags += ["%s: %s" % (name, l.strip()) for l in log.read_text(errors="replace").splitlines()
-                      if "FLAG" in l or "Traceback" in l]
+            flags += [
+                f"{name}: {l.strip()}"
+                for l in log.read_text(errors="replace").splitlines()
+                if "FLAG" in l or "Traceback" in l
+            ]
     if flags:
-        print("\nreview (an oracle that failed or ran differently twice; such a case does not compare output):")
+        print(
+            "\nreview (an oracle that failed or ran differently twice; such a case does not compare output):"
+        )
         print("\n".join("  " + f for f in flags))
     if failed:
         raise SystemExit("\nfailed: " + " ".join(failed))
-    print("\ndone; review `git diff tests/`, then tools/ci/test_coverage.py link / check")
+    print(
+        "\ndone; review `git diff tests/`, then tools/ci/test_coverage.py link / check"
+    )
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 """Boost.Describe: libs/describe/example/ (include_examples.cpp,
 examples_json.cpp, examples_serialization.cpp). Edited source:
 sources/describe.patch (console.cpp)."""
+
 import common as c
 
 D = c.lib_dir("describe") / "example"
@@ -38,22 +39,69 @@ SERIALIZATION_HEADER = """\
 
 
 def run(group):
-    include = ["enum_to_string", "equality", "hash_value", "pm_to_string", "print_function", "printing_enums_ct",
-               "printing_enums_rt", "string_to_enum", "struct_to_tuple"]
-    rc = c.port(["--pure", "--lib", "describe", "--modules", "",
-                 "--post-sub", "pm_to_string:::detail::get_member_name=>detail::get_member_name",
-                 "--output-unless", "string_to_enum=defined(_MSC_VER)",
-                 "--out", "tests/describe/include_examples.cpp", "--header", INCLUDE_HEADER]
-                + [str(D / (s + ".cpp")) for s in include])
-    rc |= c.port(["--lib", "describe", "--modules", "json,mp11,variant2,utility,type_traits,core",
-                  "--keep-include", "boost/describe|boost/version.hpp",
-                  *c.oracle_link("json_oracle", "system_extras"),
-                  "--stdin", "console=x\\nx=42\\nx\\nv=[4,5]\\nv\\nm\\nhelp=1\\nzzz\\ny=2.5\\ny\\n",
-                  "--out", "tests/describe/examples_json.cpp", "--header", JSON_HEADER,
-                  str(c.patched("libs/describe/example/console.cpp"))]
-                 + [str(D / (s + ".cpp")) for s in ("from_json", "json_rpc", "to_json")])
-    rc |= c.port(["--lib", "describe", "--modules", "serialization,mp11,core", "--keep-include", "boost/describe",
-                  "--oracle-for", "serialization=-L%s -lboost_serialization" % c.ORACLE_LIBS,
-                  "--out", "tests/describe/examples_serialization.cpp", "--header", SERIALIZATION_HEADER,
-                  str(D / "serialization.cpp")])
+    include = [
+        "enum_to_string",
+        "equality",
+        "hash_value",
+        "pm_to_string",
+        "print_function",
+        "printing_enums_ct",
+        "printing_enums_rt",
+        "string_to_enum",
+        "struct_to_tuple",
+    ]
+    rc = c.port(
+        [
+            "--pure",
+            "--lib",
+            "describe",
+            "--modules",
+            "",
+            "--post-sub",
+            "pm_to_string:::detail::get_member_name=>detail::get_member_name",
+            "--output-unless",
+            "string_to_enum=defined(_MSC_VER)",
+            "--out",
+            "tests/describe/include_examples.cpp",
+            "--header",
+            INCLUDE_HEADER,
+        ]
+        + [str(D / (s + ".cpp")) for s in include]
+    )
+    rc |= c.port(
+        [
+            "--lib",
+            "describe",
+            "--modules",
+            "json,mp11,variant2,utility,type_traits,core",
+            "--keep-include",
+            "boost/describe|boost/version.hpp",
+            *c.oracle_link("json_oracle", "system_extras"),
+            "--stdin",
+            "console=x\\nx=42\\nx\\nv=[4,5]\\nv\\nm\\nhelp=1\\nzzz\\ny=2.5\\ny\\n",
+            "--out",
+            "tests/describe/examples_json.cpp",
+            "--header",
+            JSON_HEADER,
+            str(c.patched("libs/describe/example/console.cpp")),
+        ]
+        + [str(D / (s + ".cpp")) for s in ("from_json", "json_rpc", "to_json")]
+    )
+    rc |= c.port(
+        [
+            "--lib",
+            "describe",
+            "--modules",
+            "serialization,mp11,core",
+            "--keep-include",
+            "boost/describe",
+            "--oracle-for",
+            f"serialization=-L{c.ORACLE_LIBS} -lboost_serialization",
+            "--out",
+            "tests/describe/examples_serialization.cpp",
+            "--header",
+            SERIALIZATION_HEADER,
+            str(D / "serialization.cpp"),
+        ]
+    )
     return rc
