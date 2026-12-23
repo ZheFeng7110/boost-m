@@ -42,9 +42,7 @@ jobs:
       (github.event_name != 'schedule' || github.repository == 'mcpplibs/boost-m') &&
       (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure')
     steps:
-      # Pinned to the current `develop` SHA-256 commit because the action repo
-      # has no version tags yet.
-      - uses: ZheFeng7110/rerun-if-internal@bbd12456512f55c7a6d79a6abcf4cfb7258c0d867ca538858a4b0a5c85fde681 # develop
+      - uses: ZheFeng7110/rerun-if-internal@v1
         with:
           token: ${{ github.token }}
           workflows: |
