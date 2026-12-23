@@ -234,12 +234,16 @@ class Reporter:
 
         incomplete = self.in_flight.pop(key, [])
         self.program_counts[status] += 1
-        if duration_ms is not None:
-            self.durations.append((float(duration_ms), label))
-
         timing = _fmt_ms(duration_ms)
         if build_ms and float(build_ms) > 0:
             timing += f" (build {_fmt_ms(build_ms)})"
+
+        if status == "built" and not incomplete:
+            self.out.write(f"BUILT  {label}  {timing}\n")
+            return
+
+        if duration_ms is not None:
+            self.durations.append((float(duration_ms), label))
 
         prog_case_counts: Counter[str] = Counter()
         if is_protocol:

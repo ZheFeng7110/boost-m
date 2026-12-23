@@ -300,6 +300,39 @@ class TestReportTests(unittest.TestCase):
         self.assertIn("tests/dll", out)
         self.assertEqual(rep.annotation_count, 1)
 
+    def test_built_programs_without_runs(self):
+        stream = ndjson(
+            {"test": "demo", "status": "built", "build_ms": 42, "duration_ms": 0},
+            {"test": "list", "status": "built", "protocol": 1, "listed": [{"id": "a"}]},
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            md_path = Path(tmp) / "summary.md"
+            rep, out, err = run_reporter(stream, annotations=True, summary_path=md_path)
+            md = md_path.read_text(encoding="utf-8")
+
+        self.assertFalse(rep.has_failures())
+        self.assertEqual(err, "")
+        self.assertIn("BUILT  demo", out)
+        self.assertIn("build 42ms", out)
+        self.assertIn("BUILT  list", out)
+        self.assertNotIn("::error", out)
+        self.assertNotIn("Failed tests:", out)
+        self.assertNotIn("**Failures:**", md)
+        for summary in (out, md):
+            self.assertIn("0 passed, 0 failed, 2 built", summary)
+
+    def test_built_does_not_hide_incomplete_cases_or_not_run(self):
+        stream = ndjson(
+            {"case": {"test": "demo", "event": "begin", "id": "unfinished"}},
+            {"test": "demo", "status": "built"},
+            {"test": "other", "status": "not_run"},
+        )
+        rep, out, _ = run_reporter(stream, annotations=True)
+        self.assertTrue(rep.has_failures())
+        self.assertIn("unfinished: incomplete", out)
+        self.assertIn("not_run: other", out)
+        self.assertEqual(rep.annotation_count, 2)
+
     def test_compile_fail_l0_run_fail_and_not_run(self):
         stream = ndjson(
             {
