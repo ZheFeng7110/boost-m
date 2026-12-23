@@ -313,7 +313,9 @@ keeps byte-identical notices.
   the `mcpplibs.mtest.doctest` dev-dependency, which compiles doctest's
   implementation and `main` once: a test file includes `<doctest/doctest.h>` and
   defines no `DOCTEST_CONFIG_IMPLEMENT*`, and `mcpp test --cases` / `--case` act on
-  their cases. The mechanically ported files (their header says so) are generator
+  their cases. CI runs `mcpp test --message-format json` through
+  `tools/ci/test_report.py` for case-level failure reporting, step summaries, and
+  uploaded NDJSON reports. The mechanically ported files (their header says so) are generator
   output: `tools/port_tests/regen.py` re-creates them from the release archive
   and the oracle, after a Boost upgrade followed by `test_coverage.py scan` and
   `link`. `tests/dll/` (with plugin shared libraries) and `tests/test/utf/`

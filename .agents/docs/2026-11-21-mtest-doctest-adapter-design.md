@@ -5,10 +5,11 @@ status: active
 
 # doctest 测试接入 mtest 协议：改用上游适配器 `mcpplibs.mtest.doctest`
 
-> 日期：2026-11-21 · mcpp 2026.11.20.1 · mtest 0.11.1 · doctest 2.4.12
+> 日期：2026-11-21（2026-12-23 更新） · mcpp 2026.12.18.1 · mtest 0.11.7 · doctest 2.4.12
 >
 > 来源：[mcpplibs/boost-m#7](https://github.com/mcpplibs/boost-m/issues/7) 的调查与计划；
-> mcpp `docs/specs/test.md`（SPEC-017）B6；mtest 0.11.0（mcpp-community/mtest#26）。
+> mcpp `docs/specs/test.md`（SPEC-017）B6；mtest 0.11.0（mcpp-community/mtest#26）、
+> 0.11.4（mcpp-community/mtest#32，关闭 #29）、0.11.7（mcpp-community/mtest#38）。
 
 ## 0. 结论
 
@@ -18,9 +19,15 @@ doctest 的实现和 `main` 只在包里编译一次，依赖只有 `compat.doct
 `nlohmann.json`，不经过 mtest 库、`mcpplibs.os` 与 openkal。
 
 本仓库直接使用它，不再自写适配器：根包与 `tests/dll` 的 `[dev-dependencies]` 加上
-`mcpplibs.mtest.doctest = "0.11.1"`，删去全部 139 处 `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`
-（含两个移植生成器的模板）。本地（Linux x86_64，gcc 16.1.0）根包 417 个测试程序与
-`tests/dll` 的 4 个全部通过；llvm@22.1.8 抽查 6 个受影响最大的文件通过。
+`mcpplibs.mtest.doctest = "0.11.7"`（含 0.11.4 的协议修复与 0.11.7 的 `exit` 收尾），删去
+全部 139 处 `DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`（含两个移植生成器的模板）。并一并移除了
+`tools/port_tests/helpers/asio.hpp` 及 11 个生成测试文件中的手写 `ex_case_names` 看门狗
+listener，改为由协议 `begin`/`end` 事件归属崩溃与超时。CI `test` job 补充
+`mcpp index update mcpplibs`，并通过 `mcpp test --message-format json` 管道经
+`tools/ci/test_report.py` 输出用例级摘要、GitHub Actions 注解并上传原始 NDJSON。
+
+早先（`mtest 0.11.1`、`mcpp 2026.11.20.1`）在本地（Linux x86_64，gcc 16.1.0）根包 417 个
+测试程序与 `tests/dll` 的 4 个全部通过；llvm@22.1.8 抽查 6 个受影响最大的文件通过。
 
 [2026-11-09 设计记录](2026-11-09-module-test-hardening-design.md) §4.1 中"每个测试文件
 自己定义 `main`"的约定由本记录取代：测试文件只 `#include <doctest/doctest.h>`，不定义
@@ -90,7 +97,8 @@ SIGSEGV。cdb 的栈与 `2026-11-18-windows-msvc-module-crashes-analysis.md` §3
 | doc_numerics，std 在前，导入前 `#include <mutex>` | 通过 |
 | doc_numerics，std 在前，导入前 `#include <future>` | 通过 |
 
-doc_numerics 采用在导入前 `#include <future>`：TU 先读到 ppltasks 的文本定义。与改导入顺序一样，这是经验性的绕过。
+doc_numerics 采用在 `#ifdef _MSC_VER` 守卫下于导入前 `#include <future>`（与合入 `main` 的写法
+一致）：TU 先读到 ppltasks 的文本定义，且不影响 Linux/macOS。与改导入顺序一样，这是经验性的绕过。
 
 ## 3. GCC 16：`npos` 的强定义
 
@@ -131,24 +139,41 @@ CI 的命令不变。对照：旧脚本读新的列表报 1791 处"程序未列�
 **协议**（临时探测程序，未提交）：`--cases` 列出用例与位置；`--case` 逐字节选择，含 `*` 与
 逗号的名字也正确；失败带文件与行；`--failed` 只重跑失败的用例；用例中 `raise(SIGSEGV)`
 时整体运行报到该用例，`--split case` 下其余用例照常运行；`doctest::skip()` 报为跳过，
-`may_fail` 通过。asio 已有的 `ex_case_names` 看门狗 listener 与适配器共存。全量运行得到
-136 个协议程序、1815 个用例记录。
+`may_fail` 通过。全量运行得到 136 个协议程序、1815 个用例记录。
+
+合并 `main` 并升级适配器后，已从 `tools/port_tests/helpers/asio.hpp` 与 11 个生成测试文件
+（7 个 `tests/asio/*.cpp`、2 个 `tests/beast/examples_*.cpp`、`tests/cobalt/examples.cpp`、
+`tests/mqtt5/examples.cpp`）中删去手写的 `ex_case_names` 看门狗 listener（原先为挂起/崩溃诊断
+与 PR #5 暂缓的静态析构访问静态对象问题随之消失）；`asio.hpp` 与 7 个 `tests/asio/*.cpp`
+中的 `ex_msvc_catchable_types` 绕过仍保留。同时 CI 的 `Test libraries` 与 `Test sub-projects`
+改用 `mcpp test --message-format json`，经 `tools/ci/test_report.py` 产出用例级失败详情、
+`::error` 注解、步骤摘要与原始 NDJSON 产物。
 
 #7 提到的"`--cases` 把 L0 程序报成失败"在 mcpp 2026.11.20.1 中不再出现（报为
 "one case, its exit status"）。
 
 ## 6. 尚未验证
 
-- windows llvm-msvc 与 arm64 musl 腿：本轮以 CI 为准。Windows 上 lld-link 是否同样去掉
-  非 doctest 程序中的协议标记也待 CI 观察（不影响 mcpp，只影响独立运行的 mtest 引擎）。
-- `regen.py` 重新生成与已提交文件逐字节一致（§2）。
+- `windows-msvc`（`msvc@system`）与 `linux-llvm-arm64`（`llvm@23.1.3`）腿：合并 `main` 新增，
+  待本 PR 新一轮 CI 验证（含 `link.exe` 对非 doctest 程序协议标记与 `tests/dll` 子项目的处理）。
+- `mtest#32` 在 Windows 上使用 `_putenv_s` 清除 `MTEST_*` 的分支：上游 CI 未构建适配器的
+  Windows 目标，本 PR 的 `windows-msvc` 与 `windows-llvm-msvc` 腿将是首次实测。
+- `regen.py` 重新生成与已提交文件逐字节一致（§2，含删除 `ex_case_names` 后的 `helpers/asio.hpp`）。
+- CI 全部 7 条腿合并前后的实际编译耗时对比（#7 计划第 4 项）。
 
-## 7. 上游适配器的缺口（向 mcpp-community/mtest 反馈）
+## 7. 上游适配器的缺口（已在 `mcpp-community/mtest#32` / `v0.11.4` 关闭）
 
-- 同名用例得到相同 ID（P3.2 要求确定的去重）：`--case duplicate` 运行两个，`--split case`
-  合成一个进程。
-- 读取后未从环境中清除 `MTEST_*`（P2.2），子进程会继承。
-- P3.3 调度提示只映射了 `skip`；`timeout`、`may_fail`、`should_fail`、`expected_failures` 未映射。
-- 异常与崩溃的 `failure` 事件 `file` 为空、`line` 为 0。
-- 程序在 mcpp 之外运行且设置了 `MTEST_PROTOCOL` 时，doctest 的 `--list-test-cases` 不再打印到
-  标准输出（本仓库已改为读 `listed`，记此备查）。
+2026-11-21 调查时发现的 5 项缺口均已报告至
+[mcpp-community/mtest#29](https://github.com/mcpp-community/mtest/issues/29)，并由
+[mcpp-community/mtest#32](https://github.com/mcpp-community/mtest/pull/32)（`v0.11.4`）修复：
+
+- 同名用例去重（P3.2）：按文件与行号顺序，第二个及之后依次为 `<suite>/<name>#2`、`#3`。
+- 读取后清除 `MTEST_*`（P2.2）：通过宿主 C 库（`unsetenv` / `_putenv_s`）移除（见上 §6）。
+- P3.3 / P5.3 / O5：`should_fail`、`expected_failures(n)` 映射为 `expect: "fail"` 与 `xfail`/`xpass`，
+  `doctest::timeout(s)` 映射为 `timeout`。
+- 异常与崩溃的 `failure` 事件定位到用例的 `TEST_CASE` 行，不再是 `:0`。
+- 指南补充说明：mcpp 之下 `--list-test-cases` 写入协议报告（本仓库已改为读 `listed`），以及
+  头文件提供 `main` 的测试文件需声明 `int main(int, char*[]);`。
+
+适配器随后在 [mcpp-community/mtest#38](https://github.com/mcpp-community/mtest/pull/38)（`v0.11.7`）
+中将入口 `src/main.cpp` 改为调用 `exit(...)`（适配 Asyncify/Web，原生平台等价）；本仓库已升至 `0.11.7`。

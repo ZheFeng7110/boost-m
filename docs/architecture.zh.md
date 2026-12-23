@@ -272,7 +272,9 @@ feature（两种 Boost.Test 形态绝不能链接在一起）。
   列出的用例（doctest `--list-test-cases`、Boost.Test `--list_content`）核对每个用例。
   doctest 程序经由 dev-dependency `mcpplibs.mtest.doctest` 实现 mtest 测试协议，doctest 的实现与
   `main` 只编译一次：测试文件只包含 `<doctest/doctest.h>`，不定义 `DOCTEST_CONFIG_IMPLEMENT*`，
-  `mcpp test --cases` / `--case` 作用于其中的用例。机械移植的文件（头注释写明）是生成结果：
+  `mcpp test --cases` / `--case` 作用于其中的用例。CI 将 `mcpp test --message-format json`
+  交给 `tools/ci/test_report.py`，用于输出用例级失败详情、步骤摘要并上传原始 NDJSON 报告。
+  机械移植的文件（头注释写明）是生成结果：
   `tools/port_tests/regen.py` 从发布包和 oracle 重新生成它们（升级 Boost 后运行，
   再跑 `test_coverage.py scan` / `link`）。`tests/dll/`（带插件共享库）与
   `tests/test/utf/`（Boost.Test 的编译形态）是独立工程，被根清单的 `[test] discover`
