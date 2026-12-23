@@ -46,6 +46,10 @@ KEEP_STD = {
     "cerrno",
     "csignal",
 }
+# Check the boundary before an optional global :: so std::sin and obj.sin
+# stay excluded while both sin and ::sin match.
+_C_NAME_PREFIX = r"(?<![\w:.>])(?:::)?"
+
 # What a port uses from a C header that `import std` does not give: its macros
 # (SIGINT, errno, INT_MAX, FP_ZERO) and its names in the global namespace
 # (::sin, ::uint16_t). The example had them from a Boost header the port
@@ -55,7 +59,10 @@ KEEP_STD = {
 C_NAMES = [
     (
         "csignal",
-        r"\bSIG(INT|TERM|HUP|QUIT|ABRT|SEGV|ILL|FPE|USR1|USR2|PIPE|CHLD|ALRM)\b|(?<![\w:.>])signal\s*\(",
+        (
+            r"\bSIG(INT|TERM|HUP|QUIT|ABRT|SEGV|ILL|FPE|USR1|USR2|PIPE|CHLD|ALRM)\b|"
+            rf"{_C_NAME_PREFIX}signal\s*\("
+        ),
     ),
     ("cerrno", r"\berrno\b"),
     (
@@ -66,10 +73,10 @@ C_NAMES = [
         "cmath",
         (
             r"\bFP_(ZERO|NAN|INFINITE|NORMAL|SUBNORMAL)\b|\bHUGE_VAL[FL]?\b|"
-            r"(?<![\w:.>])(sin|cos|tan|asin|acos|atan|atan2|sqrt|cbrt|floor|ceil|fabs|pow|exp|log|log10|fmod|round|trunc|hypot)\s*\("
+            rf"{_C_NAME_PREFIX}(sin|cos|tan|asin|acos|atan|atan2|sqrt|cbrt|floor|ceil|fabs|pow|exp|log|log10|fmod|round|trunc|hypot)\s*\("
         ),
     ),
-    ("cstdint", r"(?<![\w:])u?int(8|16|32|64)_t\b"),
+    ("cstdint", rf"{_C_NAME_PREFIX}u?int(8|16|32|64)_t\b"),
     ("cstdio", r"\b(stdin|stdout|stderr|EOF)\b"),
     ("cstdlib", r"\b(EXIT_SUCCESS|EXIT_FAILURE|RAND_MAX)\b"),
 ]
