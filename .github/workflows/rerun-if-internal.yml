@@ -1,0 +1,59 @@
+# Automatically rerun CI jobs that fail due to GitHub Actions platform-side
+# internal server errors (queue timeout / no runner assigned).
+#
+# Uses dual-trigger mode from ZheFeng7110/rerun-if-internal:
+# - `workflow_run` triggers immediate retries (attempts 2..4) with zero wait.
+# - `schedule` drives delayed retries (attempts 5..9, spaced by 15m) and acts
+#   as a fallback when `workflow_run` does not fire (including after reruns
+#   triggered by GITHUB_TOKEN).
+#
+# `release.yml` is intentionally excluded from automatic reruns.
+# Note: `workflow_run` and `schedule` activate only after this file is on `main`.
+name: Rerun on Internal Server Error
+
+on:
+  workflow_run:
+    workflows:
+      - "Build and Tests"
+      - "Verify Generation Scripts"
+      - "Check Documents"
+      - "Check Script Cache Drift"
+    types: [completed]
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  checks: read
+
+concurrency:
+  group: rerun-if-internal
+  cancel-in-progress: false
+
+jobs:
+  check-and-rerun:
+    # Decouple from busy workload runner pools; ubuntu-slim has a 15-minute job cap.
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    # Scheduled scans belong to the upstream repository only so forks do not
+    # burn runs every 5 minutes; forks can still trigger manually.
+    if: >-
+      (github.event_name != 'schedule' || github.repository == 'mcpplibs/boost-m') &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure')
+    steps:
+      # Pinned to the current `develop` SHA-256 commit because the action repo
+      # has no version tags yet.
+      - uses: ZheFeng7110/rerun-if-internal@352cb715a3fff71ad39f05f9b67cf0cbc30ea23e723d72d940cb701dc583d93d # develop
+        with:
+          token: ${{ github.token }}
+          workflows: |
+            tests.yml
+            verify-scripts.yml
+            check-docs.yml
+            check-script-cache-drift.yml
+          immediate-retries: 3
+          delayed-retries: 5
+          retry-interval: 15m
+          mixed-failure-strategy: single-job
+          dry-run: false
