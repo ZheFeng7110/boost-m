@@ -1,0 +1,376 @@
+"""tools/ci/test_report.py: parse and summarize mcpp test JSON streams."""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
+
+import test_report as tr
+
+
+def ndjson(*records: dict) -> str:
+    return "".join(json.dumps(r) + "\n" for r in records)
+
+
+def run_reporter(
+    text: str,
+    *,
+    title: str = "linux-gcc-x86_64 (group A)",
+    annotations: bool = False,
+    max_annotations: int = 50,
+    repo_root: Path | None = None,
+    summary_path: Path | None = None,
+) -> tuple[tr.Reporter, str, str]:
+    out = io.StringIO()
+    err = io.StringIO()
+    reporter = tr.Reporter(
+        title=title,
+        out=out,
+        err=err,
+        annotations=annotations,
+        max_annotations=max_annotations,
+        repo_root=repo_root or Path("/repo"),
+    )
+    for line in text.splitlines(keepends=True):
+        reporter.feed_line(line)
+    reporter.finish(summary_path=str(summary_path) if summary_path else None)
+    return reporter, out.getvalue(), err.getvalue()
+
+
+class TestReportTests(unittest.TestCase):
+    def test_mixed_protocol_and_l0_pass_with_summary(self):
+        stream = ndjson(
+            {"group_build": {"group": 0, "members": [""], "build_ms": 1500}},
+            {
+                "case": {
+                    "member": "",
+                    "test": "asio/api",
+                    "id": "suite/a",
+                    "event": "begin",
+                    "t_ms": 1,
+                }
+            },
+            {
+                "case": {
+                    "member": "",
+                    "test": "asio/api",
+                    "id": "suite/a",
+                    "event": "end",
+                    "status": "pass",
+                    "duration_ms": 2,
+                }
+            },
+            {
+                "member": "",
+                "test": "asio/api",
+                "status": "pass",
+                "exit_code": 0,
+                "signal": None,
+                "duration_ms": 120,
+                "build_ms": 500,
+                "protocol": 1,
+                "cases": [
+                    {"id": "suite/a", "status": "pass", "duration_ms": 2},
+                    {
+                        "id": "suite/b",
+                        "status": "skip",
+                        "duration_ms": 0,
+                        "reason": "no ipv6",
+                    },
+                    {"id": "suite/c", "status": "xfail", "duration_ms": 1},
+                ],
+            },
+            {
+                "member": "",
+                "test": "optional",
+                "status": "pass",
+                "exit_code": 0,
+                "signal": None,
+                "duration_ms": 40,
+                "build_ms": 0,
+                "protocol": None,
+            },
+            {
+                "summary": {
+                    "member": "",
+                    "passed": 2,
+                    "failed": 0,
+                    "not_run": 0,
+                    "built": 0,
+                    "elapsed_ms": 2500,
+                    "build_ms": 1500,
+                    "run_ms": 1000,
+                }
+            },
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            md_path = Path(tmp) / "summary.md"
+            rep, out, err = run_reporter(stream, summary_path=md_path)
+            md = md_path.read_text(encoding="utf-8")
+
+        self.assertFalse(rep.has_failures())
+        self.assertEqual(err, "")
+        self.assertIn("PASS  asio/api  (3 cases: 1 pass, 1 skip, 1 xfail)", out)
+        self.assertIn("build 500ms", out)
+        self.assertIn("PASS  optional  40ms", out)
+        self.assertIn("Programs: 2 passed, 0 failed (1 protocol)", out)
+        self.assertIn("Cases:    3 total: 1 pass, 1 skip, 1 xfail", out)
+        self.assertIn("Time:     elapsed 2.50s (build 1.50s, run 1.00s)", out)
+        self.assertIn("### linux-gcc-x86_64 (group A)", md)
+        self.assertIn("| Programs | 2 passed, 0 failed (1 protocol) |", md)
+        self.assertIn("| Cases | 3 total (1 pass, 1 skip, 1 xfail) |", md)
+        self.assertNotIn("**Failures:**", md)
+
+    def test_protocol_failure_annotations_and_cap(self):
+        stream = ndjson(
+            {
+                "member": "boost-m-tests-dll",
+                "test": "examples",
+                "status": "run_fail",
+                "exit_code": 1,
+                "signal": None,
+                "duration_ms": 210,
+                "protocol": 1,
+                "cases": [
+                    {
+                        "id": "dll/load",
+                        "status": "fail",
+                        "duration_ms": 10,
+                        "failures": [
+                            {
+                                "file": r"C:\work\boost-m\tests\dll\examples.cpp",
+                                "line": 42,
+                                "message": "100% mismatch, a:b\nnext",
+                                "expected": 1,
+                                "actual": 2,
+                            },
+                            {
+                                "file": "/repo/tests/dll/examples.cpp",
+                                "line": 55,
+                                "message": "second failure",
+                            },
+                        ],
+                    },
+                    {
+                        "id": "dll/unexpected_pass",
+                        "status": "xpass",
+                        "duration_ms": 5,
+                        "failures": [],
+                    },
+                ],
+                "missing": ["dll/missing_case"],
+            }
+        )
+        rep, out, _ = run_reporter(
+            stream,
+            annotations=True,
+            max_annotations=2,
+            repo_root=Path(r"C:\work\boost-m"),
+        )
+        self.assertTrue(rep.has_failures())
+        self.assertIn("RUN_FAIL     boost-m-tests-dll/examples (exit 1)", out)
+        self.assertIn("[fail] dll/load", out)
+        self.assertIn("expected: 1", out)
+        self.assertIn("actual:   2", out)
+        self.assertIn("[xpass] dll/unexpected_pass", out)
+        self.assertIn("[missing] dll/missing_case", out)
+        # First annotation: stripped root, POSIX slashes, escaped % , : \n.
+        self.assertIn(
+            "::error file=tests/dll/examples.cpp,line=42,"
+            "title=boost-m-tests-dll/examples [fail]::"
+            "dll/load: 100%25 mismatch, a:b%0Anext",
+            out,
+        )
+        # Cap at 2 annotations -> 2 suppressed (xpass + missing).
+        self.assertEqual(rep.annotation_count, 2)
+        self.assertEqual(rep.suppressed_annotations, 2)
+        self.assertIn("suppressed 2 additional failure annotations", out)
+
+    def test_annotation_property_escaping(self):
+        stream = ndjson(
+            {
+                "member": "",
+                "test": "a,b:c",
+                "status": "run_fail",
+                "exit_code": 1,
+                "protocol": 1,
+                "cases": [
+                    {
+                        "id": "id1",
+                        "status": "fail",
+                        "failures": [
+                            {
+                                "file": "/repo/tests/dir,1/f:2.cpp",
+                                "line": 7,
+                                "message": "boom",
+                            }
+                        ],
+                    }
+                ],
+            }
+        )
+        _, out, _ = run_reporter(stream, annotations=True, repo_root=Path("/repo"))
+        self.assertIn(
+            "::error file=tests/dir%2C1/f%3A2.cpp,line=7,"
+            "title=a%2Cb%3Ac [fail]::id1: boom",
+            out,
+        )
+
+    def test_crash_timeout_and_interrupted_stream(self):
+        stream = ndjson(
+            {
+                "case": {
+                    "member": "",
+                    "test": "math/doc_numerics",
+                    "id": "doc/naive_monte_carlo",
+                    "event": "begin",
+                    "t_ms": 10,
+                }
+            },
+            {
+                "member": "",
+                "test": "math/doc_numerics",
+                "status": "run_fail",
+                "exit_code": -11,
+                "signal": 11,
+                "timed_out": True,
+                "duration_ms": 300_000,
+                "protocol": 1,
+                "cases": [],
+            },
+            {
+                "case": {
+                    "member": "",
+                    "test": "asio/network_http",
+                    "id": "http/hang",
+                    "event": "begin",
+                    "t_ms": 50,
+                }
+            },
+        )
+        rep, out, _ = run_reporter(stream, annotations=True)
+        self.assertTrue(rep.has_failures())
+        self.assertIn(
+            "RUN_FAIL     math/doc_numerics (timed out, signal 11, exit -11)", out
+        )
+        self.assertIn(
+            "[incomplete] doc/naive_monte_carlo: incomplete (crashed or timed out before end)",
+            out,
+        )
+        self.assertIn("Incomplete cases (stream interrupted before end):", out)
+        self.assertIn("asio/network_http: http/hang", out)
+        self.assertIn("started without end (stream interrupted)", out)
+        self.assertEqual(rep.incomplete_total, 2)
+
+    def test_compile_fail_l0_run_fail_and_not_run(self):
+        stream = ndjson(
+            {
+                "member": "",
+                "test": "broken",
+                "status": "compile_fail",
+                "exit_code": 1,
+                "duration_ms": 300,
+                "protocol": None,
+                "compile_output": "error: expected ';'\nline 2\n",
+            },
+            {
+                "member": "",
+                "test": "l0_fail",
+                "status": "run_fail",
+                "exit_code": 2,
+                "duration_ms": 50,
+                "protocol": None,
+                "run_output": "assertion failed\n",
+            },
+            {
+                "member": "",
+                "test": "skipped_prog",
+                "status": "not_run",
+                "exit_code": 0,
+                "duration_ms": 0,
+                "reason": "dependency failed",
+                "protocol": None,
+            },
+        )
+        rep, out, _ = run_reporter(stream)
+        self.assertTrue(rep.has_failures())
+        self.assertIn("COMPILE_FAIL broken (exit 1)", out)
+        self.assertIn("error: expected ';'", out)
+        self.assertIn("RUN_FAIL     l0_fail (exit 2)", out)
+        self.assertIn("assertion failed", out)
+        self.assertIn("NOT_RUN      skipped_prog (dependency failed)", out)
+        self.assertIn("Programs: 0 passed, 2 failed, 1 not_run (0 protocol)", out)
+
+    def test_save_verbatim_non_json_envelope_empty_and_fail_on_error(self):
+        raw = (
+            "warning: noisy line\n"
+            + json.dumps(
+                {
+                    "kind": "mcpp.usage",
+                    "diagnostics": [
+                        {
+                            "severity": "error",
+                            "code": "MCPP_USAGE_UNKNOWN_OPTION",
+                            "message": "unknown option: --bad",
+                        }
+                    ],
+                }
+            )
+            + "\n"
+            + json.dumps(
+                {
+                    "member": "",
+                    "test": "bad",
+                    "status": "run_fail",
+                    "exit_code": 1,
+                    "protocol": None,
+                }
+            )
+            + "\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            inp = Path(tmp) / "in.ndjson"
+            saved = Path(tmp) / "sub" / "saved.ndjson"
+            summary = Path(tmp) / "summary.md"
+            inp.write_text(raw, encoding="utf-8")
+
+            orig_stdout, orig_stderr = sys.stdout, sys.stderr
+            sys.stdout, sys.stderr = io.StringIO(), io.StringIO()
+            try:
+                rc_default = tr.main(
+                    [
+                        str(inp),
+                        "--save",
+                        str(saved),
+                        "--summary",
+                        str(summary),
+                        "--no-annotations",
+                    ]
+                )
+                err_text = sys.stderr.getvalue()
+                rc_fail = tr.main([str(inp), "--fail-on-error", "--no-annotations"])
+            finally:
+                sys.stdout, sys.stderr = orig_stdout, orig_stderr
+
+            self.assertEqual(rc_default, 0)
+            self.assertEqual(rc_fail, 1)
+            self.assertEqual(saved.read_text(encoding="utf-8"), raw)
+            self.assertIn("warning: noisy line", err_text)
+            self.assertIn(
+                "error [MCPP_USAGE_UNKNOWN_OPTION]: unknown option: --bad", err_text
+            )
+
+        rep_empty, out_empty, err_empty = run_reporter("")
+        self.assertFalse(rep_empty.has_failures())
+        self.assertEqual(err_empty, "")
+        self.assertIn("(no JSON test records received)", out_empty)
+
+
+if __name__ == "__main__":
+    unittest.main()
