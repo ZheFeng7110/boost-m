@@ -268,6 +268,38 @@ class TestReportTests(unittest.TestCase):
         self.assertIn("started without end (stream interrupted)", out)
         self.assertEqual(rep.incomplete_total, 2)
 
+    def test_package_error_without_program_records(self):
+        stream = ndjson(
+            {"error": "package", "compile_output": "dep.cpp:5: error\nmissing header\n"}
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            md_path = Path(tmp) / "summary.md"
+            rep, out, err = run_reporter(stream, annotations=True, summary_path=md_path)
+            md = md_path.read_text(encoding="utf-8")
+
+        self.assertTrue(rep.has_failures())
+        self.assertEqual(err, "")
+        self.assertEqual(rep.annotation_count, 1)
+        self.assertIn("dep.cpp:5: error%0Amissing header", out)
+        for summary in (out.split("=== Test report")[-1], md):
+            self.assertNotIn("no JSON test records", summary)
+            self.assertIn("Package builds", summary)
+            self.assertIn("1 failed", summary)
+            self.assertIn("dep.cpp:5: error", summary)
+            self.assertIn("missing header", summary)
+
+    def test_member_package_error_keeps_program_counts_separate(self):
+        stream = ndjson(
+            {"test": "demo", "status": "pass"},
+            {"error": "package", "member": "tests/dll", "compile_output": ""},
+        )
+        rep, out, _ = run_reporter(stream, annotations=True)
+        self.assertTrue(rep.has_failures())
+        self.assertIn("Programs: 1 passed, 0 failed", out)
+        self.assertIn("Package builds: 1 failed", out)
+        self.assertIn("tests/dll", out)
+        self.assertEqual(rep.annotation_count, 1)
+
     def test_compile_fail_l0_run_fail_and_not_run(self):
         stream = ndjson(
             {

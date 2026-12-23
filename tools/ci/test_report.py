@@ -125,6 +125,7 @@ class Reporter:
         self.durations: list[tuple[float, str]] = []
         self.summaries: list[dict] = []
         self.failures: list[FailureDetail] = []
+        self.package_failures: list[tuple[str, list[str]]] = []
         self.incomplete_total = 0
         self.annotation_count = 0
         self.suppressed_annotations = 0
@@ -177,6 +178,15 @@ class Reporter:
             self.summaries.append(rec["summary"])
         elif "kind" in rec:
             self._handle_envelope(rec)
+        elif rec.get("error") == "package":
+            self.records_seen += 1
+            label = str(rec.get("member") or "root package")
+            diagnostics = _tail_lines(str(rec.get("compile_output") or ""))
+            self.package_failures.append((label, diagnostics))
+            self._emit_annotation(
+                title=f"{label} [package build failed]",
+                message="\n".join(diagnostics) or "Package build failed",
+            )
         elif "status" in rec and "test" in rec:
             self.records_seen += 1
             self._handle_program(rec)
@@ -382,7 +392,7 @@ class Reporter:
         )
 
     def has_failures(self) -> bool:
-        return bool(self.failures) or bool(self.in_flight)
+        return bool(self.package_failures or self.failures or self.in_flight)
 
     def _leftover_incomplete(self) -> list[tuple[str, str]]:
         items: list[tuple[str, str]] = []
@@ -479,6 +489,13 @@ class Reporter:
                 for label, cid in leftover:
                     self.out.write(f"  {label}: {cid}\n")
 
+            if self.package_failures:
+                self.out.write(f"Package builds: {len(self.package_failures)} failed\n")
+                for label, diagnostics in self.package_failures:
+                    self.out.write(f"  {label}\n")
+                    for line in diagnostics:
+                        self.out.write(f"    {line}\n")
+
             if self.failures:
                 self.out.write("Failed tests:\n")
                 for f in self.failures:
@@ -524,6 +541,10 @@ class Reporter:
                 f"| Programs | {prog_text} |",
                 f"| Cases | {case_text} |",
             ]
+            if self.package_failures:
+                lines.append(
+                    f"| Package builds | {len(self.package_failures)} failed |"
+                )
             totals = self._timing_totals()
             if totals is not None:
                 elapsed, build_ms, run_ms = totals
@@ -533,9 +554,15 @@ class Reporter:
                 )
             lines.append("")
 
-            if self.failures or leftover:
+            if self.has_failures():
                 lines.append("**Failures:**")
                 lines.append("")
+                for label, diagnostics in self.package_failures:
+                    lines.append(f"- `{label}` — package build failed")
+                    if diagnostics:
+                        lines.append("")
+                        lines.extend(f"      {line}" for line in diagnostics)
+                        lines.append("")
                 for f in self.failures:
                     extra = f" ({f.detail})" if f.detail else ""
                     lines.append(f"- `{f.label}` — {f.status}{extra}")
@@ -598,7 +625,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--fail-on-error",
         action="store_true",
-        help="exit 1 if any test failed or ended incomplete",
+        help="exit 1 on package build errors, failed tests or incomplete cases",
     )
     args = ap.parse_args(argv)
 
