@@ -44,7 +44,7 @@ jobs:
     steps:
       # Pinned to the current `develop` SHA-256 commit because the action repo
       # has no version tags yet.
-      - uses: ZheFeng7110/rerun-if-internal@352cb715a3fff71ad39f05f9b67cf0cbc30ea23e723d72d940cb701dc583d93d # develop
+      - uses: ZheFeng7110/rerun-if-internal@bbd12456512f55c7a6d79a6abcf4cfb7258c0d867ca538858a4b0a5c85fde681 # develop
         with:
           token: ${{ github.token }}
           workflows: |
