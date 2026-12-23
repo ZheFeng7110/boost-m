@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-import import_boost  # noqa: E402  (the pinned release: version, URL, SHA-256)
+import import_boost
 
 # The oracle builds with clang++'s default configuration (with the xlings LLVM
 # package, its libc++ setup); CLANG_NO_DEFAULT_CONFIG, which the export
@@ -64,12 +64,14 @@ def helper(name):
 
 def oracle_lib(name):
     """An oracle library to link by path (lib<name>.a)."""
-    return str(ORACLE_LIBS / ("lib%s.a" % name))
+    return str(ORACLE_LIBS / (f"lib{name}.a"))
 
 
 def oracle_link(*names):
     """port_examples.py --oracle-arg options linking the oracle libraries."""
-    return ["--oracle-arg=-L" + str(ORACLE_LIBS)] + ["--oracle-arg=-l" + n for n in names]
+    return ["--oracle-arg=-L" + str(ORACLE_LIBS)] + [
+        "--oracle-arg=-l" + n for n in names
+    ]
 
 
 def port(args):
@@ -98,6 +100,7 @@ def in_release_libs(path):
 # preparation (idempotent; each step leaves a stamp)
 # ---------------------------------------------------------------------------
 
+
 def _stamp_ok(stamp, value):
     return stamp.is_file() and stamp.read_text() == value
 
@@ -116,10 +119,12 @@ def extract_release(libs, archive=None):
         import_boost.download(import_boost.DEFAULT_URL, archive)
     got = import_boost.sha256_of(archive)
     if got != import_boost.PIN_SHA256:
-        raise SystemExit("%s: SHA-256 %s, tools/import_boost.py pins %s" % (archive, got, import_boost.PIN_SHA256))
+        raise SystemExit(
+            f"{archive}: SHA-256 {got}, tools/import_boost.py pins {import_boost.PIN_SHA256}"
+        )
     top = RELEASE.name + "/libs/"
     prefixes = tuple(top + lib + "/" for lib in missing)
-    print("extracting libs/{%s} of %s" % (",".join(missing), archive.name))
+    print("extracting libs/{{{}}} of {}".format(",".join(missing), archive.name))
     with tarfile.open(archive, "r:gz") as tar:
         members = [m for m in tar if m.name.startswith(prefixes)]
         tar.extractall(WORK, members=members, filter="data")
@@ -136,13 +141,21 @@ def apply_sources():
     for p in patches:
         for line in p.read_text().splitlines():
             if line.startswith("+++ b/"):
-                rel = line[len("+++ b/"):]
+                rel = line[len("+++ b/") :]
                 dst = PATCHED / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_bytes((RELEASE / rel).read_bytes())
-        r = subprocess.run(["git", "apply", str(p)], cwd=PATCHED, capture_output=True, text=True)
+        r = subprocess.run(
+            ["git", "apply", str(p)],
+            cwd=PATCHED,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         if r.returncode:
-            raise SystemExit("sources/%s does not apply to the release:\n%s" % (p.name, r.stderr))
+            raise SystemExit(
+                f"sources/{p.name} does not apply to the release:\n{r.stderr}"
+            )
     stamp.write_text(value)
 
 
@@ -163,17 +176,36 @@ def _glob(pattern):
 # headers): name -> (sources, extra flags).
 ORACLE_LIBRARIES = {
     "boost_serialization": (lambda: _glob("libs/serialization/src/*.cpp"), []),
-    "container_oracle": (lambda: [INC / "libs/container/src" / (s + ".cpp") for s in (
-        "global_resource", "monotonic_buffer_resource", "pool_resource",
-        "synchronized_pool_resource", "unsynchronized_pool_resource")], []),
+    "container_oracle": (
+        lambda: [
+            INC / "libs/container/src" / (s + ".cpp")
+            for s in (
+                "global_resource",
+                "monotonic_buffer_resource",
+                "pool_resource",
+                "synchronized_pool_resource",
+                "unsynchronized_pool_resource",
+            )
+        ],
+        [],
+    ),
     "json_oracle": (lambda: [GEN / "json_src.cpp"], []),
     # error_category -> std::error_category (port/system_extras.cpp)
-    "system_extras": (lambda: [ROOT / "port" / "system_extras.cpp"], ["-I", str(ROOT / "port" / "include")]),
+    "system_extras": (
+        lambda: [ROOT / "port" / "system_extras.cpp"],
+        ["-I", str(ROOT / "port" / "include")],
+    ),
     "regex_oracle": (lambda: _glob("libs/regex/src/*.cpp"), []),
     "po_oracle": (lambda: _glob("libs/program_options/src/*.cpp"), []),
     "url_oracle": (lambda: _glob("libs/url/src/**/*.cpp"), ["-DBOOST_URL_SOURCE"]),
-    "thread_oracle": (lambda: [INC / "libs/thread/src/pthread/thread.cpp", INC / "libs/thread/src/pthread/once.cpp",
-                               INC / "libs/thread/src/future.cpp"], ["-O1", "-DBOOST_THREAD_BUILD_LIB"]),
+    "thread_oracle": (
+        lambda: [
+            INC / "libs/thread/src/pthread/thread.cpp",
+            INC / "libs/thread/src/pthread/once.cpp",
+            INC / "libs/thread/src/future.cpp",
+        ],
+        ["-O1", "-DBOOST_THREAD_BUILD_LIB"],
+    ),
     "cobalt_oracle": (_cobalt_sources, ["-DBOOST_COBALT_SOURCE"]),
 }
 
@@ -193,14 +225,26 @@ def build_oracle_libs(jobs=None):
             rel = src.relative_to(ROOT) if src.is_relative_to(ROOT) else Path(src.name)
             obj = objs / name / (rel.as_posix().replace("/", "_") + ".o")
             tasks.append((name, src, obj, flags))
-    print("building oracle libraries: %s (%d TUs)" % (" ".join(todo), len(tasks)))
+    print(f"building oracle libraries: {' '.join(todo)} ({len(tasks)} TUs)")
     sys.stdout.flush()
 
     def compile_one(task):
         _, src, obj, flags = task
         obj.parent.mkdir(parents=True, exist_ok=True)
-        cmd = ["clang++", "-std=c++23", "-w", "-c", "-I", str(INC), "-DBOOST_ALL_NO_LIB", *flags, str(src), "-o", str(obj)]
-        r = subprocess.run(cmd, capture_output=True, text=True)
+        cmd = [
+            "clang++",
+            "-std=c++23",
+            "-w",
+            "-c",
+            "-I",
+            str(INC),
+            "-DBOOST_ALL_NO_LIB",
+            *flags,
+            str(src),
+            "-o",
+            str(obj),
+        ]
+        r = subprocess.run(cmd, capture_output=True, text=True, check=False)
         return task, r
 
     failed = []
@@ -208,7 +252,7 @@ def build_oracle_libs(jobs=None):
         for (name, src, _, _), r in pool.map(compile_one, tasks):
             if r.returncode:
                 failed.append(name)
-                print("  %s: %s failed\n%s" % (name, src, r.stderr[-2000:]))
+                print(f"  {name}: {src} failed\n{r.stderr[-2000:]}")
     for name in todo:
         if name in failed:
             continue

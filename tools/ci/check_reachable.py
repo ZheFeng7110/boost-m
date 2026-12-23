@@ -57,34 +57,47 @@ REMOVED_MODULES = {}
 # reading a tree: the working tree (rev None) or a revision
 # ---------------------------------------------------------------------------
 
+
 def _git(*args, stdin=None):
-    result = subprocess.run(["git", *args], cwd=ROOT, input=stdin,
-                            capture_output=True, check=False)
+    result = subprocess.run(
+        ["git", *args], cwd=ROOT, input=stdin, capture_output=True, check=False
+    )
     if result.returncode != 0:
-        raise SystemExit("git {} failed: {}".format(
-            " ".join(args), result.stderr.decode("utf-8", "replace").strip()))
+        raise SystemExit(
+            "git {} failed: {}".format(
+                " ".join(args), result.stderr.decode("utf-8", "replace").strip()
+            )
+        )
     return result.stdout
 
 
 def read_tree(rev):
     """{path: text} of the export lists and facades at a revision."""
     if rev is None:
-        files = [*(ROOT / "generated" / "exports").glob("*.inc"),
-                 *(ROOT / "src").glob("*.cppm")]
-        return {p.relative_to(ROOT).as_posix():
-                p.read_text(encoding="utf-8") for p in files}
-    listing = _git("ls-tree", "-r", "--name-only", rev, "--",
-                   "generated/exports", "src").decode()
-    paths = [p for p in listing.splitlines()
-             if (p.startswith("generated/exports/") and p.endswith(".inc"))
-             or (p.startswith("src/") and p.endswith(".cppm"))]
-    blob = _git("cat-file", "--batch", stdin="".join(
-        "{}:{}\n".format(rev, p) for p in paths).encode())
+        files = [
+            *(ROOT / "generated" / "exports").glob("*.inc"),
+            *(ROOT / "src").glob("*.cppm"),
+        ]
+        return {
+            p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8") for p in files
+        }
+    listing = _git(
+        "ls-tree", "-r", "--name-only", rev, "--", "generated/exports", "src"
+    ).decode()
+    paths = [
+        p
+        for p in listing.splitlines()
+        if (p.startswith("generated/exports/") and p.endswith(".inc"))
+        or (p.startswith("src/") and p.endswith(".cppm"))
+    ]
+    blob = _git(
+        "cat-file", "--batch", stdin="".join(f"{rev}:{p}\n" for p in paths).encode()
+    )
     out, pos = {}, 0
     for p in paths:
         eol = blob.index(b"\n", pos)
         size = int(blob[pos:eol].split()[2])
-        out[p] = blob[eol + 1:eol + 1 + size].decode("utf-8")
+        out[p] = blob[eol + 1 : eol + 1 + size].decode("utf-8")
         pos = eol + 1 + size + 1
     return out
 
@@ -104,7 +117,7 @@ def _last_segment(target):
     `b = ::boost::c` -> b."""
     at = re.search(r"(?<!\w)operator(?!\w)", target)
     if at:
-        return re.sub(r"\s+", " ", target[at.start():]).strip()
+        return re.sub(r"\s+", " ", target[at.start() :]).strip()
     return target.split("=", 1)[0].strip().rsplit("::", 1)[-1]
 
 
@@ -129,8 +142,7 @@ def exported_names(text):
             scope = None
             continue
         use = _USING.match(s)
-        name = alias.group(1) if alias else \
-            _last_segment(use.group(1)) if use else None
+        name = alias.group(1) if alias else _last_segment(use.group(1)) if use else None
         if name:
             names.add(scope + "::" + name if scope else name)
     return names
@@ -152,9 +164,10 @@ class Surface:
             else:
                 body = text.partition("export module ")[2]
                 self.imports[stem] = {
-                    m[len(MODULE_PREFIX):]
+                    m[len(MODULE_PREFIX) :]
                     for m in _EXPORT_IMPORT.findall(body)
-                    if m.startswith(MODULE_PREFIX)}
+                    if m.startswith(MODULE_PREFIX)
+                }
         self.reach = {}
         for lib in self.imports:
             names, seen, stack = set(), set(), [lib]
@@ -172,12 +185,13 @@ class Surface:
 # explanations (skipped.txt)
 # ---------------------------------------------------------------------------
 
+
 class Explanations:
     """The skipped.txt lines that can explain a lost name."""
 
     def __init__(self, text):
-        self.names = {}             # (lib, name) -> action
-        self.directives = {}        # lib -> {namespace: [target, ...]}
+        self.names = {}  # (lib, name) -> action
+        self.directives = {}  # lib -> {namespace: [target, ...]}
         for line in text.splitlines():
             if not line or line.startswith("#"):
                 continue
@@ -187,8 +201,9 @@ class Explanations:
                 self.names[lib, rest] = action
             elif action == "skip-directive":
                 ns, _, targets = rest.partition(" using ")
-                self.directives.setdefault(lib, {})[ns] = \
-                    [t.strip() for t in targets.split(",") if t.strip()]
+                self.directives.setdefault(lib, {})[ns] = [
+                    t.strip() for t in targets.split(",") if t.strip()
+                ]
 
     def explains(self, lib, name, surface):
         if (lib, name) in self.names:
@@ -197,7 +212,7 @@ class Explanations:
         for ns, targets in self.directives.get(lib, {}).items():
             if not name.startswith(ns + "::"):
                 continue
-            rest = name[len(ns) + 2:]
+            rest = name[len(ns) + 2 :]
             if any(t + "::" + rest in reach for t in targets):
                 return True
         return False
@@ -209,9 +224,9 @@ class Explanations:
             if action != "unreachable":
                 continue
             if lib not in surface.reach:
-                out.append("{}: no such module".format(lib))
+                out.append(f"{lib}: no such module")
             elif name in surface.reach[lib]:
-                out.append("{} reaches {}".format(lib, name))
+                out.append(f"{lib} reaches {name}")
         return out
 
 
@@ -235,10 +250,9 @@ def unexplained(base, now, explanations, removed=()):
                     if name not in base.reach.get(dep, ()):
                         continue
                     if dep not in now.reach:
-                        why = "came from {}, which is gone".format(dep)
+                        why = f"came from {dep}, which is gone"
                     elif name in now.reach[dep]:
-                        why = "{} still has it but is no longer imported" \
-                            .format(dep)
+                        why = f"{dep} still has it but is no longer imported"
                     else:
                         continue
                     break
@@ -249,10 +263,11 @@ def unexplained(base, now, explanations, removed=()):
 
 # ---------------------------------------------------------------------------
 
+
 def main():
     parser = argparse.ArgumentParser(
-        description=__doc__,
-        formatter_class=argparse.RawDescriptionHelpFormatter)
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--base", help="also compare with this revision")
     args = parser.parse_args()
 
@@ -262,33 +277,49 @@ def main():
 
     for rev in dict.fromkeys(r for r in (BASELINE, args.base) if r):
         known = subprocess.run(
-            ["git", "cat-file", "-e", rev + "^{commit}"], cwd=ROOT,
-            capture_output=True, check=False)
+            ["git", "cat-file", "-e", rev + "^{commit}"],
+            cwd=ROOT,
+            capture_output=True,
+            check=False,
+        )
         if known.returncode != 0:
-            print("error: baseline {} is not in this clone; fetch the full "
-                  "history".format(rev), file=sys.stderr)
+            print(
+                f"error: baseline {rev} is not in this clone; fetch the full history",
+                file=sys.stderr,
+            )
             return 1
         base = Surface(read_tree(rev))
         lost = unexplained(base, now, explanations, REMOVED_MODULES)
-        total = sum(len(base.reach[lib] - now.reach[lib])
-                    for lib in base.reach if lib in now.reach)
-        print("{}: {} modules, {} (module, name) pairs no longer reachable, "
-              "{} unexplained".format(rev[:12], len(base.reach), total,
-                                      len(lost)), flush=True)
+        total = sum(
+            len(base.reach[lib] - now.reach[lib])
+            for lib in base.reach
+            if lib in now.reach
+        )
+        print(
+            f"{rev[:12]}: {len(base.reach)} modules, {total} (module, name) pairs no longer reachable, "
+            f"{len(lost)} unexplained",
+            flush=True,
+        )
         for lib, name, why in lost:
             failed = True
-            print("  lost: {}{}{}".format(
-                lib, " " + name if name else "",
-                " ({})".format(why) if why else ""), file=sys.stderr)
+            print(
+                "  lost: {}{}{}".format(
+                    lib, " " + name if name else "", f" ({why})" if why else ""
+                ),
+                file=sys.stderr,
+            )
 
     for problem in explanations.stale(now):
         failed = True
         print("  stale unreachable entry: " + problem, file=sys.stderr)
 
     if failed:
-        print("\ncheck_reachable: restore each lost name, or declare it in "
-              "tools/export_policy.toml ([[unreachable]], with the reason) "
-              "and regenerate; delete stale entries", file=sys.stderr)
+        print(
+            "\ncheck_reachable: restore each lost name, or declare it in "
+            "tools/export_policy.toml ([[unreachable]], with the reason) "
+            "and regenerate; delete stale entries",
+            file=sys.stderr,
+        )
         return 1
     print("check_reachable: every lost name is explained in " + SKIPPED)
     return 0

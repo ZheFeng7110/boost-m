@@ -1,5 +1,6 @@
 """Boost.Bloom: libs/bloom/example/{basic,rolling_filter,serialization}.cpp
 (examples.cpp). genome.cpp is hand-written (tests/bloom/genome.cpp)."""
+
 import common as c
 
 HEADER = """\
@@ -15,9 +16,24 @@ HEADER = """\
 
 def run(group):
     D = c.lib_dir("bloom") / "example"
-    return c.port(["--lib", "bloom", "--modules", "bloom,uuid", "--keep-include", "boost/core/detail/splitmix64",
-                   "--out", "tests/bloom/examples.cpp", "--header", HEADER,
-                   "--post-sub", 'serialization:  static constexpr const char* filename = "filter.bin";=>'
-                   '  static const std::string filename_s = (std::filesystem::temp_directory_path() / '
-                   '"boost-m-bloom-filter.bin").string();\n  static const char* filename = filename_s.c_str();']
-                  + [str(D / (s + ".cpp")) for s in ("basic", "rolling_filter", "serialization")])
+    return c.port(
+        [
+            "--lib",
+            "bloom",
+            "--modules",
+            "bloom,uuid",
+            "--keep-include",
+            "boost/core/detail/splitmix64",
+            "--out",
+            "tests/bloom/examples.cpp",
+            "--header",
+            HEADER,
+            "--post-sub",
+            (
+                'serialization:  static constexpr const char* filename = "filter.bin";=>'
+                "  static const std::string filename_s = (std::filesystem::temp_directory_path() / "
+                '"boost-m-bloom-filter.bin").string();\n  static const char* filename = filename_s.c_str();'
+            ),
+        ]
+        + [str(D / (s + ".cpp")) for s in ("basic", "rolling_filter", "serialization")]
+    )

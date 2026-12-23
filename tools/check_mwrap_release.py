@@ -6,12 +6,13 @@ tag itself (`--tag mwrap-1.92.0`), where a mismatch refuses the release. It
 verifies only facts a machine can read: identity, version scheme, licence split,
 deployed notices and the bytes of every retained upstream/legacy document.
 """
+
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import re
 import tomllib
+from pathlib import Path
 
 
 def main():
@@ -31,9 +32,12 @@ def main():
     # The first mwrap release is the upstream version itself; a wrapper fix
     # appends .1, .2, ... and never publishes 1.92.0.0 (which sorts equal).
     assert version == upstream or re.fullmatch(
-        re.escape(upstream) + r"\.[1-9][0-9]*", version), (version, upstream)
-    assert package["metadata"]["mwrap"].get("wrapper-revision", 0) == 0 or \
-        version != upstream, "wrapper-revision > 0 requires a wrapper version suffix"
+        re.escape(upstream) + r"\.[1-9][0-9]*", version
+    ), (version, upstream)
+    assert (
+        package["metadata"]["mwrap"].get("wrapper-revision", 0) == 0
+        or version != upstream
+    ), "wrapper-revision > 0 requires a wrapper version suffix"
     if args.tag:
         assert args.tag == "mwrap-" + version, (args.tag, version)
 
@@ -51,12 +55,17 @@ def main():
     # wrapper's licence/README. Byte-identical to their sources, hashed here so
     # a rewrite is caught before publication.
     documents = json.loads(
-        (root / "upstream/documents.json").read_text(encoding="utf-8"))["documents"]
+        (root / "upstream/documents.json").read_text(encoding="utf-8")
+    )["documents"]
     assert any(Path(d["path"]).name.startswith("README") for d in documents)
-    assert any(Path(d["path"]).name.startswith(("LICENSE", "COPYING")) for d in documents)
+    assert any(
+        Path(d["path"]).name.startswith(("LICENSE", "COPYING")) for d in documents
+    )
     assert any(d["path"].startswith("upstream/boost-module/") for d in documents)
 
-    deployed = {entry["from"] for entry in manifest.get("runtime", {}).get("deploy", [])}
+    deployed = {
+        entry["from"] for entry in manifest.get("runtime", {}).get("deploy", [])
+    }
     assert {"LICENSE", "NOTICE"} <= deployed, deployed
     for document in documents:
         path = Path(document["path"])
@@ -75,8 +84,7 @@ def main():
     assert "licenses/boost/upstream/boost-module" in destinations, destinations
 
     identity = package["namespace"] + "." + package["name"]
-    for name, other in (("README.md", "README.zh.md"),
-                        ("README.zh.md", "README.md")):
+    for name, other in (("README.md", "README.zh.md"), ("README.zh.md", "README.md")):
         text = (root / name).read_text(encoding="utf-8")
         assert len(text.splitlines()) <= 150, name
         assert "](" + other + ")" in "\n".join(text.splitlines()[:12]), name

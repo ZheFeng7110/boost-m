@@ -61,15 +61,23 @@ def row(r):
 
 def render(root=rc.ROOT):
     recs = rc.collect(root)
-    current = sorted((r for r in recs if r.kind == "current"),
-                     key=lambda r: (r.date, r.name), reverse=True)
-    archived = sorted((r for r in recs if r.kind == "archived"),
-                      key=lambda r: (r.date, r.name), reverse=True)
+    current = sorted(
+        (r for r in recs if r.kind == "current"),
+        key=lambda r: (r.date, r.name),
+        reverse=True,
+    )
+    archived = sorted(
+        (r for r in recs if r.kind == "archived"),
+        key=lambda r: (r.date, r.name),
+        reverse=True,
+    )
     todos = sorted((r for r in recs if r.kind == "todo"), key=lambda r: r.name)
 
     out = [HEADER]
-    out.append(f"共 {len(current) + len(archived)} 篇记录（其中 {len(archived)} 篇已归档），"
-               f"{len(todos)} 项待办。")
+    out.append(
+        f"共 {len(current) + len(archived)} 篇记录（其中 {len(archived)} 篇已归档），"
+        f"{len(todos)} 项待办。"
+    )
     out.append("")
 
     active = [r for r in current + archived if r.status == "active"]
@@ -130,7 +138,10 @@ def main(argv=None):
     if args.check:
         if is_current(args.root):
             return 0
-        print(f"{rc.INDEX} is stale; run: python3 tools/doc-tools/gen_index.py", file=sys.stderr)
+        print(
+            f"{rc.INDEX} is stale; run: python3 tools/doc-tools/gen_index.py",
+            file=sys.stderr,
+        )
         return 1
     (args.root / rc.INDEX).parent.mkdir(parents=True, exist_ok=True)
     with open(args.root / rc.INDEX, "w", encoding="utf-8", newline="\n") as f:

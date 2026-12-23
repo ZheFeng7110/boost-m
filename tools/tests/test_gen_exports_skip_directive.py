@@ -1,6 +1,7 @@
 """Every using-directive the generator does not follow must be declared in the
 policy: `skip-directive` with a reason, or `republish`
 (boost::numeric::ublas::detail -> boost::numeric::ublas)."""
+
 import io
 import json
 import unittest
@@ -18,45 +19,89 @@ def loc(line=1):
 
 
 def ns(nid, name, inner):
-    return {"id": nid, "kind": "NamespaceDecl", "loc": loc(),
-            "range": {"begin": loc(), "end": loc()}, "name": name,
-            "inner": inner}
+    return {
+        "id": nid,
+        "kind": "NamespaceDecl",
+        "loc": loc(),
+        "range": {"begin": loc(), "end": loc()},
+        "name": name,
+        "inner": inner,
+    }
 
 
 def struct(nid, name, line):
-    return {"id": nid, "kind": "CXXRecordDecl", "loc": loc(line),
-            "name": name, "tagUsed": "struct", "completeDefinition": True}
+    return {
+        "id": nid,
+        "kind": "CXXRecordDecl",
+        "loc": loc(line),
+        "name": name,
+        "tagUsed": "struct",
+        "completeDefinition": True,
+    }
 
 
 def directive(nid, target_id, target_name, line):
-    return {"id": nid, "kind": "UsingDirectiveDecl", "loc": loc(line),
-            "nominatedNamespace": {"id": target_id, "kind": "NamespaceDecl",
-                                   "name": target_name}}
+    return {
+        "id": nid,
+        "kind": "UsingDirectiveDecl",
+        "loc": loc(line),
+        "nominatedNamespace": {
+            "id": target_id,
+            "kind": "NamespaceDecl",
+            "name": target_name,
+        },
+    }
 
 
 def model():
     """namespace boost { namespace numeric { namespace ublas {
-         struct matrix;
-         namespace detail { using namespace boost::numeric::ublas;
-                            struct own; }
-         namespace adl_barrier { struct found_by_adl; }
-         using namespace adl_barrier;
-       } } }"""
-    text = json.dumps(ns("0x1", "boost", [
-        ns("0x2", "numeric", [
-            ns("0x3", "ublas", [
-                struct("0x10", "matrix", 2),
-                ns("0x4", "detail", [
-                    directive("0x20", "0x3", "ublas", 4),
-                    struct("0x11", "own", 5),
-                ]),
-                ns("0x5", "adl_barrier", [
-                    struct("0x12", "found_by_adl", 7),
-                ]),
-                directive("0x21", "0x5", "adl_barrier", 8),
-            ]),
-        ]),
-    ]), indent=2) + "\n"
+      struct matrix;
+      namespace detail { using namespace boost::numeric::ublas;
+                         struct own; }
+      namespace adl_barrier { struct found_by_adl; }
+      using namespace adl_barrier;
+    } } }"""
+    text = (
+        json.dumps(
+            ns(
+                "0x1",
+                "boost",
+                [
+                    ns(
+                        "0x2",
+                        "numeric",
+                        [
+                            ns(
+                                "0x3",
+                                "ublas",
+                                [
+                                    struct("0x10", "matrix", 2),
+                                    ns(
+                                        "0x4",
+                                        "detail",
+                                        [
+                                            directive("0x20", "0x3", "ublas", 4),
+                                            struct("0x11", "own", 5),
+                                        ],
+                                    ),
+                                    ns(
+                                        "0x5",
+                                        "adl_barrier",
+                                        [
+                                            struct("0x12", "found_by_adl", 7),
+                                        ],
+                                    ),
+                                    directive("0x21", "0x5", "adl_barrier", 8),
+                                ],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+            indent=2,
+        )
+        + "\n"
+    )
     return gen_exports.Model(ast_json.TU.from_stream(io.BytesIO(text.encode())))
 
 
@@ -70,8 +115,9 @@ SKIP = {"namespace": NS, "reason": "resize helpers"}
 class SkipDirectiveTests(unittest.TestCase):
     def setUp(self):
         self.home = "numeric"
-        patcher = mock.patch.object(gen_exports, "home_of_file",
-                                    side_effect=lambda f: self.home)
+        patcher = mock.patch.object(
+            gen_exports, "home_of_file", side_effect=lambda f: self.home
+        )
         patcher.start()
         self.addCleanup(patcher.stop)
         self.m = model()
@@ -84,17 +130,30 @@ class SkipDirectiveTests(unittest.TestCase):
         self.assertEqual(entries, [])
         # The ADL barrier is followed, so only the detail directive is named.
         self.assertEqual(len(errors), 1)
-        for part in ("using namespace boost::numeric::ublas;", NS,
-                     "[[numeric.skip-directive]]", "[[numeric.republish]]"):
+        for part in (
+            "using namespace boost::numeric::ublas;",
+            NS,
+            "[[numeric.skip-directive]]",
+            "[[numeric.republish]]",
+        ):
             self.assertIn(part, errors[0])
 
     def test_declared_directive_is_listed_with_its_reason(self):
         entries, errors = self.check(policy(**{"skip-directive": [SKIP]}))
         self.assertEqual(errors, [])
         # ... and the namespace the directive names (check_reachable.py).
-        self.assertEqual(entries, [("numeric", "skip-directive", NS,
-                                    "boost::numeric::ublas",
-                                    "resize helpers")])
+        self.assertEqual(
+            entries,
+            [
+                (
+                    "numeric",
+                    "skip-directive",
+                    NS,
+                    "boost::numeric::ublas",
+                    "resize helpers",
+                )
+            ],
+        )
 
     def test_republish_declares_the_directive(self):
         pol = policy(republish=[{"namespace": NS, "reason": "public"}])
@@ -110,12 +169,15 @@ class SkipDirectiveTests(unittest.TestCase):
         barrier = dict(SKIP, namespace="boost::numeric::ublas")
         errors = self.check(policy(**{"skip-directive": [SKIP, barrier]}))[1]
         self.assertEqual(len(errors), 1)
-        self.assertIn("policy skip-directive boost::numeric::ublas:",
-                      errors[0])
+        self.assertIn("policy skip-directive boost::numeric::ublas:", errors[0])
 
     def test_entry_that_is_also_a_republish_is_an_error(self):
-        pol = policy(**{"skip-directive": [SKIP],
-                        "republish": [{"namespace": NS, "reason": "public"}]})
+        pol = policy(
+            **{
+                "skip-directive": [SKIP],
+                "republish": [{"namespace": NS, "reason": "public"}],
+            }
+        )
         errors = self.check(pol)[1]
         self.assertEqual(len(errors), 1)
         self.assertIn("also a republish", errors[0])

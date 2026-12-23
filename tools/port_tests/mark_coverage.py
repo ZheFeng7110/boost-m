@@ -20,19 +20,21 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
-import test_coverage as tc  # noqa: E402
+import test_coverage as tc
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     ap.add_argument("lib")
     ap.add_argument("what", help="a status, or case=<test>:<test case>")
-    ap.add_argument("reason", help="why (required for a status other than todo); - for none")
+    ap.add_argument(
+        "reason", help="why (required for a status other than todo); - for none"
+    )
     ap.add_argument("keys", nargs="+", help="substrings of the entries' path / doc")
     args = ap.parse_args()
     data = tc.load(args.lib)
     if data is None:
-        raise SystemExit("no tests/%s/coverage.toml" % args.lib)
+        raise SystemExit(f"no tests/{args.lib}/coverage.toml")
     n = 0
     for table, key in (("example", "path"), ("snippet", "doc")):
         for e in data.get(table, []):
@@ -41,7 +43,7 @@ def main():
             for k in ("case", "status", "reason"):
                 e.pop(k, None)
             if args.what.startswith("case="):
-                e["case"] = args.what[len("case="):]
+                e["case"] = args.what[len("case=") :]
             else:
                 e["status"] = args.what
             if args.reason != "-":
