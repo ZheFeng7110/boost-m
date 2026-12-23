@@ -1,0 +1,8 @@
+[package]
+name        = "boost-mutex-asio-default"
+version     = "0.1.0"
+description = "Consumer: asio default backend (backend-asio-none)"
+license     = "Apache-2.0"
+
+[dependencies]
+mcpplibs.mwrap.boost = { path = "../../..", features = ["asio"] }

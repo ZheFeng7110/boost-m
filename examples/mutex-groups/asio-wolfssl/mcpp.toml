@@ -1,0 +1,8 @@
+[package]
+name        = "boost-mutex-asio-wolfssl"
+version     = "0.1.0"
+description = "Consumer: asio wolfssl backend via backend= sugar (replaces default openssl)"
+license     = "Apache-2.0"
+
+[dependencies]
+mcpplibs.mwrap.boost = { path = "../../..", features = ["asio"], backend = "asio-wolfssl" }

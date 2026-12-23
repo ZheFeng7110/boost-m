@@ -98,9 +98,9 @@ with different features cannot overwrite each other's closure, and the package
 root stays read-only. The file is written only when its content changes, so an
 unchanged feature set does not rebuild the module.
 
-`build.mcpp` also validates the profile features: one profile per axis, and an
-arch-gated profile only on its architecture. Both failures are diagnosed before
-the module graph is scanned.
+mcpp resolves the gated backend mutex groups and rejects conflicting requests.
+`build.mcpp` validates the x86_64 architecture requirement of the two Log dump
+backends before the module graph is scanned.
 
 Known aggregate limits are reported, not hidden: under GCC the closure leaves out
 `mcpplibs.mwrap.boost.sort` (BMI ICE when an aggregate re-exports it) and warns;
@@ -234,7 +234,7 @@ generator change, not as an unexplained API change.
   [patches/README.md](../patches/README.md). It never touches generated files or
   facades.
 - `gen_features.py` splices two marked blocks in `mcpp.toml` and writes
-  `generated/meta/{libs.json,features.lst,modules.lst,profiles.lst}`. It is
+  `generated/meta/{libs.json,features.lst,modules.lst}`. It is
   byte- and mtime-idempotent. Feature names are kebab-case; `implies` lists
   feature names (never internal keys), derived from each interface's
   `export import` lines plus the generated body edges. `modules.lst` is the

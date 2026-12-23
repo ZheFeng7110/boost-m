@@ -1,0 +1,8 @@
+[package]
+name        = "boost-mutex-gate-refusal"
+version     = "0.1.0"
+description = "Consumer requesting wolfssl without activating asio gate (must refuse)"
+license     = "Apache-2.0"
+
+[dependencies]
+mcpplibs.mwrap.boost = { path = "../../..", features = ["optional", "backend-asio-wolfssl"] }

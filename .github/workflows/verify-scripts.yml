@@ -17,7 +17,6 @@
 name: Verify Generation Scripts
 
 env:
-  XLINGS_VERSION: v2026.10.26.1
   XLINGS_NON_INTERACTIVE: '1'
 
 on:

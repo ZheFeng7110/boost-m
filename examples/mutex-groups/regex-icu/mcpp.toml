@@ -1,0 +1,8 @@
+[package]
+name        = "boost-mutex-regex-icu"
+version     = "0.1.0"
+description = "Consumer: regex with backend-regex-icu via backend= sugar (replaces default backend-regex-none)"
+license     = "Apache-2.0"
+
+[dependencies]
+mcpplibs.mwrap.boost = { path = "../../..", features = ["regex"], backend = "regex-icu" }

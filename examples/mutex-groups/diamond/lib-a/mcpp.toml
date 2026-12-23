@@ -1,0 +1,11 @@
+[package]
+name        = "diamond-lib-a"
+version     = "0.1.0"
+description = "Middle library requesting asio(openssl) + regex(none)"
+license     = "Apache-2.0"
+
+[lib]
+path = "src/lib_a.cppm"
+
+[dependencies]
+mcpplibs.mwrap.boost = { path = "../../../..", features = ["asio", "backend-asio-openssl", "regex", "backend-regex-none"] }

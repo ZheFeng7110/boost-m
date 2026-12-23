@@ -21,36 +21,34 @@ runs:
         enable-cache: true
         cache-dependency-glob: tools/uv.lock
 
-    - name: Install xlings
-      if: runner.os != 'Windows'
+    - name: Read project tool versions
+      id: versions
       shell: bash
       run: |
-        set -euo pipefail
-        curl -fsSL --retry 3 --retry-all-errors \
-          https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \
-          | bash -s "$XLINGS_VERSION"
-        echo "$HOME/.xlings/subos/current/bin" >> "$GITHUB_PATH"
+        python -c "import json; tools = json.load(open('.xlings.json'))['workspace']; print('mcpp=' + tools['mcpp']); print('llvm=' + tools['llvm'])" >> "$GITHUB_OUTPUT"
 
-    - name: Install xlings
-      if: runner.os == 'Windows'
-      shell: pwsh
-      run: |
-        irm https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.ps1 | iex
-        "$env:USERPROFILE\.xlings\subos\current\bin" |
-          Out-File -Append -FilePath $env:GITHUB_PATH -Encoding utf8
+    - name: Set up xlings and project tools
+      id: xlings
+      uses: openxlings/setup-xlings@v1
+      with:
+        version: '2026.12.20.2'
+        update-index: 'true'
+        packages: mcpp@${{ steps.versions.outputs.mcpp }} llvm@${{ steps.versions.outputs.llvm }}
 
-    # .xlings.json pins the generator's clang++ next to mcpp. The xlings
-    # package installs a host config file for native builds; the generator
-    # parses for an explicit MinGW target and sysroot, so it is ignored.
-    - name: Install project tools (.xlings.json -> mcpp, llvm)
+    # The llvm package installs a host config file for native builds; the
+    # generator parses for an explicit MinGW target and sysroot, so it is ignored.
+    - name: Configure generation toolchain
       shell: bash
+      env:
+        XLINGS_EXECUTABLE: ${{ steps.xlings.outputs.path }}
+        MCPP_VERSION: ${{ steps.versions.outputs.mcpp }}
+        LLVM_VERSION: ${{ steps.versions.outputs.llvm }}
       run: |
         set -euo pipefail
-        xlings update
-        xlings install -y
+        echo "MCPP_VENDORED_XLINGS=$XLINGS_EXECUTABLE" >> "$GITHUB_ENV"
         echo "CLANG_NO_DEFAULT_CONFIG=1" >> "$GITHUB_ENV"
-        LLVM_VERSION="$(python -c "import json; print(json.load(open('.xlings.json'))['workspace']['llvm'])")"
         echo "LLVM_VERSION=$LLVM_VERSION" >> "$GITHUB_ENV"
+        mcpp --version | grep -F "$MCPP_VERSION"
         clang++ --version
 
     - name: Cache MinGW sysroot archive

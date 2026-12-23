@@ -418,12 +418,12 @@ reason = "asio::spawn needs Boost.Context, which the package does not support (d
 [[example]]
 path   = "libs/asio/example/cpp11/ssl/client.cpp"
 status = "excluded"
-reason = "needs OpenSSL (the package builds asio without SSL; boost/asio/ssl is not in the module)"
+reason = "the upstream SSL client/server examples use external certificates and peers; the backend consumer examples exercise TLS separately"
 
 [[example]]
 path   = "libs/asio/example/cpp11/ssl/server.cpp"
 status = "excluded"
-reason = "needs OpenSSL (the package builds asio without SSL; boost/asio/ssl is not in the module)"
+reason = "the upstream SSL client/server examples use external certificates and peers; the backend consumer examples exercise TLS separately"
 
 [[example]]
 path   = "libs/asio/example/cpp11/timeouts/async_tcp_client.cpp"
@@ -975,7 +975,7 @@ case  = "asio/api_overview:doc: spawn#spawn"
 doc    = "libs/asio/doc/overview/ssl.qbk#ssl"
 title  = "SSL"
 status = "excluded"
-reason = "needs OpenSSL (the package builds asio without SSL; boost/asio/ssl is not in the module)"
+reason = "the upstream SSL client/server examples use external certificates and peers; the backend consumer examples exercise TLS separately"
 
 [[snippet]]
 doc   = "libs/asio/doc/overview/strands.qbk#strands"
@@ -1025,7 +1025,7 @@ reason = "one loopback case completes a handler of each token kind (accept, move
 doc    = "libs/asio/doc/requirements/BufferedHandshakeToken.qbk#BufferedHandshakeToken"
 title  = "SSL buffered handshake token requirements"
 status = "excluded"
-reason = "SSL handshakes: needs OpenSSL (boost/asio/ssl is not in the module)"
+reason = "SSL-specific token conformance is outside the ordinary Asio test suite; the wolfSSL backend consumer exercises an asynchronous handshake"
 
 [[snippet]]
 doc   = "libs/asio/doc/requirements/CancellationHandler.qbk#CancellationHandler"
@@ -1052,7 +1052,7 @@ case  = "asio/custom_types:doc: Executor#Executor1"
 doc    = "libs/asio/doc/requirements/HandshakeToken.qbk#HandshakeToken"
 title  = "SSL handshake token requirements"
 status = "excluded"
-reason = "SSL handshakes: needs OpenSSL (boost/asio/ssl is not in the module)"
+reason = "SSL-specific token conformance is outside the ordinary Asio test suite; the wolfSSL backend consumer exercises an asynchronous handshake"
 
 [[snippet]]
 doc   = "libs/asio/doc/requirements/IoObjectService.qbk#IoObjectService"

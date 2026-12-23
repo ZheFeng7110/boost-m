@@ -169,23 +169,65 @@ spelling, so feature `type-traits` enables `mcpplibs.mwrap.boost.type_traits`.
 | `all-modules` | All 118 module entries (117 library interfaces + `macros`); not `log`, not `unit-test-framework` |
 | `macros`, `version` | The mapping module and its thin re-export |
 | `backend-log-avx2`, `backend-log-ssse3` | Build-time Boost.Log dump implementation, x86_64 only, one per axis |
+| `backend-asio-none`, `backend-asio-openssl`, `backend-asio-wolfssl` | Asio SSL/TLS backend, no SSL/TLS by default |
+| `backend-regex-none`, `backend-regex-icu` | Regex Unicode backend, no ICU by default |
 
-Features are additive across dependency edges. Enabling a feature adds its `implies` closure, so
-selecting one library pulls exactly what its interface imports.
+Library features are additive across dependency edges. Enabling a feature adds its `implies` closure, so
+selecting one library pulls exactly what its interface imports. Backend mutex groups select one member
+when their parent library feature is active and a member is requested or a default is declared.
 
 ### 4.1 Build-time profiles
 
 `backend-log-avx2` / `backend-log-ssse3` compile Boost.Log's AVX2/SSSE3 dump TUs
 with per-TU `-mavx2` / `-mssse3` and the package-side dispatch macros. The base
 build deliberately excludes those TUs (unconditional `<immintrin.h>` breaks
-non-x86 targets). Both are x86_64-gated and mutually exclusive on the same axis;
-`build.mcpp` refuses the other architecture and a second profile on the axis with
-a diagnostic naming the features.
+non-x86 targets). The optional `log.dump` mutex group is gated by `log`. Without a member
+request the base dump implementation is used. mcpp rejects conflicting member
+requests during resolution, and `build.mcpp` restricts both members to x86_64.
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", backend = "log-avx2" }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["log"], backend = "log-avx2" }
 ```
+
+### 4.2 Asio and Regex backend selection
+
+Requires mcpp **2026.12.18.1** or newer. The `asio.backend` and `regex.backend`
+mutex groups activate when `asio` or `regex` is selected, including through
+another library's `implies` closure.
+
+| Group | Default | Alternative | Dependency |
+|---|---|---|---|
+| `asio.backend` | `backend-asio-none` | `backend-asio-openssl`, `backend-asio-wolfssl` | `compat.openssl` 3.5.10 or `compat.wolfssl` 5.9.4 with `asio` |
+| `regex.backend` | `backend-regex-none` | `backend-regex-icu` | `compat.icu` 78.3 when selected |
+
+The default Asio backend has no TLS dependency. Explicitly select OpenSSL or
+wolfSSL to enable TLS. Both TLS backends export `boost::asio::ssl` from the
+Asio module. The ICU backend additionally exports `boost::u32regex`, `make_u32regex`, Unicode
+matching, searching, replacement and iterators from the Regex module. The
+`compat.icu` package builds ICU statically with the consumer toolchain and embeds
+its Unicode data.
+
+```toml
+[dependencies]
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["asio", "regex", "backend-asio-wolfssl", "backend-regex-icu"] }
+```
+
+For a single backend, `backend = "asio-wolfssl"` or `backend = "regex-icu"`
+is shorthand for the corresponding feature. A member request requires its
+parent feature to be active. An explicit choice replaces the group default
+and its dependencies. Conflicting choices across dependencies are rejected
+during resolution. The root can arbitrate with `override = true` on its
+dependency declaration, or use a transitive decision as shown below.
+
+```toml
+[decisions."mcpplibs.mwrap.boost"]
+features = ["backend-asio-openssl", "backend-regex-none"]
+```
+
+Use `mcpp why features` to inspect group choices and their sources. The
+consumer examples under `examples/mutex-groups/` exercise backend selection,
+transitive activation, conflicts and root arbitration.
 
 ## 5. Platforms, ABI and runtime
 
@@ -286,7 +328,7 @@ immutable; this is a new identity, not a rename.
 
 ## 8. Toolchain pin and tests
 
-The tested build tool is pinned in `.xlings.json` (`mcpp 2026.11.27.1`); CI runs
+The tested build tool is pinned in `.xlings.json` (`mcpp 2026.12.18.1`); CI runs
 the same pin on every leg. Generation (regenerating export lists or auditing
 headers) additionally needs the clang++ 23.1.3 pinned in `.xlings.json` and the
 pinned MinGW sysroot under `tools/`; ordinary consumers only use the committed

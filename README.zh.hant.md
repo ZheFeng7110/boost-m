@@ -61,8 +61,10 @@ feature 名一律小寫 kebab-case；模組後綴保留 Boost 自己的分組拼
 | `macros` | 巨集常數映射模組；`version` 會重新匯出它 |
 | `log`、`unit-test-framework` | 無模組的編譯庫：直接 include 上游標頭檔 |
 | `backend-log-avx2`、`backend-log-ssse3` | 建置期 Boost.Log dump 實作（僅 x86_64，同軸互斥） |
+| `backend-asio-none`、`backend-asio-openssl`、`backend-asio-wolfssl` | Asio SSL/TLS 後端（預設無 SSL/TLS） |
+| `backend-regex-none`、`backend-regex-icu` | Regex Unicode 後端（預設無 ICU，可選 ICU） |
 
-列出要匯入的庫即可，各庫會帶上自己的 `implies` 閉包。feature 在多條依賴邊上做加法聯集。
+列出要匯入的庫即可，各庫會帶上自己的 `implies` 閉包。庫特徵在多條依賴邊上做加法聯集。Asio 與 Regex 的後端選擇使用 mcpp 2026.12.18.1+ 的門控互斥組，詳見[使用指南](docs/usage.zh.md#42-asio-与-regex-后端选择)。
 
 ## 測試與平台
 

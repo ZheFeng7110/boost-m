@@ -89,8 +89,8 @@ export import :closure;
 闭包，包根目录也保持只读。只有内容变化时才会写入该文件，所以 feature 集合没变
 就不会重建模块。
 
-`build.mcpp` 还会校验 profile feature：每条轴只能有一个 profile，按架构门控的
-profile 只能在其对应架构上使用。这两类失败都会在扫描模块图之前给出诊断。
+mcpp 在解析阶段处理门控后端互斥组并拒绝冲突请求。`build.mcpp` 在扫描模块图之前
+校验两个 Log dump 后端的 x86_64 架构限制。
 
 已知的聚合限制会如实报告而非隐藏：在 GCC 下闭包会排除
 `mcpplibs.mwrap.boost.sort`（聚合重新导出它时触发 BMI ICE）并给出警告；用
@@ -203,7 +203,7 @@ clang++ -std=c++23 --target=x86_64-w64-mingw32 --sysroot=<pinned MinGW> \
   幂等，没有 Git 时回退到 `patch -p1`），见 [patches/README.md](../patches/README.md)；
   它从不触碰生成文件或门面。
 - `gen_features.py` 拼接 `mcpp.toml` 中两个带标记的块，并写出
-  `generated/meta/{libs.json,features.lst,modules.lst,profiles.lst}`。它在字节和
+  `generated/meta/{libs.json,features.lst,modules.lst}`。它在字节和
   mtime 上都是幂等的。feature 名使用 kebab-case；`implies` 列出的是 feature
   名（绝不是内部键），由各接口的 `export import` 行加上生成的函数体边推导而来。
   `modules.lst` 是 `build.mcpp` 读取的 feature → 模块映射；`all-modules` 展开为

@@ -1,0 +1,8 @@
+[package]
+name        = "boost-mutex-transitive-gate"
+version     = "0.1.0"
+description = "Consumer activating asio gate transitively via beast + requesting wolfssl"
+license     = "Apache-2.0"
+
+[dependencies]
+mcpplibs.mwrap.boost = { path = "../../..", features = ["beast", "backend-asio-wolfssl"] }

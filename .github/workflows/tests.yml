@@ -35,7 +35,7 @@
 # `examples` job, which `needs: [test]`: they start only after both groups have
 # passed on all seven hosts.
 #
-# mcpp comes from the repository's own pin: xlings installs `mcpp 2026.11.27.1`
+# mcpp comes from the repository's own pin: xlings installs `mcpp 2026.12.18.1`
 # (only that entry of `.xlings.json`; its `llvm` pin is the generator's), and
 # the job asserts that CI's MCPP_VERSION and the manifest pin are the same
 # build. Toolchains are then installed by mcpp into its sandbox (`~/.mcpp`),
@@ -57,12 +57,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Latest xlings release; the installer reads this for both the sh and ps1
-  # quick-install scripts, and xlings then installs the mcpp pin below.
-  XLINGS_VERSION: v2026.10.26.1
+  # Keep xlings pinned independently of the mcpp release.
+  XLINGS_VERSION: "2026.12.20.2"
   XLINGS_NON_INTERACTIVE: '1'
   # Must match [workspace].mcpp in .xlings.json — checked on every leg.
-  MCPP_VERSION: "2026.11.27.1"
+  MCPP_VERSION: "2026.12.18.1"
   # Pinned MSVC toolset and Windows SDK on windows-latest (setup-msvc-dev).
   MSVC_TOOLSET: "14.52"
   WINDOWS_SDK: "10.0.26100.0"
@@ -133,37 +132,24 @@ jobs:
           restore-keys: |
             mcpp-${{ matrix.target.os }}-${{ matrix.target.name }}-${{ matrix.target.arch }}-${{ matrix.target.toolchain }}${{ matrix.target.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-
 
-      - name: Install xlings
-        if: runner.os != 'Windows'
+      # Only mcpp: the manifest's llvm pin is the generator's clang++.
+      - name: Set up xlings and mcpp
+        id: xlings
+        uses: openxlings/setup-xlings@v1
+        with:
+          version: ${{ env.XLINGS_VERSION }}
+          update-index: 'true'
+          packages: mcpp@${{ env.MCPP_VERSION }}
+
+      - name: Verify project tools (.xlings.json → mcpp)
         shell: bash
+        env:
+          XLINGS_EXECUTABLE: ${{ steps.xlings.outputs.path }}
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 --retry-all-errors \
-            https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \
-            | bash -s "$XLINGS_VERSION"
-          echo "$HOME/.xlings/subos/current/bin" >> "$GITHUB_PATH"
-
-      # The installer's parameter defaults to $env:XLINGS_VERSION, which is set
-      # by the job environment; `iex` therefore installs the pinned release.
-      - name: Install xlings
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          irm https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.ps1 | iex
-          "$env:USERPROFILE\.xlings\subos\current\bin" |
-            Out-File -Append -FilePath $env:GITHUB_PATH -Encoding utf8
-
-      # Only mcpp: the manifest's llvm pin is the generator's clang++, which
-      # the build legs never use (their toolchain comes from mcpp below).
-      - name: Install project tools (.xlings.json → mcpp)
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The CI pin and the repository pin must name the same tool build.
           grep -Fq "\"mcpp\": \"$MCPP_VERSION\"" .xlings.json
-          xlings update
-          xlings install -y "mcpp@$MCPP_VERSION"
-          mcpp --version | grep -Fq "$MCPP_VERSION"
+          mcpp --version | grep -F "$MCPP_VERSION"
+          echo "MCPP_VENDORED_XLINGS=$XLINGS_EXECUTABLE" >> "$GITHUB_ENV"
 
       - name: Install toolchain (${{ matrix.target.toolchain }})
         shell: bash
@@ -349,35 +335,31 @@ jobs:
           restore-keys: |
             mcpp-${{ matrix.os }}-${{ matrix.name }}-${{ matrix.arch }}-${{ matrix.toolchain }}${{ matrix.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-
 
-      - name: Install xlings
-        if: runner.os != 'Windows'
+      # Only mcpp: the manifest's llvm pin is the generator's clang++.
+      - name: Set up xlings and mcpp
+        id: xlings
+        uses: openxlings/setup-xlings@v1
+        with:
+          version: ${{ env.XLINGS_VERSION }}
+          update-index: 'true'
+          packages: mcpp@${{ env.MCPP_VERSION }}
+
+      - name: Verify project tools (.xlings.json → mcpp)
         shell: bash
+        env:
+          XLINGS_EXECUTABLE: ${{ steps.xlings.outputs.path }}
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 --retry-all-errors \
-            https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.sh \
-            | bash -s "$XLINGS_VERSION"
-          echo "$HOME/.xlings/subos/current/bin" >> "$GITHUB_PATH"
-
-      - name: Install xlings
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          irm https://raw.githubusercontent.com/openxlings/xlings/main/tools/other/quick_install.ps1 | iex
-          "$env:USERPROFILE\.xlings\subos\current\bin" |
-            Out-File -Append -FilePath $env:GITHUB_PATH -Encoding utf8
-
-      # Only mcpp: the manifest's llvm pin is the generator's clang++, which
-      # the build legs never use (their toolchain comes from mcpp below).
-      - name: Install project tools (.xlings.json → mcpp)
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The CI pin and the repository pin must name the same tool build.
           grep -Fq "\"mcpp\": \"$MCPP_VERSION\"" .xlings.json
-          xlings update
-          xlings install -y "mcpp@$MCPP_VERSION"
-          mcpp --version | grep -Fq "$MCPP_VERSION"
+          mcpp --version | grep -F "$MCPP_VERSION"
+          echo "MCPP_VENDORED_XLINGS=$XLINGS_EXECUTABLE" >> "$GITHUB_ENV"
+
+      # setup-xlings updates the xlings index; mcpp has its own cached
+      # package index. Refresh it so same-version recipe updates (such as
+      # compat.wolfssl's asio feature) are available even on a cache hit.
+      - name: Refresh mcpp package index
+        shell: bash
+        run: mcpp index update mcpplibs
 
       - name: Install toolchain (${{ matrix.toolchain }})
         shell: bash
@@ -403,6 +385,23 @@ jobs:
         shell: bash
         working-directory: examples
         run: mcpp run -p profiles --toolchain "${{ matrix.toolchain }}"
+
+      # Run the entire backend/diamond matrix, including the static ICU build,
+      # on the Linux x86_64 GCC leg. All legs exercise Asio default and
+      # OpenSSL, plus default Regex.
+      - name: Test Asio and Regex backend selection
+        if: matrix.name != 'linux-gcc' || matrix.arch != 'x86_64'
+        shell: bash
+        run: |
+          PY="$(command -v python3 || command -v python)"
+          "$PY" tools/ci/test_mutex_groups.py --toolchain "${{ matrix.toolchain }}" --case asio-default --case asio-openssl --case regex-default
+
+      - name: Test Asio and Regex feature mutex groups
+        if: matrix.name == 'linux-gcc' && matrix.arch == 'x86_64'
+        shell: bash
+        run: |
+          PY="$(command -v python3 || command -v python)"
+          "$PY" tools/ci/test_mutex_groups.py --toolchain "${{ matrix.toolchain }}"
 
       # examples/git-dep consumes the published `mwrap-<version>` tag, which
       # exists only after the first release. Until then the step reports a skip

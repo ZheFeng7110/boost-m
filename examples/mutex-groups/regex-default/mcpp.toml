@@ -1,0 +1,8 @@
+[package]
+name        = "boost-mutex-regex-default"
+version     = "0.1.0"
+description = "Consumer: regex default (backend-regex-none)"
+license     = "Apache-2.0"
+
+[dependencies]
+mcpplibs.mwrap.boost = { path = "../../..", features = ["regex"] }

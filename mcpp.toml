@@ -25,6 +25,7 @@
 namespace   = "mcpplibs.mwrap"
 name        = "boost"
 version     = "1.92.0"
+mcpp        = ">=2026.12.18.1"
 description = "Boost 1.92.0 C++23 named module wrapper — import mcpplibs.mwrap.boost.optional; API spelling unchanged"
 license     = "Apache-2.0"
 authors     = ["mcpp-community"]
@@ -670,12 +671,37 @@ all-modules = { implies = ["optional", "variant", "variant2", "any", "core", "co
   defines = ["BOOST_LOG_USE_SSSE3", "BOOST_LOG_USE_AVX2"]
   sources = ["upstream/boost/libs/log/src/dump_ssse3.cpp", "upstream/boost/libs/log/src/dump_avx2.cpp"]
   flags = [{ glob = "upstream/boost/libs/log/src/dump_ssse3.cpp", cxxflags = ["-mssse3"] }, { glob = "upstream/boost/libs/log/src/dump_avx2.cpp", cxxflags = ["-mavx2"] }]
-  implies = ["log"]
 [features.backend-log-ssse3]
   defines = ["BOOST_LOG_USE_SSSE3"]
   sources = ["upstream/boost/libs/log/src/dump_ssse3.cpp"]
   flags = [{ glob = "upstream/boost/libs/log/src/dump_ssse3.cpp", cxxflags = ["-mssse3"] }]
-  implies = ["log"]
+[features.backend-asio-none]
+  description = "Build Boost.Asio without SSL/TLS support (default)"
+[features.backend-asio-openssl]
+  description = "Use OpenSSL (compat.openssl) as the Boost.Asio SSL/TLS backend"
+  defines = ["BOOST_MWRAP_ASIO_SSL_OPENSSL"]
+[features.backend-asio-wolfssl]
+  description = "Use wolfSSL (compat.wolfssl) as the Boost.Asio SSL/TLS backend"
+  defines = ["BOOST_MWRAP_ASIO_SSL_WOLFSSL", "BOOST_ASIO_USE_WOLFSSL"]
+[features.backend-regex-none]
+  description = "Build Boost.Regex without external Unicode backend (default)"
+[features.backend-regex-icu]
+  description = "Enable Boost.Regex ICU Unicode support (u32regex via compat.icu)"
+  defines = ["BOOST_HAS_ICU"]
+[feature-deps.backend-asio-openssl]
+  compat.openssl = "3.5.10"
+[feature-deps.backend-asio-wolfssl]
+  compat.wolfssl = { version = "5.9.4", features = ["asio"] }
+[feature-deps.backend-regex-icu]
+  compat.icu = "78.3"
+[feature-mutex-groups.log.dump]
+  members = ["backend-log-avx2", "backend-log-ssse3"]
+[feature-mutex-groups.asio.backend]
+  members = ["backend-asio-none", "backend-asio-openssl", "backend-asio-wolfssl"]
+  default = "backend-asio-none"
+[feature-mutex-groups.regex.backend]
+  members = ["backend-regex-none", "backend-regex-icu"]
+  default = "backend-regex-none"
 # -- </gen-features> --
 
 # Per-OS TU exclusion: the feature sources glob both platform directories and
