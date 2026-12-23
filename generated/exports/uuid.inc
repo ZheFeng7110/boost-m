@@ -76,15 +76,27 @@ export namespace boost { namespace uuids { namespace detail {
   using boost::uuids::detail::is_constant_evaluated_cx;
   using boost::uuids::detail::is_constant_evaluated_rt;
   using boost::uuids::detail::left_rotate;
+#if defined(__SIZEOF_INT128__)
+  // boost/uuid/detail/endian.hpp declares load_*_u128 and store_*_u128 only under
+  // defined(__SIZEOF_INT128__); native MSVC does not provide __uint128_t.
   using boost::uuids::detail::load_big_u128;
+#endif
   using boost::uuids::detail::load_big_u16;
   using boost::uuids::detail::load_big_u32;
   using boost::uuids::detail::load_big_u64;
+#if defined(__SIZEOF_INT128__)
+  // boost/uuid/detail/endian.hpp declares load_*_u128 and store_*_u128 only under
+  // defined(__SIZEOF_INT128__); native MSVC does not provide __uint128_t.
   using boost::uuids::detail::load_little_u128;
+#endif
   using boost::uuids::detail::load_little_u16;
   using boost::uuids::detail::load_little_u32;
   using boost::uuids::detail::load_little_u64;
+#if defined(__SIZEOF_INT128__)
+  // boost/uuid/detail/endian.hpp declares load_*_u128 and store_*_u128 only under
+  // defined(__SIZEOF_INT128__); native MSVC does not provide __uint128_t.
   using boost::uuids::detail::load_native_u128;
+#endif
   using boost::uuids::detail::load_native_u16;
   using boost::uuids::detail::load_native_u32;
   using boost::uuids::detail::load_native_u64;
@@ -107,15 +119,27 @@ export namespace boost { namespace uuids { namespace detail {
   using boost::uuids::detail::simd_vector256;
   using boost::uuids::detail::simd_vector512;
 #endif
+#if defined(__SIZEOF_INT128__)
+  // boost/uuid/detail/endian.hpp declares load_*_u128 and store_*_u128 only under
+  // defined(__SIZEOF_INT128__); native MSVC does not provide __uint128_t.
   using boost::uuids::detail::store_big_u128;
+#endif
   using boost::uuids::detail::store_big_u16;
   using boost::uuids::detail::store_big_u32;
   using boost::uuids::detail::store_big_u64;
+#if defined(__SIZEOF_INT128__)
+  // boost/uuid/detail/endian.hpp declares load_*_u128 and store_*_u128 only under
+  // defined(__SIZEOF_INT128__); native MSVC does not provide __uint128_t.
   using boost::uuids::detail::store_little_u128;
+#endif
   using boost::uuids::detail::store_little_u16;
   using boost::uuids::detail::store_little_u32;
   using boost::uuids::detail::store_little_u64;
+#if defined(__SIZEOF_INT128__)
+  // boost/uuid/detail/endian.hpp declares load_*_u128 and store_*_u128 only under
+  // defined(__SIZEOF_INT128__); native MSVC does not provide __uint128_t.
   using boost::uuids::detail::store_native_u128;
+#endif
   using boost::uuids::detail::store_native_u16;
   using boost::uuids::detail::store_native_u32;
   using boost::uuids::detail::store_native_u64;

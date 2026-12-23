@@ -1,6 +1,7 @@
 // mcpplibs.mwrap.boost.utility — module facade over generated/exports/utility.inc
 // (hand-maintained; tools/gen_exports.py --check verifies its GMF include set)
 module;
+#include <boost/call_traits.hpp>
 #include <boost/compressed_pair.hpp>
 #include <boost/utility.hpp>
 #include <boost/utility/addressof.hpp>

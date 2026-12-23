@@ -16,7 +16,7 @@ Usage:
 import argparse
 import datetime
 import sys
-from pathlib import PurePosixPath, Path
+from pathlib import Path, PurePosixPath
 
 import gen_index
 import records as rc
@@ -37,7 +37,9 @@ def plan(root, years):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--year", help="archive this year only (it must be over)")
-    ap.add_argument("--dry-run", action="store_true", help="list the moves, change nothing")
+    ap.add_argument(
+        "--dry-run", action="store_true", help="list the moves, change nothing"
+    )
     ap.add_argument("--today", help=argparse.SUPPRESS)
     ap.add_argument("--root", type=Path, default=rc.ROOT, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
@@ -49,7 +51,11 @@ def main(argv=None):
             ap.error(f"{args.year} is not over; only past years are archived")
         years = {args.year}
     else:
-        years = {r.date[:4] for r in rc.collect(args.root) if r.date and r.date[:4] < this_year}
+        years = {
+            r.date[:4]
+            for r in rc.collect(args.root)
+            if r.date and r.date[:4] < this_year
+        }
 
     moves, kept = plan(args.root, years)
     for r in kept:

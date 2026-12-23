@@ -12,22 +12,17 @@ namespace exists only for the macro mappings described below.
 ## 1. Dependency declaration
 
 ```toml
-# The default feature set (51-library closure)
+# The libraries you import (their `implies` closure comes along)
 [dependencies]
-mcpplibs.mwrap.boost = "1.92.0"
-
-# A specific set; default-features = false stops this edge from also pulling
-# the default closure in
-[dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["optional", "json"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["optional", "json"] }
 
 # Everything with a module interface
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["all-modules"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["all-modules"] }
 
 # From the repository at the immutable release tag
 [dependencies]
-mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.92.0", default-features = false, features = ["optional"] }
+mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.92.0", features = ["optional"] }
 ```
 
 Version scheme: the first mwrap release is the upstream version, `1.92.0`. A
@@ -86,6 +81,11 @@ Some libraries are consumed by header only. They have no module and no feature.
 | Macro APIs | `preprocessor`, `mpl`, `fusion`, `proto`, `spirit`, `xpressive`, `typeof`, `vmd`, `phoenix`, `parameter`, `metaparse`, `function_types`, `tti`, `local_function`, `msm`, `foreach` | The public surface is a macro family; a named module cannot export macros |
 | Compiler/defect fallbacks | `predef`, `static_assert`, `exception`, `describe`, `openmethod`, `scope_exit` | Macro-body API, a keyword module name, include+import ODR conflicts, or gcc CMI pendings bugs |
 
+Some modules export a few names of these libraries (`boost::mpl::lambda`,
+`boost::parameter::keyword`) because their own signatures mention them. Which
+module does is not an interface to rely on: a program that spells such a name
+includes the library's header.
+
 `static_assert` cannot be a module at all: its name is a C++ keyword, so
 `export module ...boost.static_assert;` is invalid. `boost/exception/all.hpp`
 must be included by consumers: gcc 16.1 fails to load the module's pendings in
@@ -98,7 +98,7 @@ interface. Enable the feature and include the upstream headers:
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["log"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["log"] }
 ```
 
 ```cpp
@@ -166,38 +166,68 @@ spelling, so feature `type-traits` enables `mcpplibs.mwrap.boost.type_traits`.
 
 | Feature | Effect |
 |---|---|
-| `default` | 51-library closure (see below) |
 | `all-modules` | All 118 module entries (117 library interfaces + `macros`); not `log`, not `unit-test-framework` |
 | `macros`, `version` | The mapping module and its thin re-export |
 | `backend-log-avx2`, `backend-log-ssse3` | Build-time Boost.Log dump implementation, x86_64 only, one per axis |
+| `backend-asio-none`, `backend-asio-openssl`, `backend-asio-wolfssl` | Asio SSL/TLS backend, no SSL/TLS by default |
+| `backend-regex-none`, `backend-regex-icu` | Regex Unicode backend, no ICU by default |
 
-The default closure is closed over the module import edges:
-`optional variant variant2 any core container-hash mp11 type-traits algorithm
-iterator range io endian tuple system filesystem regex thread chrono json array
-assert bind compat concept-check config conversion dynamic-bitset function
-functional integer intrusive lambda lexical-cast move multi-array ratio
-smart-ptr throw-exception tokenizer type-index units utility winapi atomic
-container date-time math random serialization numeric version macros`.
-
-Features are additive across dependency edges. `default-features = false` on one
-edge only closes the default set that edge would have requested: another edge may
-request defaults again, and explicit features always activate. Enabling a feature
-adds its `implies` closure, so selecting one library pulls exactly what its
-interface imports.
+Library features are additive across dependency edges. Enabling a feature adds its `implies` closure, so
+selecting one library pulls exactly what its interface imports. Backend mutex groups select one member
+when their parent library feature is active and a member is requested or a default is declared.
 
 ### 4.1 Build-time profiles
 
 `backend-log-avx2` / `backend-log-ssse3` compile Boost.Log's AVX2/SSSE3 dump TUs
 with per-TU `-mavx2` / `-mssse3` and the package-side dispatch macros. The base
 build deliberately excludes those TUs (unconditional `<immintrin.h>` breaks
-non-x86 targets). Both are x86_64-gated and mutually exclusive on the same axis;
-`build.mcpp` refuses the other architecture and a second profile on the axis with
-a diagnostic naming the features.
+non-x86 targets). The optional `log.dump` mutex group is gated by `log`. Without a member
+request the base dump implementation is used. mcpp rejects conflicting member
+requests during resolution, and `build.mcpp` restricts both members to x86_64.
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, backend = "log-avx2" }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["log"], backend = "log-avx2" }
 ```
+
+### 4.2 Asio and Regex backend selection
+
+Requires mcpp **2026.12.18.1** or newer. The `asio.backend` and `regex.backend`
+mutex groups activate when `asio` or `regex` is selected, including through
+another library's `implies` closure.
+
+| Group | Default | Alternative | Dependency |
+|---|---|---|---|
+| `asio.backend` | `backend-asio-none` | `backend-asio-openssl`, `backend-asio-wolfssl` | `compat.openssl` 3.5.10 or `compat.wolfssl` 5.9.4 with `asio` |
+| `regex.backend` | `backend-regex-none` | `backend-regex-icu` | `compat.icu` 78.3 when selected |
+
+The default Asio backend has no TLS dependency. Explicitly select OpenSSL or
+wolfSSL to enable TLS. Both TLS backends export `boost::asio::ssl` from the
+Asio module. The ICU backend additionally exports `boost::u32regex`, `make_u32regex`, Unicode
+matching, searching, replacement and iterators from the Regex module. The
+`compat.icu` package builds ICU statically with the consumer toolchain and embeds
+its Unicode data.
+
+```toml
+[dependencies]
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["asio", "regex", "backend-asio-wolfssl", "backend-regex-icu"] }
+```
+
+For a single backend, `backend = "asio-wolfssl"` or `backend = "regex-icu"`
+is shorthand for the corresponding feature. A member request requires its
+parent feature to be active. An explicit choice replaces the group default
+and its dependencies. Conflicting choices across dependencies are rejected
+during resolution. The root can arbitrate with `override = true` on its
+dependency declaration, or use a transitive decision as shown below.
+
+```toml
+[decisions."mcpplibs.mwrap.boost"]
+features = ["backend-asio-openssl", "backend-regex-none"]
+```
+
+Use `mcpp why features` to inspect group choices and their sources. The
+consumer examples under `examples/mutex-groups/` exercise backend selection,
+transitive activation, conflicts and root arbitration.
 
 ## 5. Platforms, ABI and runtime
 
@@ -298,14 +328,14 @@ immutable; this is a new identity, not a rename.
 
 ## 8. Toolchain pin and tests
 
-The tested build tool is pinned in `.xlings.json` (`mcpp 2026.11.27.1`); CI runs
+The tested build tool is pinned in `.xlings.json` (`mcpp 2026.12.18.1`); CI runs
 the same pin on every leg. Generation (regenerating export lists or auditing
 headers) additionally needs the clang++ 23.1.3 pinned in `.xlings.json` and the
 pinned MinGW sysroot under `tools/`; ordinary consumers only use the committed
 generated files.
 
 ```sh
-mcpp build                      # default feature closure
+mcpp build --features optional  # build the selected features
 mcpp test                       # every tests/*.cpp as its own program
 mcpp test optional              # one test by pattern
 mcpp test --features unit-test-framework   # compiled Boost.Test form

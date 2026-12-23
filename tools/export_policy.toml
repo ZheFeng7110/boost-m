@@ -9,6 +9,8 @@
 #   [<lib>]
 #   gmf               = exact GMF/bundle include set (paths below upstream/boost)
 #   defines           = extra -D macros of the bundle (must match the .cppm GMF)
+#   facade-conditional-includes = #if condition -> additional GMF headers
+#                     supplied only when an optional backend is enabled
 #   inline-namespaces = inline namespaces whose members are exported through
 #                       the enclosing namespace (macro-selected inline names)
 #   add               = names no collector reaches that consumers need
@@ -17,8 +19,18 @@
 #                     reason = "...", else = ["<line>", ...] (optional)
 #   [[<lib>.drop]]    names = [...], reason = "..."
 #   [[<lib>.extra]]   namespace = "boost", lines = [...], reason = "..."
+#                     if = "<condition>" (optional)
 #                     (namespace = "" exports into the global namespace)
+#   [[<lib>.republish]] namespace = "boost::dll::fs", reason = "...",
+#                     if = "<condition>" (optional) — the namespace holds
+#                     `using namespace <target>;` for a namespace another
+#                     target library owns; every name that library exports
+#                     directly in <target> is re-exported through it
 #   [<lib>.deps]      add = [...], remove = [...], reason = "..."
+#   [[unreachable]]   reason = "...", names = {"<name>" = ["<lib>", ...]} —
+#                     names importers of those modules could once spell and no
+#                     longer can; tools/ci/check_reachable.py requires an entry
+#                     for each and rejects one for a name the module reaches
 #
 # A `names` entry with `::` matches one qualified name exactly; a bare
 # identifier matches any `::` segment of an exported name.
@@ -443,13 +455,171 @@ it when it is processed before poly_collection.
 """
 names = ["boost::mpl::item_by_order_impl"]
 
+[[type_erasure.guard]]
+if = "defined(BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS)"
+reason = """
+Declared only under BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS in
+boost/type_erasure/any.hpp, which patches/type_erasure.patch disables on native
+MSVC to avoid an IFC serializer ICE (C1001, msc1.cpp:1678) on the mutual CRTP
+cycle any -> any_constructor_control<any_constructor_impl> -> compute_bases<any>.
+"""
+names = [
+    "boost::type_erasure::any_constructor_control",
+    "boost::type_erasure::any_constructor_impl",
+    "boost::type_erasure::detail::empty",
+    "boost::type_erasure::detail::has_constructor",
+    "boost::type_erasure::detail::has_copy_constructor",
+    "boost::type_erasure::detail::has_move_constructor",
+    "boost::type_erasure::detail::has_mutable_copy_constructor",
+    "boost::type_erasure::detail::is_any_arg",
+    "boost::type_erasure::detail::is_binding_arg",
+    "boost::type_erasure::detail::is_static_binding_arg",
+    "boost::type_erasure::detail::safe_concept_of",
+    "boost::type_erasure::detail::safe_placeholder_of",
+    "boost::type_erasure::detail::safe_placeholder_t",
+]
+
+[functional.deps]
+# boost::overloaded_function takes its targets as boost::function
+# (overloaded_function_detail::base's constructor parameter). The classes that
+# spell it are partial specializations and the include sits in the library's
+# own detail/ headers, so neither the signature closure nor the include edges
+# see it; upstream's CMake links Boost::function.
+add = ["function"]
+
+[variant.deps]
+# boost/variant/detail/initializer.hpp uses boost::call_traits, which
+# Boost.Utility owns; the include sits in the library's own detail/ headers,
+# which the include edges do not read. Upstream's CMake links Boost::utility.
+add = ["utility"]
+
+[property_tree.deps]
+# boost::property_tree::basic_ptree stores children in a Boost.MultiIndex
+# container whose bidir_node_iterator relies on ADL finding
+# boost::multi_index::detail::operator== (exported by boost.multi_index).
+add = ["multi_index"]
+
 [version.deps]
 # Hand-written module (src/version.cppm): the thin entry re-exports the macro
 # mapping module, where the constants live (one export owner).
 add = ["macros"]
 
 # --------------------------------------------------------------------------
+# accumulators
+
+[[accumulators.skip-directive]]
+namespace = "boost::numeric::functional"
+reason = '''
+boost/accumulators/numeric/functional_fwd.hpp declares namespace
+boost::numeric::operators "for using directives" and pulls it into
+numeric::functional with `using namespace operators;`, so the functional
+objects find the std::vector / std::valarray / std::complex operator overloads
+unqualified. The operators' public spelling is boost::numeric::operators (a
+user writes their own `using namespace boost::numeric::operators;`); no Boost
+header, test or example names one as numeric::functional::X.
+'''
+
+[[accumulators.skip-directive]]
+namespace = "boost::accumulators::impl"
+reason = '''
+boost/accumulators/accumulators_fwd.hpp opens `namespace impl { using
+namespace numeric::operators; }` for the same reason as numeric::functional:
+the accumulator implementations apply the numeric operators unqualified.
+accumulators::impl::X is spelled upstream only for impl's own accumulator
+templates, which are exported directly; none goes through the directive.
+'''
+
+# --------------------------------------------------------------------------
+# algorithm
+
+[[algorithm.guard]]
+if = "!defined(BOOST_NO_CXX11)"
+reason = '''
+boost/algorithm/string/classification.hpp declares is_blank only under
+!defined(BOOST_NO_CXX11) (which Boost.Config defines on MSVC via
+BOOST_NO_COMPLETE_VALUE_INITIALIZATION -> BOOST_NO_CXX03 -> BOOST_NO_CXX11).
+'''
+names = [
+    "boost::is_blank",
+    "boost::algorithm::is_blank",
+]
+
+# --------------------------------------------------------------------------
+# regex
+
+[regex]
+facade-conditional-includes = { "defined(MCPP_FEATURE_BACKEND_REGEX_ICU)" = ["boost/regex/icu.hpp"] }
+
+[[regex.extra]]
+namespace = "boost"
+if = "defined(MCPP_FEATURE_BACKEND_REGEX_ICU)"
+reason = "The optional ICU backend declares these names outside the baseline AST bundle."
+lines = [
+    "using boost::icu_regex_traits;",
+    "using boost::u32regex;",
+    "using boost::u32match;",
+    "using boost::u16match;",
+    "using boost::make_u32regex;",
+    "using boost::u32regex_match;",
+    "using boost::u32regex_search;",
+    "using boost::u32regex_replace;",
+    "using boost::u32regex_iterator;",
+    "using boost::utf8regex_iterator;",
+    "using boost::utf16regex_iterator;",
+    "using boost::utf32regex_iterator;",
+    "using boost::u32regex_token_iterator;",
+    "using boost::utf8regex_token_iterator;",
+    "using boost::utf16regex_token_iterator;",
+    "using boost::utf32regex_token_iterator;",
+    "using boost::make_u32regex_iterator;",
+    "using boost::make_u32regex_token_iterator;",
+]
+
+# --------------------------------------------------------------------------
 # asio
+
+[asio]
+# The baseline AST bundle does not load a TLS provider.
+facade-conditional-includes = { "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)" = ["boost/asio/ssl.hpp"] }
+
+[[asio.extra]]
+namespace = "boost::asio::ssl"
+if = "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)"
+reason = "The optional SSL/TLS backend declares these names outside the baseline AST bundle."
+lines = [
+    "using boost::asio::ssl::context_base;",
+    "using boost::asio::ssl::host_name_verification;",
+    "using boost::asio::ssl::verify_context;",
+    "using boost::asio::ssl::verify_mode;",
+    "using boost::asio::ssl::verify_none;",
+    "using boost::asio::ssl::verify_peer;",
+    "using boost::asio::ssl::verify_fail_if_no_peer_cert;",
+    "using boost::asio::ssl::verify_client_once;",
+]
+
+[[asio.extra]]
+namespace = "boost::asio::ssl::error"
+if = "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)"
+reason = "The optional SSL/TLS backend declares these names outside the baseline AST bundle."
+lines = [
+    "using boost::asio::ssl::error::stream_errors;",
+    "using boost::asio::ssl::error::stream_truncated;",
+    "using boost::asio::ssl::error::unspecified_system_error;",
+    "using boost::asio::ssl::error::unexpected_result;",
+    "using boost::asio::ssl::error::make_error_code;",
+    "using boost::asio::ssl::error::get_stream_category;",
+    "using boost::asio::ssl::error::stream_category;",
+]
+
+[[asio.extra]]
+namespace = "boost::asio::error"
+if = "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)"
+reason = "The optional SSL/TLS backend declares these names outside the baseline AST bundle."
+lines = [
+    "using boost::asio::error::ssl_errors;",
+    "using boost::asio::error::get_ssl_category;",
+    "using boost::asio::error::ssl_category;",
+]
 
 [[asio.extra]]
 namespace = "boost::asio::stream_errc"
@@ -634,11 +804,12 @@ lines = [
 [[bloom.guard]]
 if = "defined(BOOST_BLOOM_SSE2)"
 reason = '''
-M9 platform guard: m128ix2 is the SSE2 branch of fast_multiblock32
-(detail/sse2.hpp, __SSE2__); absent on arm64 (NEON branch).
+M9 platform guard: m128ix2 and mm_testc_si128 are the SSE2 branch of
+fast_multiblock32 (detail/sse2.hpp, __SSE2__); absent on arm64 (NEON branch).
 '''
 names = [
     "boost::bloom::detail::m128ix2",
+    "boost::bloom::detail::mm_testc_si128",
 ]
 
 # --------------------------------------------------------------------------
@@ -684,6 +855,16 @@ lines = [
     "using boost::asio::this_coro::reset_cancellation_state;",
     "using boost::asio::this_coro::throw_if_cancelled;",
 ]
+
+[[cobalt.skip-directive]]
+namespace = "boost::cobalt::this_coro"
+reason = '''
+`using namespace asio::this_coro;` is a public spelling
+(cobalt::this_coro::executor). The [[cobalt.extra]] for this namespace
+re-declares the names, following the documented outline of
+boost/cobalt/this_coro.hpp; the generator does not follow the directive
+itself.
+'''
 
 [[cobalt.guard]]
 if = "defined(IPPROTO_SCTP)"
@@ -799,6 +980,60 @@ names = [
 ]
 
 # --------------------------------------------------------------------------
+# concept_check
+
+[[concept_check.guard]]
+if = "!defined(BOOST_MSVC)"
+reason = '''
+Under BOOST_MSVC, boost/concept/assert.hpp includes boost/concept/detail/msvc.hpp
+instead of general.hpp, which defines BOOST_CONCEPT_CHECK_MSVC_DWA2006429_HPP
+(sharing the include guard of boost/concept_check/general.hpp), so these
+general-branch symbols are not declared.
+'''
+names = [
+    "boost::concept_check_",
+    "boost::concept_check_failed",
+    "boost::constraint_check",
+    "boost::constraint_check_failed",
+    "boost::concept_checking::has_constraints",
+    "boost::concept_checking::has_constraints_",
+    "boost::concept_checking::instantiate",
+    "boost::concept_checking::no",
+    "boost::concept_checking::wrap_constraints",
+    "boost::concept_checking::yes",
+    "boost::concepts::constraint",
+]
+
+[[concept_check.guard]]
+if = "!defined(BOOST_MSVC)"
+reason = '''
+Under BOOST_MSVC, boost/concept/assert.hpp includes boost/concept/detail/msvc.hpp
+which declares check, require and require_ instead of requirement and requirement_.
+'''
+names = [
+    "boost::concepts::requirement",
+    "boost::concepts::requirement_",
+]
+else = [
+    "using boost::concepts::check;",
+    "using boost::concepts::require;",
+    "using boost::concepts::require_;",
+]
+
+[[concept_check.guard]]
+if = "!defined(BOOST_MSVC)"
+reason = '''
+Under BOOST_MSVC, boost/concept/detail/msvc.hpp declares
+boost::concepts::detail::constraint instead of instantiate.
+'''
+names = [
+    "boost::concepts::detail::instantiate",
+]
+else = [
+    "using boost::concepts::detail::constraint;",
+]
+
+# --------------------------------------------------------------------------
 # container
 
 [[container.guard]]
@@ -821,6 +1056,22 @@ names = [
     "::SleepEx",
     "boost::container_winapi::BOOL_",
     "boost::container_winapi::DWORD_",
+]
+
+# --------------------------------------------------------------------------
+# convert
+
+[[convert.guard]]
+if = "defined(BOOST_PARAMETER_CAN_USE_MP11) && !BOOST_WORKAROUND(BOOST_MSVC, >= 1910)"
+reason = '''
+boost/parameter/aux_/tag.hpp declares tag_if_lvalue_reference, tag_if_otherwise
+and tag_if_scalar only in its MP11 branch, which upstream disables on
+MSVC >= 1910 (falling back to the perfect-forwarding MPL branch).
+'''
+names = [
+    "boost::parameter::aux::tag_if_lvalue_reference",
+    "boost::parameter::aux::tag_if_otherwise",
+    "boost::parameter::aux::tag_if_scalar",
 ]
 
 # --------------------------------------------------------------------------
@@ -980,16 +1231,26 @@ names = [
     "boost::dll::experimental::demangle_symbol",
 ]
 
+[[dll.republish]]
+namespace = "boost::dll::fs"
+if = "!defined(BOOST_DLL_USE_STD_FS)"
+reason = '''
+boost/dll/config.hpp spells boost::dll::fs as `using namespace
+boost::filesystem;`, and an importer never sees a using-directive: the
+examples and the API (dll::fs::path, program_location's return type) name
+dll::fs::path, fs::is_regular_file, fs::recursive_directory_iterator. Every
+name the filesystem module exports directly in boost::filesystem is
+re-exported through boost::dll::fs, so the spelling follows Boost.Filesystem.
+error_code / system_error are using-declarations upstream and exported
+already.
+'''
+
 [[dll.extra]]
 namespace = "boost::dll::fs"
 reason = '''
-boost/dll/config.hpp spells boost::dll::fs as `using namespace
-boost::filesystem;` (std::filesystem with BOOST_DLL_USE_STD_FS), and an
-importer never sees a using-directive: the examples and the API (dll::fs::path,
-program_location's return type) name dll::fs::path, fs::is_regular_file,
-fs::recursive_directory_iterator. The filesystem names the documentation uses
-are re-declared here (error_code / system_error are using-declarations
-upstream and exported already).
+With BOOST_DLL_USE_STD_FS, boost/dll/config.hpp's directive names
+std::filesystem instead: a fixed standard surface, listed here in full
+(path's operators, swap and hash_value are found by ADL).
 '''
 lines = [
     "#if defined(BOOST_DLL_USE_STD_FS)",
@@ -999,67 +1260,54 @@ lines = [
     "using ::std::filesystem::directory_iterator;",
     "using ::std::filesystem::recursive_directory_iterator;",
     "using ::std::filesystem::file_status;",
+    "using ::std::filesystem::space_info;",
     "using ::std::filesystem::file_type;",
     "using ::std::filesystem::perms;",
+    "using ::std::filesystem::perm_options;",
     "using ::std::filesystem::copy_options;",
-    "using ::std::filesystem::space_info;",
+    "using ::std::filesystem::directory_options;",
+    "using ::std::filesystem::file_time_type;",
+    "using ::std::filesystem::begin;",
+    "using ::std::filesystem::end;",
     "using ::std::filesystem::absolute;",
     "using ::std::filesystem::canonical;",
     "using ::std::filesystem::copy;",
     "using ::std::filesystem::copy_file;",
+    "using ::std::filesystem::copy_symlink;",
     "using ::std::filesystem::create_directories;",
     "using ::std::filesystem::create_directory;",
+    "using ::std::filesystem::create_directory_symlink;",
+    "using ::std::filesystem::create_hard_link;",
+    "using ::std::filesystem::create_symlink;",
     "using ::std::filesystem::current_path;",
     "using ::std::filesystem::equivalent;",
     "using ::std::filesystem::exists;",
     "using ::std::filesystem::file_size;",
+    "using ::std::filesystem::hard_link_count;",
+    "using ::std::filesystem::is_block_file;",
+    "using ::std::filesystem::is_character_file;",
     "using ::std::filesystem::is_directory;",
     "using ::std::filesystem::is_empty;",
+    "using ::std::filesystem::is_fifo;",
+    "using ::std::filesystem::is_other;",
     "using ::std::filesystem::is_regular_file;",
+    "using ::std::filesystem::is_socket;",
     "using ::std::filesystem::is_symlink;",
     "using ::std::filesystem::last_write_time;",
+    "using ::std::filesystem::permissions;",
+    "using ::std::filesystem::proximate;",
     "using ::std::filesystem::read_symlink;",
     "using ::std::filesystem::relative;",
     "using ::std::filesystem::remove;",
     "using ::std::filesystem::remove_all;",
     "using ::std::filesystem::rename;",
+    "using ::std::filesystem::resize_file;",
+    "using ::std::filesystem::space;",
     "using ::std::filesystem::status;",
+    "using ::std::filesystem::status_known;",
+    "using ::std::filesystem::symlink_status;",
     "using ::std::filesystem::temp_directory_path;",
     "using ::std::filesystem::weakly_canonical;",
-    "#else",
-    "using ::boost::filesystem::path;",
-    "using ::boost::filesystem::filesystem_error;",
-    "using ::boost::filesystem::directory_entry;",
-    "using ::boost::filesystem::directory_iterator;",
-    "using ::boost::filesystem::recursive_directory_iterator;",
-    "using ::boost::filesystem::file_status;",
-    "using ::boost::filesystem::file_type;",
-    "using ::boost::filesystem::perms;",
-    "using ::boost::filesystem::copy_options;",
-    "using ::boost::filesystem::space_info;",
-    "using ::boost::filesystem::absolute;",
-    "using ::boost::filesystem::canonical;",
-    "using ::boost::filesystem::copy;",
-    "using ::boost::filesystem::copy_file;",
-    "using ::boost::filesystem::create_directories;",
-    "using ::boost::filesystem::create_directory;",
-    "using ::boost::filesystem::current_path;",
-    "using ::boost::filesystem::equivalent;",
-    "using ::boost::filesystem::exists;",
-    "using ::boost::filesystem::file_size;",
-    "using ::boost::filesystem::is_directory;",
-    "using ::boost::filesystem::is_empty;",
-    "using ::boost::filesystem::is_regular_file;",
-    "using ::boost::filesystem::is_symlink;",
-    "using ::boost::filesystem::last_write_time;",
-    "using ::boost::filesystem::read_symlink;",
-    "using ::boost::filesystem::relative;",
-    "using ::boost::filesystem::remove;",
-    "using ::boost::filesystem::remove_all;",
-    "using ::boost::filesystem::rename;",
-    "using ::boost::filesystem::status;",
-    "using ::boost::filesystem::temp_directory_path;",
-    "using ::boost::filesystem::weakly_canonical;",
     "#endif",
 ]
 
@@ -1113,6 +1361,23 @@ matching).
 '''
 names = [
     "boost::proto::detail::template_arity_impl2",
+]
+
+# --------------------------------------------------------------------------
+# hana
+
+[[hana.guard]]
+if = "defined(BOOST_HANA_CONFIG_CLANG) || defined(BOOST_HANA_CONFIG_GCC)"
+reason = '''
+boost/hana/experimental/type_name.hpp #errors outside BOOST_HANA_CONFIG_CLANG
+and BOOST_HANA_CONFIG_GCC (no MSVC support); src/hana.cppm guards its include
+under the same condition.
+'''
+names = [
+    "boost::hana::experimental::type_name",
+    "boost::hana::experimental::detail::cstring",
+    "boost::hana::experimental::detail::type_name_impl1",
+    "boost::hana::experimental::detail::type_name_impl2",
 ]
 
 # --------------------------------------------------------------------------
@@ -1187,6 +1452,29 @@ placeholders.hpp (MSVC 2017 ICE on ++/-- constexpr).
 names = [
     "boost::hof::operators::increment",
 ]
+
+# --------------------------------------------------------------------------
+# icl
+
+[[icl.skip-directive]]
+namespace = "boost::icl::Interval_Set"
+reason = '''
+boost/icl/detail/interval_set_algo.hpp opens `namespace Interval_Set { using
+namespace segmental; }`: the algorithm namespace behind the interval_set
+functions of boost/icl/concept/ uses icl::segmental's helpers unqualified.
+Interval_Set::X is spelled only inside icl's own headers and only for
+Interval_Set's own templates, which are exported directly; the segmental names
+keep their spelling boost::icl::segmental::X.
+'''
+
+[[icl.skip-directive]]
+namespace = "boost::icl::Interval_Map"
+reason = '''
+boost/icl/detail/interval_map_algo.hpp: the interval_map counterpart of
+Interval_Set (`namespace Interval_Map { using namespace segmental; }`), with
+the same reasoning: an implementation namespace, spelled only inside icl's
+headers and only for its own members.
+'''
 
 # --------------------------------------------------------------------------
 # interprocess
@@ -1381,6 +1669,9 @@ names = [
     "boost::interprocess::winapi::win32_find_data_w",
     "boost::interprocess::winapi::winapi_traits",
     "boost::interprocess::winapi::write_file",
+    "boost::interprocess::winapi::hkey_local_machine",
+    "boost::interprocess::winapi::invalid_handle_value",
+    "boost::interprocess::winapi::key_query_value",
 ]
 
 [[interprocess.guard]]
@@ -1517,6 +1808,23 @@ lines = [
 # math
 
 [[math.guard]]
+if = "!defined(BOOST_MSVC)"
+reason = '''
+Under BOOST_MSVC, patches/math.patch moves lanczos_smoothing.hpp and
+finite_difference.hpp detail helpers to boost::math::differentiation::diff_detail
+to avoid C2872 ambiguity with inline namespace autodiff_v1::detail.
+'''
+names = [
+    "boost::math::differentiation::detail::acceleration_filter",
+    "boost::math::differentiation::detail::boundary_velocity_filter",
+    "boost::math::differentiation::detail::discrete_legendre",
+    "boost::math::differentiation::detail::fd_tag",
+    "boost::math::differentiation::detail::finite_difference_derivative",
+    "boost::math::differentiation::detail::interior_velocity_filter",
+    "boost::math::differentiation::detail::make_xph_representable",
+]
+
+[[math.guard]]
 if = "LDBL_MANT_DIG == 64 && LDBL_MAX_EXP == 16384"
 reason = '''
 M11 platform guard: cstdfloat_types.hpp declares the 80-bit long-double
@@ -1578,6 +1886,20 @@ names = [
 
 # --------------------------------------------------------------------------
 # multiprecision
+
+[[multiprecision.skip-directive]]
+namespace = "boost::serialization::cpp_int_detail"
+reason = '''
+boost/multiprecision/cpp_int/serialize.hpp opens `namespace cpp_int_detail {
+using namespace boost::multiprecision; using namespace
+boost::multiprecision::backends; }` so its do_serialize helpers can name
+cpp_int_backend and number unqualified. The public entry point is the
+boost::serialization::serialize overload (exported), found by
+Boost.Serialization; upstream spells cpp_int_detail::X only for the helpers
+declared there (do_serialize, is_binary_archive, exported directly). Following
+the directive would re-spell all of multiprecision under
+boost::serialization::cpp_int_detail (355 names before #1).
+'''
 
 [[multiprecision.guard]]
 if = "defined(BOOST_HAS_INT128)"
@@ -1728,6 +2050,19 @@ names = [
 # --------------------------------------------------------------------------
 # numeric
 
+[[numeric.skip-directive]]
+namespace = "boost::numeric::ublas::detail"
+reason = '''
+boost/numeric/ublas/matrix.hpp and triangular.hpp open `namespace detail {
+using namespace boost::numeric::ublas; }` so the matrix_resize_preserve
+helpers can name uBLAS types unqualified. It is not a public spelling: every
+ublas::detail::X in Boost's headers, macros, tests and examples names a member
+declared in ublas::detail (tensor_expression, retrieve_extents, recursive::mtv,
+...), exported directly. Following the directive would re-spell all of
+boost::numeric::ublas under detail (356 names, reachable from 15 modules,
+before #1).
+'''
+
 [[numeric.guard]]
 if = "!defined(NDEBUG) && !defined(BOOST_UBLAS_NDEBUG)"
 reason = '''
@@ -1763,6 +2098,16 @@ names = [
 
 # --------------------------------------------------------------------------
 # poly_collection
+
+[[poly_collection.skip-directive]]
+namespace = "boost::poly_collection::common_impl"
+reason = '''
+boost/poly_collection/detail/poly_collection.hpp opens `namespace common_impl
+{ using namespace detail; }` for its own implementation. common_impl is the
+base of base_collection / function_collection / any_collection /
+variant_collection, which are exported under boost::poly_collection; upstream
+spells common_impl::X only for common_impl::poly_collection itself.
+'''
 
 [[poly_collection.guard]]
 if = "defined(__GNUC__)"
@@ -2301,6 +2646,19 @@ names = [  # any :: segment
 # --------------------------------------------------------------------------
 # sort
 
+[[sort.skip-directive]]
+namespace = "boost::sort::blk_detail"
+reason = '''
+boost/sort/block_indirect_sort/blk_detail/block.hpp opens `namespace
+blk_detail { using namespace boost::sort::common; }`: the implementation of
+block_indirect_sort uses the common range / stack helpers unqualified. The
+public entry point is boost::sort::block_indirect_sort; upstream spells
+blk_detail::X only for blk_detail's own templates (exported directly), and the
+common helpers keep their spelling boost::sort::common::X. Following the
+directive would re-spell boost::sort::common under blk_detail (55 names before
+#1).
+'''
+
 [sort.facade]
 omit-imports = ["range"]
 reason = '''
@@ -2492,6 +2850,83 @@ names = [
 ]
 
 # --------------------------------------------------------------------------
+# type_traits
+
+[[type_traits.guard]]
+if = "!defined(BOOST_IS_NOTHROW_MOVE_ASSIGN)"
+reason = '''
+boost/type_traits/is_nothrow_move_assignable.hpp takes the
+BOOST_IS_NOTHROW_MOVE_ASSIGN intrinsic branch on MSVC and does not declare
+this helper.
+'''
+names = [
+    "boost::detail::false_or_cpp11_noexcept_move_assignable",
+]
+
+[[type_traits.guard]]
+if = "!defined(BOOST_IS_NOTHROW_MOVE_CONSTRUCT)"
+reason = '''
+boost/type_traits/is_nothrow_move_constructible.hpp takes the
+BOOST_IS_NOTHROW_MOVE_CONSTRUCT intrinsic branch on MSVC and does not declare
+this helper.
+'''
+names = [
+    "boost::detail::false_or_cpp11_noexcept_move_constructible",
+]
+
+[[type_traits.guard]]
+if = "!defined(BOOST_MSVC) && !defined(BOOST_MPL_CFG_NO_ADL_BARRIER_NAMESPACE)"
+reason = '''
+boost/type_traits/integral_constant.hpp declares bool_, integral_c and
+integral_c_tag directly in boost::mpl under BOOST_MSVC or
+BOOST_MPL_CFG_NO_ADL_BARRIER_NAMESPACE (no ::mpl_ barrier namespace).
+'''
+names = [
+    "::mpl_::bool_",
+    "::mpl_::integral_c",
+    "::mpl_::integral_c_tag",
+]
+else = [
+    "using boost::mpl::bool_;",
+    "using boost::mpl::integral_c;",
+    "using boost::mpl::integral_c_tag;",
+]
+
+[[type_traits.guard]]
+if = "(defined(__GNUC__) || defined(__clang__)) && !defined(BOOST_TT_DISABLE_INTRINSICS)"
+reason = '''
+boost/type_traits/type_with_alignment.hpp declares a2 and a4 only in the
+GCC/Clang __attribute__((aligned)) branch; the MSVC branch starts at a8.
+'''
+names = [
+    "boost::tt_align_ns::a2",
+    "boost::tt_align_ns::a4",
+]
+
+[[type_traits.guard]]
+if = "!defined(BOOST_MSVC)"
+reason = '''
+boost/type_traits/integral_promotion.hpp declares sized_type_for_promotion
+only under !defined(BOOST_MSVC).
+'''
+names = [
+    "boost::type_traits::detail::sized_type_for_promotion",
+]
+
+# --------------------------------------------------------------------------
+# units
+
+[[units.guard]]
+if = "!defined(BOOST_UNITS_NO_PASCAL)"
+reason = '''
+boost/units/systems/si/pressure.hpp defines BOOST_UNITS_NO_PASCAL under
+BOOST_MSVC and omits boost::units::si::pascal.
+'''
+names = [
+    "boost::units::si::pascal",
+]
+
+# --------------------------------------------------------------------------
 # url
 
 [[url.guard]]
@@ -2530,6 +2965,21 @@ names = [  # any :: segment
     "to_chars_simd_char_constants",
     "to_chars_simd_constants",
     "to_chars_simd_core",
+]
+
+[[uuid.guard]]
+if = "defined(__SIZEOF_INT128__)"
+reason = '''
+boost/uuid/detail/endian.hpp declares load_*_u128 and store_*_u128 only under
+defined(__SIZEOF_INT128__); native MSVC does not provide __uint128_t.
+'''
+names = [
+    "boost::uuids::detail::load_big_u128",
+    "boost::uuids::detail::load_little_u128",
+    "boost::uuids::detail::load_native_u128",
+    "boost::uuids::detail::store_big_u128",
+    "boost::uuids::detail::store_little_u128",
+    "boost::uuids::detail::store_native_u128",
 ]
 
 # --------------------------------------------------------------------------
@@ -2573,3 +3023,148 @@ names = [
     "boost::mpl::aux::template_arity_impl",
 ]
 
+[[variant.guard]]
+if = "!defined(BOOST_MPL_CFG_NO_ADL_BARRIER_NAMESPACE)"
+reason = '''
+boost/mpl/aux_/adl_barrier.hpp defines BOOST_MPL_CFG_NO_ADL_BARRIER_NAMESPACE
+under BOOST_MSVC and declares these symbols directly in boost::mpl rather than
+::mpl_.
+'''
+names = [
+    "::mpl_::_",
+    "::mpl_::_1",
+    "::mpl_::_2",
+    "::mpl_::_3",
+    "::mpl_::_4",
+    "::mpl_::_5",
+    "::mpl_::_6",
+    "::mpl_::arg",
+    "::mpl_::false_",
+    "::mpl_::int_",
+    "::mpl_::long_",
+    "::mpl_::na",
+    "::mpl_::size_t",
+    "::mpl_::true_",
+    "::mpl_::void_",
+]
+else = [
+    "using boost::mpl::_;",
+    "using boost::mpl::_1;",
+    "using boost::mpl::_2;",
+    "using boost::mpl::_3;",
+    "using boost::mpl::_4;",
+    "using boost::mpl::_5;",
+    "using boost::mpl::_6;",
+    "using boost::mpl::arg;",
+    "using boost::mpl::false_;",
+    "using boost::mpl::int_;",
+    "using boost::mpl::long_;",
+    "using boost::mpl::na;",
+    "using boost::mpl::size_t;",
+    "using boost::mpl::true_;",
+    "using boost::mpl::void_;",
+]
+
+# --------------------------------------------------------------------------
+# names modules no longer reach (tools/ci/check_reachable.py)
+
+[[unreachable]]
+reason = '''
+Boost.MPL is include-only (docs/usage.md §2.3): no module owns its names, and
+the first module whose signatures mention one exports it. The generator before
+#1 counted each specialization a signature names as an entity of its own, so
+this module listed the primary template again. Nothing in this library's
+documentation, examples or tests in the 1.92.0 release spells it; a program
+that does includes the <boost/mpl/...> header.
+'''
+[unreachable.names]
+"boost::mpl::advance" = ["functional", "iterator", "numeric"]
+"boost::mpl::always" = ["serialization"]
+"boost::mpl::aux::template_arity" = [
+    "accumulators", "bimap", "contract", "functional", "iterator", "numeric",
+    "poly_collection", "serialization", "statechart", "type_erasure", "units",
+]
+"boost::mpl::aux::type_wrapper" = ["functional"]
+"boost::mpl::contains_impl" = ["poly_collection"]
+"boost::mpl::deref" = ["units"]
+"boost::mpl::distance" = ["functional", "iterator", "numeric"]
+"boost::mpl::identity" = ["graph"]
+"boost::mpl::insert" = ["accumulators"]
+"boost::mpl::lambda" = [
+    "accumulators", "bimap", "contract", "functional", "heap", "iterator",
+    "numeric", "poly_collection", "serialization", "statechart",
+    "type_erasure", "units",
+]
+"boost::mpl::less_impl" = ["units"]
+"boost::mpl::next" = ["functional", "iterator", "numeric", "poly_collection"]
+"boost::mpl::order_impl" = ["poly_collection"]
+"boost::mpl::pop_front" = ["iterator"]
+"boost::mpl::prior" = ["functional", "iterator", "numeric"]
+"boost::mpl::vector" = ["bimap"]
+
+[[unreachable]]
+reason = '''
+Boost.Parameter is include-only (docs/usage.md §2.3): no module owns its names.
+This library's headers use it to build their own named parameters, which are
+exported; its documentation, examples and tests in the 1.92.0 release never
+make a user spell this one (accumulators' reference shows keyword only as the
+type of static members). The generator before #1 listed it here through a
+specialization; now the first module whose signatures mention keyword (convert)
+has it, and flyweight, the first for the others, drops it. A program that
+spells it includes the <boost/parameter/...> header.
+'''
+[unreachable.names]
+"boost::parameter::keyword" = ["accumulators", "graph"]
+"boost::parameter::optional" = ["heap", "lockfree"]
+"boost::parameter::parameters" = ["graph", "heap", "lockfree"]
+"boost::parameter::required" = ["graph", "heap"]
+
+[[unreachable]]
+reason = '''
+Boost.Fusion is include-only (docs/usage.md §2.3). Hana's adaptor
+boost/hana/ext/boost/fusion/deque.hpp specializes hana's customization points
+for it and does not re-publish it; the generator before #1 listed it here
+through a specialization. Hana's own example includes <boost/fusion/...> for
+the type, and so does a program that imports the module.
+'''
+[unreachable.names]
+"boost::fusion::deque" = ["hana"]
+
+[[unreachable]]
+reason = '''
+An implementation detail of Boost.Container
+(boost/container/detail/transform_iterator.hpp) that
+boost/interprocess/detail/transform_iterator.hpp names by using-declaration.
+The generator before #1 exported the target instead of the name the
+declaration publishes, boost::interprocess::X, which the module now has.
+'''
+[unreachable.names]
+"boost::container::make_transform_iterator" = ["interprocess"]
+"boost::container::transform_iterator" = ["interprocess"]
+
+[[unreachable]]
+reason = '''
+boost/cobalt/main.hpp defines the program's main to run the user's co_main, so
+the module does not include it: the definition would reach every importer. A
+program written with co_main includes the header itself, before the import
+(docs/usage.md §6, tests/cobalt/co_main.cpp).
+'''
+[unreachable.names]
+"boost::cobalt::main" = ["cobalt"]
+"boost::cobalt::detail::main_promise" = ["cobalt"]
+"boost::cobalt::detail::signal_helper" = ["cobalt"]
+
+[[unreachable]]
+reason = '''
+Declared or included by boost/geometry/geometries/adapted/boost_fusion.hpp
+alone, which the module does not include: in its global module fragment the
+Fusion adaptation and the boost::tuple adaptation match the same types. A
+program that adapts Fusion sequences includes the header itself, before the
+import (docs/usage.md §6, tests/geometry/examples_core_geometries_6.cpp).
+'''
+[unreachable.names]
+"boost::geometry::fusion_adapt_detail::all_same" = ["geometry"]
+"boost::geometry::fusion_adapt_detail::is_coordinate_size" = ["geometry"]
+"boost::geometry::fusion_adapt_detail::is_fusion_sequence" = ["geometry"]
+"boost::mpl::aux::next_if" = ["geometry"]
+"boost::mpl::count_if" = ["geometry"]

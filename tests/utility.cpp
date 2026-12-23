@@ -15,5 +15,9 @@ int main() {
     boost::string_view sv2 = boost::string_view("abc").substr(1);
     assert(sv2 == "bc");
     assert(boost::string_view("a") < boost::string_view("b"));
+    static_assert(std::is_same_v<boost::call_traits<int>::param_type, int const>);
+    static_assert(std::is_same_v<boost::call_traits<std::string>::param_type,
+                                 std::string const&>);
+    static_assert(std::is_same_v<boost::call_traits<int&>::reference, int&>);
     return 0;
 }

@@ -5,16 +5,16 @@
 // color maps, ...). Each case runs the documented call on a problem with a
 // known answer.
 #include <doctest/doctest.h>
-// <future> textually before the imports: the math module's global fragment
-// and the std module both define MSVC's ppltasks, and in this TU clang merges
-// _GetStaticAmbientSchedulerRef so that its call_once lambda writes a second
-// copy of the function's static: std::async (naive_monte_carlo,
-// daubechies_wavelet_transform) then reads a null scheduler and crashes on
-// windows-llvm-msvc (the shape of llvm/llvm-project#221548). Importing math
-// first does not help here; a textual definition read first does (doctest's
-// implementation, compiled into this TU before mcpplibs.mtest.doctest, used to
-// supply <mutex>, which hid the crash).
+#ifdef _MSC_VER
+// MSVC's <future> (ppltasks) defines inline _GetStaticAmbientSchedulerRef with
+// a static pointer initialized in a call_once lambda. When both `std` and
+// `mcpplibs.mwrap.boost.math`'s GMF supply it, clang on windows-llvm-msvc can
+// split the static across the merged function and lambda
+// (llvm/llvm-project#221548), so std::async in naive_monte_carlo reads a null
+// scheduler regardless of import order. Including <future> first gives the TU
+// a single local definition before either module is imported.
 #include <future>
+#endif
 import std;
 import mcpplibs.mwrap.boost.math;
 
@@ -290,6 +290,10 @@ TEST_CASE("doc: random_search") {
     bm::optimization::random_search_parameters<std::vector<double>> p;
     bounds(p);
     p.max_function_calls = 20000;
+    // Upstream random_search checks/stores lowest_cost outside its mutex before
+    // locking to assign best_vector, so a preempted worker can overwrite
+    // best_vector with a stale higher-cost trial; pin to one thread.
+    p.threads = 1;
     std::mt19937_64 gen(1);
     auto x = bm::optimization::random_search(sphere, p, gen);
     CHECK(sphere(x) < 0.1);

@@ -53,7 +53,7 @@ struct hier_part_rule_t
         system::result<value_type>;
 };
 
-constexpr hier_part_rule_t hier_part_rule{};
+BOOST_INLINE_CONSTEXPR hier_part_rule_t hier_part_rule{};
 
 } // detail
 } // urls

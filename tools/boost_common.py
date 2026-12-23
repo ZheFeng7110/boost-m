@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """boost_common.py — shared plumbing for the module-export generators.
 
 Handles the vendored layout: all library headers live under
@@ -21,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # include root is `upstream/boost/boost`, and the compiled libraries' sources
 # live under `upstream/boost/libs/<lib>/src`. Wrapper code never goes there.
 DEPS = ROOT / "upstream" / "boost"
-BOOST_ROOT = DEPS / "boost"          # aggregated include root (all lib headers)
+BOOST_ROOT = DEPS / "boost"  # aggregated include root (all lib headers)
 TOOLS = ROOT / "tools"
 LIBS_JSON = ROOT / "generated" / "meta" / "libs.json"
 CURATED_DIR = TOOLS / "curated"
@@ -37,6 +36,7 @@ def _boost_version():
     """Upstream version from mcpp.toml [package.metadata.mwrap] (the single
     place it is recorded; generated headers and the API surface read it)."""
     import tomllib
+
     with open(ROOT / "mcpp.toml", "rb") as f:
         meta = tomllib.load(f)
     return meta["package"]["metadata"]["mwrap"]["upstream-version"]
@@ -51,14 +51,34 @@ BOOST_VERSION = _boost_version()
 # boundaries, M10 rule), and gcc 16.1 ODR-conflicts on include+import mixing
 # (describe/smoke.cpp precedent), so consumers #include <boost/scope_exit.hpp>.
 LIBS_M3 = [
-    "optional", "variant", "variant2", "any", "core", "container_hash",
-    "mp11", "static_string", "scope", "type_traits",
-    "algorithm", "iterator", "range", "io", "rational", "endian",
-    "tuple", "system",
+    "optional",
+    "variant",
+    "variant2",
+    "any",
+    "core",
+    "container_hash",
+    "mp11",
+    "static_string",
+    "scope",
+    "type_traits",
+    "algorithm",
+    "iterator",
+    "range",
+    "io",
+    "rational",
+    "endian",
+    "tuple",
+    "system",
 ]
 LIBS_M4 = [
-    "filesystem", "regex", "thread", "chrono", "program_options",
-    "stacktrace", "json", "url",
+    "filesystem",
+    "regex",
+    "thread",
+    "chrono",
+    "program_options",
+    "stacktrace",
+    "json",
+    "url",
 ]
 # M9 T1a (boost-mcpp-all-libs-features-plan.md §2): 58 regular header-only
 # libraries. Excluded: predef (pure .h macro lib → T3 include-only), coroutine2
@@ -98,18 +118,67 @@ LIBS_M4 = [
 # holds only detail/, so the prefix heuristic saw an empty library and the
 # 2026-09-08 inventory filed it as a "no-header stub". See EXTRA_HEADERS.
 LIBS_T1A = [
-    "align", "array", "assert", "assign", "bimap", "bind", "bloom",
-    "callable_traits", "circular_buffer", "compat", "concept_check",
-    "config", "conversion", "convert", "crc", "decimal",
-    "dll", "dynamic_bitset", "flyweight", "format", "function",
-    "functional", "hash2", "heap", "histogram", "hof", "icl",
-    "integer", "intrusive", "lambda", "lambda2", "leaf", "lexical_cast", "lockfree",
-    "logic", "move", "multi_array", "multi_index",
-    "outcome", "parser", "pfr", "poly_collection", "pool",
-    "property_map", "property_tree", "ptr_container", "ratio",
-    "safe_numerics", "signals2", "smart_ptr", "sort", "statechart",
-    "stl_interfaces", "throw_exception", "tokenizer",
-    "type_index", "units", "unordered", "utility", "uuid", "winapi",
+    "align",
+    "array",
+    "assert",
+    "assign",
+    "bimap",
+    "bind",
+    "bloom",
+    "callable_traits",
+    "circular_buffer",
+    "compat",
+    "concept_check",
+    "config",
+    "conversion",
+    "convert",
+    "crc",
+    "decimal",
+    "dll",
+    "dynamic_bitset",
+    "flyweight",
+    "format",
+    "function",
+    "functional",
+    "hash2",
+    "heap",
+    "histogram",
+    "hof",
+    "icl",
+    "integer",
+    "intrusive",
+    "lambda",
+    "lambda2",
+    "leaf",
+    "lexical_cast",
+    "lockfree",
+    "logic",
+    "move",
+    "multi_array",
+    "multi_index",
+    "outcome",
+    "parser",
+    "pfr",
+    "poly_collection",
+    "pool",
+    "property_map",
+    "property_tree",
+    "ptr_container",
+    "ratio",
+    "safe_numerics",
+    "signals2",
+    "smart_ptr",
+    "sort",
+    "statechart",
+    "stl_interfaces",
+    "throw_exception",
+    "tokenizer",
+    "type_index",
+    "units",
+    "unordered",
+    "utility",
+    "uuid",
+    "winapi",
     "yap",
 ]
 # M11 T2 (boost-mcpp-all-libs-features-plan.md §2/§4): compiled libraries —
@@ -119,14 +188,26 @@ LIBS_T1A = [
 # wrappers; upstream CMake is INTERFACE) — its feature ships no TU.
 # C1 downgrade (2026-09-06): log + test moved to LIBS_COMPILED_INCLUDE_ONLY.
 LIBS_T2 = [
-    "atomic", "charconv", "cobalt", "container", "contract", "date_time",
-    "graph", "iostreams", "math", "nowide", "process",
-    "random", "serialization", "timer", "type_erasure", "wave",
+    "atomic",
+    "charconv",
+    "cobalt",
+    "container",
+    "contract",
+    "date_time",
+    "graph",
+    "iostreams",
+    "math",
+    "nowide",
+    "process",
+    "random",
+    "serialization",
+    "timer",
+    "type_erasure",
+    "wave",
 ]
 # M12 T1b (boost-mcpp-all-libs-features-plan.md §2/§4): heavy-template
 # header-only opt-in libraries. All twelve ship no src/ TU (verified:
 # header-only upstream too), so their features are module-interface-only.
-# opt-in: NOT in DEFAULT_CANDIDATES (plan §5.2 keeps the lean 18-lib core).
 # asio lands here as a module of its own (its detail surface was already
 # reachable through cobalt/process since M11, guarded by WIN32_LEAN_AND_MEAN
 # in CLANG_ARGS). compute/mysql/redis moved to T4 (user decision 2026-09-03):
@@ -134,9 +215,18 @@ LIBS_T2 = [
 # that are absent from the vendored tree — same boundary as M13's
 # external-dependency libraries.
 LIBS_T1B = [
-    "accumulators", "asio", "beast", "geometry", "gil",
-    "hana", "interprocess", "mqtt5", "multiprecision", "numeric",
-    "polygon", "qvm",
+    "accumulators",
+    "asio",
+    "beast",
+    "geometry",
+    "gil",
+    "hana",
+    "interprocess",
+    "mqtt5",
+    "multiprecision",
+    "numeric",
+    "polygon",
+    "qvm",
 ]
 
 # M10 T3 (boost-mcpp-all-libs-features-plan.md §2): macro-driven include-only
@@ -153,9 +243,22 @@ LIBS_T1B = [
 # coincidentally right but wrongly attributed: it is the internal-linkage
 # placeholder objects (hof/units class, fixed C4), not macros. 19 -> 16 libs.
 LIBS_T3 = [
-    "preprocessor", "mpl", "fusion", "proto", "spirit", "xpressive",
-    "typeof", "vmd", "phoenix", "parameter",
-    "metaparse", "function_types", "tti", "local_function", "msm", "foreach",
+    "preprocessor",
+    "mpl",
+    "fusion",
+    "proto",
+    "spirit",
+    "xpressive",
+    "typeof",
+    "vmd",
+    "phoenix",
+    "parameter",
+    "metaparse",
+    "function_types",
+    "tti",
+    "local_function",
+    "msm",
+    "foreach",
 ]
 # M13 T4 (boost-mcpp-all-libs-features-plan.md §2/§4): external-dependency /
 # asm libraries — no module without the external SDK (M13 milestone).
@@ -163,9 +266,17 @@ LIBS_T3 = [
 # CL/cl.h — OpenCL SDK), mysql + redis (boost/mysql.hpp / boost/redis.hpp and
 # the connection core hard-require OpenSSL) — moved out of the T1b batch.
 LIBS_T4 = [
-    "mpi", "python", "parameter_python", "graph_parallel", "locale",
-    "context", "fiber", "coroutine",
-    "compute", "mysql", "redis",
+    "mpi",
+    "python",
+    "parameter_python",
+    "graph_parallel",
+    "locale",
+    "context",
+    "fiber",
+    "coroutine",
+    "compute",
+    "mysql",
+    "redis",
 ]
 # C5 (2026-09-09, plan .agents/plan/2026-09-09-boost-version-module-promotion.md):
 # SPECIAL — module-shaped libraries that bypass gen_exports.py entirely. They
@@ -194,6 +305,13 @@ TARGET_LIBS = LIBS_M3 + LIBS_M4 + LIBS_T1A + LIBS_T2 + LIBS_T1B + LIBS_SPECIAL
 #     boost/core/detail/string_view.hpp; without it no module exported the
 #     string_view alias, which charconv's from_chars(string_view) overloads
 #     take (only json exported basic_string_view, reached through its own GMF).
+#   - concept_check: boost/concept_archetype.hpp is documented by
+#     Boost.ConceptCheck, but no other rule gives it an owner, so the first
+#     library to include it (iterator) claimed the archetypes: concept_check
+#     did not export them, and regex, whose traits archetype is spelled with
+#     them and which does not depend on iterator, could not reach them.
+#   - utility: boost/call_traits.hpp is documented by Boost.Utility; the same
+#     way, variant had call_traits and utility did not.
 #   - smart_ptr: boost/pointer_cast.hpp is smart_ptr's (upstream:
 #     Boost::conversion links Boost::smart_ptr for it) and declares the raw
 #     pointer / std::unique_ptr / std::shared_ptr overloads of
@@ -206,14 +324,21 @@ TARGET_LIBS = LIBS_M3 + LIBS_M4 + LIBS_T1A + LIBS_T2 + LIBS_T1B + LIBS_SPECIAL
 #   the file stays out of the owner's header set, so the owner's GMF and
 #   export list do not change. Filled from the top-level EXTRA_HEADERS
 #   entries; a file whose declarations a module must export belongs in
-#   EXTRA_HEADERS, not here.
+#   EXTRA_HEADERS, not here. boost/detail/call_traits.hpp, which only
+#   boost/call_traits.hpp includes, holds that header's definitions, and
+#   ownership follows the definition.
 EXTRA_HEADERS = {
-    "conversion": ["implicit_cast.hpp", "polymorphic_cast.hpp",
-                   "polymorphic_pointer_cast.hpp"],
+    "concept_check": ["concept_archetype.hpp"],
+    "conversion": [
+        "implicit_cast.hpp",
+        "polymorphic_cast.hpp",
+        "polymorphic_pointer_cast.hpp",
+    ],
     "core": ["core/detail/string_view.hpp"],
     "smart_ptr": ["pointer_cast.hpp"],
+    "utility": ["call_traits.hpp"],
 }
-TOP_LEVEL_OWNERS = {}
+TOP_LEVEL_OWNERS = {"detail/call_traits.hpp": "utility"}
 for _lib, _names in EXTRA_HEADERS.items():
     for _name in _names:
         if "/" not in _name:
@@ -281,7 +406,8 @@ def _bundled_sysroot():
             root = ROOT / data["root"]
             if _looks_like_sysroot(root):
                 return root
-        except Exception:
+        except (OSError, ValueError, TypeError, KeyError):
+            # An invalid marker falls back to a directory scan.
             pass
     for depth in (1, 2, 3):
         for p in sorted(base.glob("/".join(["*"] * depth))):
@@ -324,8 +450,9 @@ if GEN_SYSROOT:
 # replaces the whole list) to snapshot a different flavor.
 _DEFAULT_GEN_DEFINES = ["_WIN32_WINNT=0x0A00", "WIN32_LEAN_AND_MEAN"]
 _ENV_GEN_DEFINES = os.environ.get("BOOST_MODULE_GEN_DEFINES", "")
-GEN_DEFINES = _ENV_GEN_DEFINES.split() if _ENV_GEN_DEFINES.strip() \
-    else list(_DEFAULT_GEN_DEFINES)
+GEN_DEFINES = (
+    _ENV_GEN_DEFINES.split() if _ENV_GEN_DEFINES.strip() else list(_DEFAULT_GEN_DEFINES)
+)
 
 # clang++ command line used for every bundle TU. The driver finds its own
 # builtin headers; tools/ast_json.py adds the AST-dump flags.
@@ -342,6 +469,7 @@ CLANG_ARGS = [
 # ---------------------------------------------------------------------------
 # header resolution (official tarball layout: all headers under boost/boost/)
 # ---------------------------------------------------------------------------
+
 
 def resolve_headers_heuristic(lib: str):
     """Public-root header set for a library: boost/<lib>/**.hpp minus detail/
@@ -362,13 +490,19 @@ def resolve_headers_heuristic(lib: str):
     headers = set()
     d = BOOST_ROOT / lib
     if d.is_dir():
-        headers.update(p for p in d.rglob("*.hpp") if p.is_file()
-                       and "detail" not in p.relative_to(BOOST_ROOT).parts)
+        headers.update(
+            p
+            for p in d.rglob("*.hpp")
+            if p.is_file() and "detail" not in p.relative_to(BOOST_ROOT).parts
+        )
     single = BOOST_ROOT / (lib + ".hpp")
     if single.is_file():
         headers.add(single)
-    headers.update(BOOST_ROOT / name for name in EXTRA_HEADERS.get(lib, ())
-                   if (BOOST_ROOT / name).is_file())
+    headers.update(
+        BOOST_ROOT / name
+        for name in EXTRA_HEADERS.get(lib, ())
+        if (BOOST_ROOT / name).is_file()
+    )
 
     def key(p: Path):
         rel = p.relative_to(BOOST_ROOT).as_posix()
@@ -408,10 +542,9 @@ def gfm_headers_of(lib: str):
     mirrors what an upstream consumer's #include surface looks like."""
     headers = headers_of(lib)
     names = {str(h.resolve()).lower() for h in headers}
-    relmap = {str(h.resolve()).lower(): h for h in headers}
 
     # in-set include edges: which headers include which (by resolved path)
-    inc_of = {}            # rel(lower) -> set of included lower paths
+    inc_of = {}  # rel(lower) -> set of included lower paths
     for h in headers:
         key = str(h.resolve()).lower()
         inc_of.setdefault(key, set())
@@ -426,17 +559,22 @@ def gfm_headers_of(lib: str):
 
     # SCCs (Tarjan-lite via iterative DFS) on the reverse edges:
     # a header X is a "source" if no other set member includes it.
-    sources = [h for h in headers
-               if not any(key in incs for key, incs in inc_of.items()
-                          if str(h.resolve()).lower() in incs
-                          and key != str(h.resolve()).lower())]
+    sources = [
+        h
+        for h in headers
+        if not any(
+            key in incs
+            for key, incs in inc_of.items()
+            if str(h.resolve()).lower() in incs and key != str(h.resolve()).lower()
+        )
+    ]
     # hmm — simpler: a header is included by another if its key appears in
     # any other header's include set.
     included_by_other = {k for incs in inc_of.values() for k in incs}
     sources = [h for h in headers if str(h.resolve()).lower() not in included_by_other]
 
     if not sources:
-        return sorted(headers)          # fully cyclic set — fall back
+        return sorted(headers)  # fully cyclic set — fall back
 
     # ensure every header is reachable: repeatedly add sources of the
     # remaining unreached subset (breaks include cycles one representative
@@ -475,7 +613,7 @@ def gfm_headers_of(lib: str):
             # (first seen with boost.math, M11). Pick one representative so
             # the loop terminates; its transitive in-set includes are pulled
             # in by reach_from, the rest of the cycle on a later pass.
-            h = sorted(sub.values(), key=lambda p: p.as_posix())[0]
+            h = min(sub.values(), key=lambda p: p.as_posix())
             reach_from(str(h.resolve()).lower())
             chosen.append(h)
         missing = [h for h in headers if str(h.resolve()).lower() not in reached]
@@ -493,7 +631,7 @@ def scan_libs_json():
         kept, dropped = standalone_compile_filter(resolve_headers_heuristic(lib))
         db[lib] = [_rel(p) for p in kept]
         for h, why in dropped:
-            print("  drop {}: {}".format(_rel(h), why))
+            print(f"  drop {_rel(h)}: {why}")
     return db
 
 
@@ -502,21 +640,35 @@ def standalone_compile_filter(headers):
     an error located under upstream/boost/ are dropped (they cannot be part of
     any compilable module GMF). System-header noise is ignored."""
     import subprocess
+
     import ast_json
+
     boost_prefix = str(BOOST_ROOT.resolve()).replace("\\", "/").lower()
     kept, dropped = [], []
     tmp = ROOT / "target" / "gen" / "standalone.cpp"
     tmp.parent.mkdir(parents=True, exist_ok=True)
     for h in headers:
-        tmp.write_text("#include <{}>\n".format(
-            h.relative_to(BOOST_ROOT.parent).as_posix()), encoding="utf-8")
-        r = subprocess.run(ast_json.clang_command("-fsyntax-only", *CLANG_ARGS,
-                                                  str(tmp)),
-                           capture_output=True, text=True, cwd=str(ROOT))
-        bad = [line for line in r.stderr.splitlines()
-               if ": error:" in line or ": fatal error:" in line]
-        bad = [line for line in bad
-               if line.replace("\\", "/").lower().startswith(boost_prefix)]
+        tmp.write_text(
+            f"#include <{h.relative_to(BOOST_ROOT.parent).as_posix()}>\n",
+            encoding="utf-8",
+        )
+        r = subprocess.run(
+            ast_json.clang_command("-fsyntax-only", *CLANG_ARGS, str(tmp)),
+            capture_output=True,
+            text=True,
+            cwd=str(ROOT),
+            check=False,
+        )
+        bad = [
+            line
+            for line in r.stderr.splitlines()
+            if ": error:" in line or ": fatal error:" in line
+        ]
+        bad = [
+            line
+            for line in bad
+            if line.replace("\\", "/").lower().startswith(boost_prefix)
+        ]
         if bad:
             dropped.append((h, bad[0].split("error:", 1)[-1].strip()[:100]))
         else:
@@ -567,7 +719,7 @@ def _lib_of_include(rel: str):
     Handles both directory roots (boost/<lib>/...) and single-header
     aggregates (boost/<lib>.hpp, e.g. boost/tokenizer.hpp / boost/crc.hpp),
     and the TOP_LEVEL_OWNERS files (boost/polymorphic_cast.hpp -> conversion)."""
-    top = rel[len("boost/"):].split("/")[0]
+    top = rel[len("boost/") :].split("/")[0]
     if top in TOP_LEVEL_OWNERS:
         return TOP_LEVEL_OWNERS[top]
     if "." in top:
@@ -604,7 +756,7 @@ def lib_deps(lib, headers, file_to_lib=None):
             if dep:
                 if dep != lib:
                     deps.add(dep)
-                continue            # target-owned root: don't recurse
+                continue  # target-owned root: don't recurse
             p = BOOST_ROOT.parent / rel
             if p.suffix != ".hpp" or not p.is_file():
                 continue
@@ -632,8 +784,9 @@ def dep_graph(headers_by_lib=None):
     module GMF actually compiles."""
     graph = {}
     for lib in TARGET_LIBS:
-        headers = (headers_by_lib.get(lib) if headers_by_lib else None) \
-            or headers_of(lib)
+        headers = (headers_by_lib.get(lib) if headers_by_lib else None) or headers_of(
+            lib
+        )
         graph[lib] = lib_deps(lib, headers)
     return graph
 

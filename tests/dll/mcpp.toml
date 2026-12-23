@@ -15,7 +15,7 @@ license     = "Apache-2.0"
 # Shared: the program and every plugin reach the package, and only an ELF
 # process lets the plugins bind to a static copy linked into the program
 # (mcpp refuses that graph on Mach-O and PE).
-mcpplibs.mwrap.boost = { path = "../..", default-features = false, features = ["dll"], linkage = "shared" }
+mcpplibs.mwrap.boost = { path = "../..", features = ["dll"], linkage = "shared" }
 
 [dev-dependencies]
 compat.doctest = "2.4.12"

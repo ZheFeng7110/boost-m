@@ -6,17 +6,21 @@ has a ``--check`` mode that regenerates into a scratch location and compares
 byte for byte without touching the tree (``gen_exports.py --check``,
 ``gen_features.py --check``); this driver runs them from a clean checkout and
 finally asserts that no step modified tracked files or left untracked ones.
+``ci/check_reachable.py`` then compares the names each module's importers reach
+with the CI base, because byte-identical output can still be output that lost
+names.
 
 ``import_boost.py`` is different from the other steps.  Re-vendoring restores
 the upstream files under ``upstream/boost/`` and intentionally removes the
 project's vendored patches; ``apply_patches.py`` must be run afterwards.
-The workflow runs this optional pair only once, on the Linux leg, when
-``tools/import_boost.py`` changed relative to the CI base revision.  The AST
-steps need only ``clang++`` (no libclang) and the pinned MinGW sysroot.
+The workflow runs this optional pair on every run, on the Linux leg only: the
+result must be the committed tree, so an edit under ``upstream/boost/`` that no
+patch carries, or a patch dropped without its effect, fails.  The AST steps need
+only ``clang++`` (no libclang) and the pinned MinGW sysroot.
 
 Usage:
     python3 tools/ci/verify_generated.py
-    python3 tools/ci/verify_generated.py --import-boost-if-changed
+    python3 tools/ci/verify_generated.py --import-boost
 """
 
 import argparse
@@ -25,10 +29,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "tools"
-IMPORT_BOOST = "tools/import_boost.py"
 
 
 def git(*args, capture_output=False):
@@ -57,7 +59,7 @@ def assert_clean(step):
         print("  clean: git diff --exit-code HEAD --")
         return
 
-    print("\n{} left the working tree dirty.".format(step), file=sys.stderr)
+    print(f"\n{step} left the working tree dirty.", file=sys.stderr)
     stat = git_text("diff", "--stat", "HEAD", "--")
     if stat:
         print(stat, file=sys.stderr, end="")
@@ -72,9 +74,7 @@ def run_step(name, *arguments, check_diff=True):
     print("\n==> {}".format(" ".join(command)), flush=True)
     result = subprocess.run(command, cwd=ROOT, check=False)
     if result.returncode != 0:
-        raise SystemExit(
-            "{} failed with exit code {}".format(name, result.returncode)
-        )
+        raise SystemExit(f"{name} failed with exit code {result.returncode}")
     if check_diff:
         assert_clean(name)
 
@@ -83,67 +83,51 @@ def _revision_exists(revision):
     return git("rev-parse", "--verify", revision).returncode == 0
 
 
-def _changed_since_base(path):
-    """Return whether *path* changed in the current CI revision range."""
+def _base_revisions():
+    """The CI base of this run that exists in the clone: the pull request's
+    target branch or the push's previous head."""
     event = os.environ.get("GITHUB_EVENT_NAME", "")
     revisions = []
 
     if event == "pull_request":
         base_ref = os.environ.get("GITHUB_BASE_REF")
         if base_ref:
-            revisions.extend(["origin/{}".format(base_ref), base_ref])
+            revisions.extend([f"origin/{base_ref}", base_ref])
     elif event == "push":
         before = os.environ.get("GITHUB_EVENT_BEFORE")
         if before and set(before) != {"0"}:
             revisions.append(before)
 
-    for base in revisions:
-        if _revision_exists("{}^{{commit}}".format(base)):
-            names = git_text("diff", "--name-only", "{}...HEAD".format(base), "--", path)
-            if names is not None:
-                return bool(names.strip())
-
-    # Local runs and unusual GitHub events do not always provide a base ref.
-    # HEAD^ is still a useful and deterministic fallback for the normal case.
-    if _revision_exists("HEAD^{commit}"):
-        names = git_text("diff", "--name-only", "HEAD^..HEAD", "--", path)
-        if names is not None:
-            return bool(names.strip())
-
-    # An initial commit has no parent; inspect the complete tree instead.
-    names = git_text("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "HEAD", "--", path)
-    return bool(names and names.strip())
+    return [r for r in revisions if _revision_exists(f"{r}^{{commit}}")]
 
 
-def import_boost_changed():
-    changed = _changed_since_base(IMPORT_BOOST)
-    print(
-        "{} changed in the CI revision range: {}".format(
-            IMPORT_BOOST, "yes" if changed else "no"
-        )
-    )
-    return changed
+def _merge_base():
+    """Commit the current changes started from: the merge base with the CI
+    base, locally with origin/main; None when neither is known."""
+    for base in _base_revisions() or ["origin/main"]:
+        rev = git_text("merge-base", base, "HEAD")
+        if rev and rev.strip():
+            return rev.strip()
+    return None
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--import-boost-if-changed",
+        "--import-boost",
         action="store_true",
-        help="run import_boost.py once when it changed since the CI base",
+        help="re-import the pinned Boost release and replay the patches first",
     )
     args = parser.parse_args()
 
     assert_clean("initial checkout")
 
-    if args.import_boost_if_changed and import_boost_changed():
+    if args.import_boost:
         # import_boost intentionally removes the vendored patches, so its
         # intermediate diff is expected.  The following apply_patches step is the
         # idempotent boundary checked by CI and restores the committed state.
         run_step("import_boost.py", check_diff=False)
         run_step("apply_patches.py")
-    elif args.import_boost_if_changed:
-        print("skip tools/import_boost.py (unchanged)")
 
     # Keep this order aligned with docs/architecture.md: provision the pinned
     # target headers, confirm the vendored adaptations are in place, then
@@ -151,6 +135,10 @@ def main():
     run_step("fetch_mingw_sysroot.py")
     run_step("apply_patches.py")
     run_step("gen_exports.py", "--check")
+    # --check proves the lists current; this proves none of them silently
+    # lost a name importers could spell.
+    base = _merge_base()
+    run_step("ci/check_reachable.py", *(["--base", base] if base else []))
     run_step("gen_features.py", "--check")
     run_step("gen_audit.py")
     run_step("gen_audit.py", "--macros")

@@ -1,12 +1,13 @@
 // boost-example-git-dep — consumer demo: git dep + selective features.
 //
-// The manifest closes default features off and opts in to exactly three
-// libraries (optional / json / version), so only those module interfaces are
-// built — `import mcpplibs.mwrap.boost;` re-exports precisely the activated set (empty
+// The manifest opts in to exactly three libraries (optional / json /
+// version), so only those module interfaces are built — `import mcpplibs.mwrap.boost;` re-exports precisely the activated set (empty
 // closures are also legal, but here it is non-empty).
 // No `#include <boost/...>` anywhere — everything comes from the module layer.
 import std;
 import mcpplibs.mwrap.boost;
+
+namespace macros = mcpplibs::mwrap::boost::macros;
 
 static int failures = 0;
 
@@ -50,13 +51,13 @@ static void demo_json() {
 
 static void demo_version() {
     std::printf("== version ==\n");
-    CHECK(boost::BOOST_VERSION == 109200);
-    CHECK(boost::BOOST_LIB_VERSION[0] == '1');
-    std::printf("  BOOST_VERSION = %d\n", boost::BOOST_VERSION);
+    CHECK(macros::BOOST_VERSION == 109200);
+    CHECK(macros::BOOST_LIB_VERSION[0] == '1');
+    std::printf("  BOOST_VERSION = %d\n", macros::BOOST_VERSION);
 }
 
 int main() {
-    std::printf("git-dep example - build %d\n", boost::BOOST_VERSION);
+    std::printf("git-dep example - build %d\n", macros::BOOST_VERSION);
     demo_optional();
     demo_json();
     demo_version();

@@ -39,15 +39,16 @@ url_view(core::string_view s)
 //
 //------------------------------------------------
 
-struct url_view_base::shared_impl
+namespace detail {
+struct url_view_shared_impl
     : url_view
 {
     virtual
-    ~shared_impl()
+    ~url_view_shared_impl()
     {
     }
 
-    shared_impl(
+    url_view_shared_impl(
         url_view const& u) noexcept
         : url_view(u)
     {
@@ -55,13 +56,14 @@ struct url_view_base::shared_impl
             char const*>(this + 1);
     }
 };
+} // detail
 
 inline
 std::shared_ptr<url_view const>
 url_view_base::
 persist() const
 {
-    using T = shared_impl;
+    using T = detail::url_view_shared_impl;
     using Alloc = std::allocator<char>;
     Alloc a;
     auto p = std::allocate_shared<T>(

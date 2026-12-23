@@ -18,6 +18,7 @@
     !defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES) && \
     !defined(BOOST_NO_CXX11_FUNCTION_TEMPLATE_DEFAULT_ARGS) && \
     !defined(BOOST_NO_CXX11_TEMPLATE_ALIASES) && \
+    !defined(BOOST_MSVC) && /* MSVC C++20 modules IFC serializer ICE (C1001, msc1.cpp:1678) on any -> any_constructor_control<any_constructor_impl> -> compute_bases<any> */ \
     !BOOST_WORKAROUND(BOOST_MSVC, == 1800) && \
     !BOOST_WORKAROUND(BOOST_GCC, < 40800) && /* Inherited constructors */ \
     !(defined(__clang_major__) && __clang_major__ == 3 && __clang__minor__ <= 2) /* Inherited constructors */

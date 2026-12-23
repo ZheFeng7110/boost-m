@@ -31,6 +31,31 @@ namespace asio {
 BOOST_ASIO_INLINE_NAMESPACE_BEGIN
 namespace ssl {
 
+// Native MSVC cannot deserialize OpenSSL 3's static inline error-code
+// accessors from the global module fragment. Use the same public masks
+// directly in externally linked inline helpers on that compiler.
+inline int context_error_library(unsigned long error)
+{
+#if defined(BOOST_ASIO_MSVC) && !defined(__clang__) \
+    && !defined(BOOST_ASIO_USE_WOLFSSL) && (OPENSSL_VERSION_NUMBER >= 0x30000000L)
+  return ERR_SYSTEM_ERROR(error) ? ERR_LIB_SYS
+      : static_cast<int>((error >> ERR_LIB_OFFSET) & ERR_LIB_MASK);
+#else
+  return ERR_GET_LIB(error);
+#endif
+}
+
+inline int context_error_reason(unsigned long error)
+{
+#if defined(BOOST_ASIO_MSVC) && !defined(__clang__) \
+    && !defined(BOOST_ASIO_USE_WOLFSSL) && (OPENSSL_VERSION_NUMBER >= 0x30000000L)
+  return static_cast<int>(error
+      & (ERR_SYSTEM_ERROR(error) ? ERR_SYSTEM_MASK : ERR_REASON_MASK));
+#else
+  return ERR_GET_REASON(error);
+#endif
+}
+
 struct context::bio_cleanup
 {
   BIO* p;
@@ -580,8 +605,8 @@ BOOST_ASIO_SYNC_OP_VOID context::add_certificate_authority(
         if (!cert.p)
         {
           unsigned long err = ::ERR_get_error();
-          if (added && ERR_GET_LIB(err) == ERR_LIB_PEM
-              && ERR_GET_REASON(err) == PEM_R_NO_START_LINE)
+          if (added && context_error_library(err) == ERR_LIB_PEM
+              && context_error_reason(err) == PEM_R_NO_START_LINE)
             break;
 
           ec = translate_error(err);
@@ -802,8 +827,8 @@ BOOST_ASIO_SYNC_OP_VOID context::use_certificate_chain(
     }
 
     result = ::ERR_peek_last_error();
-    if ((ERR_GET_LIB(result) == ERR_LIB_PEM)
-        && (ERR_GET_REASON(result) == PEM_R_NO_START_LINE))
+    if ((context_error_library(result) == ERR_LIB_PEM)
+        && (context_error_reason(result) == PEM_R_NO_START_LINE))
     {
       ::ERR_clear_error();
       ec = boost::system::error_code();
@@ -1308,7 +1333,7 @@ boost::system::error_code context::translate_error(long error)
   if (ERR_SYSTEM_ERROR(error))
   {
     return boost::system::error_code(
-        static_cast<int>(ERR_GET_REASON(error)),
+        static_cast<int>(context_error_reason(error)),
         boost::asio::error::get_system_category());
   }
 #endif // (OPENSSL_VERSION_NUMBER >= 0x30000000L)

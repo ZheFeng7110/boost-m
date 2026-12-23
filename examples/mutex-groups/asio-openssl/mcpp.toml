@@ -1,0 +1,8 @@
+[package]
+name        = "boost-mutex-asio-openssl"
+version     = "0.1.0"
+description = "Consumer: asio explicit SSL backend (backend-asio-openssl)"
+license     = "Apache-2.0"
+
+[dependencies]
+mcpplibs.mwrap.boost = { path = "../../..", features = ["asio"], backend = "asio-openssl" }

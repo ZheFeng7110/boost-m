@@ -338,8 +338,18 @@ export namespace boost { namespace detail {
   using boost::detail::empty_helper_t1;
   using boost::detail::empty_helper_t2;
   using boost::detail::extent_imp;
+#if !defined(BOOST_IS_NOTHROW_MOVE_ASSIGN)
+  // boost/type_traits/is_nothrow_move_assignable.hpp takes the
+  // BOOST_IS_NOTHROW_MOVE_ASSIGN intrinsic branch on MSVC and does not declare
+  // this helper.
   using boost::detail::false_or_cpp11_noexcept_move_assignable;
+#endif
+#if !defined(BOOST_IS_NOTHROW_MOVE_CONSTRUCT)
+  // boost/type_traits/is_nothrow_move_constructible.hpp takes the
+  // BOOST_IS_NOTHROW_MOVE_CONSTRUCT intrinsic branch on MSVC and does not declare
+  // this helper.
   using boost::detail::false_or_cpp11_noexcept_move_constructible;
+#endif
   using boost::detail::function_traits_helper;
   using boost::detail::has_new_operator_impl;
   using boost::detail::has_nothrow_destructor_imp;
@@ -380,9 +390,18 @@ export namespace boost { namespace detail { namespace aligned_storage {
 }}}
 
 export namespace boost { namespace mpl {
+#if !defined(BOOST_MSVC) && !defined(BOOST_MPL_CFG_NO_ADL_BARRIER_NAMESPACE)
+  // boost/type_traits/integral_constant.hpp declares bool_, integral_c and
+  // integral_c_tag directly in boost::mpl under BOOST_MSVC or
+  // BOOST_MPL_CFG_NO_ADL_BARRIER_NAMESPACE (no ::mpl_ barrier namespace).
   using ::mpl_::bool_;
   using ::mpl_::integral_c;
   using ::mpl_::integral_c_tag;
+#else
+  using boost::mpl::bool_;
+  using boost::mpl::integral_c;
+  using boost::mpl::integral_c_tag;
+#endif
 }}
 
 export namespace boost { namespace noncopyable_ {
@@ -400,9 +419,17 @@ export namespace boost { namespace tr1 { namespace detail {
 export namespace boost { namespace tt_align_ns {
   using boost::tt_align_ns::a128;
   using boost::tt_align_ns::a16;
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(BOOST_TT_DISABLE_INTRINSICS)
+  // boost/type_traits/type_with_alignment.hpp declares a2 and a4 only in the
+  // GCC/Clang __attribute__((aligned)) branch; the MSVC branch starts at a8.
   using boost::tt_align_ns::a2;
+#endif
   using boost::tt_align_ns::a32;
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(BOOST_TT_DISABLE_INTRINSICS)
+  // boost/type_traits/type_with_alignment.hpp declares a2 and a4 only in the
+  // GCC/Clang __attribute__((aligned)) branch; the MSVC branch starts at a8.
   using boost::tt_align_ns::a4;
+#endif
   using boost::tt_align_ns::a64;
   using boost::tt_align_ns::a8;
 }}
@@ -424,7 +451,11 @@ export namespace boost { namespace type_traits { namespace detail {
   using boost::type_traits::detail::promote_from_index;
   using boost::type_traits::detail::promoted_index;
   using boost::type_traits::detail::promoted_index_tester;
+#if !defined(BOOST_MSVC)
+  // boost/type_traits/integral_promotion.hpp declares sized_type_for_promotion
+  // only under !defined(BOOST_MSVC).
   using boost::type_traits::detail::sized_type_for_promotion;
+#endif
 }}}
 
 export namespace boost { namespace type_traits_detail {

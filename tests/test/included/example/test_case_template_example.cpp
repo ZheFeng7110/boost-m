@@ -75,6 +75,9 @@ inline std::string normalize(std::string s) {
     // MSVC's type names carry the class-key ("class std::runtime_error")
     static const std::regex key(R"((: |error: )(?:class|struct) )");
     s = std::regex_replace(s, key, "$1");
+    // MSVC's typeid spells boost::mpl::integral_c with the outer namespace rather than mpl_
+    static const std::regex mpl_ns(R"(boost__mpl__integral_c)");
+    s = std::regex_replace(s, mpl_ns, "mpl___integral_c");
     // trailing blanks and blank lines are not part of what is compared
     static const std::regex trailing(R"([ \t]+\n)");
     s = std::regex_replace(s, trailing, "\n");

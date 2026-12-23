@@ -23,7 +23,7 @@ the opt-in libraries and their tests would fail (plan §1.8 describes exactly
 this feature-only shape; M8 keeps the base globs so the full test suite is
 green by default, and `--features all` / per-group runs remain additive).
 `mcpp build` (build mode) runs the DROP, so only active features' globs compile
-— that is where the default-features selection actually takes effect. See
+— that is where the feature selection actually takes effect. See
 .agents/docs/2026-08-15-m8-mcpp-features-infra.md §1.1/§2.
 
 Exception — FEATURE_ONLY_SOURCES: the unit_test_framework TU globs are
@@ -44,7 +44,6 @@ Usage:
 """
 
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -53,7 +52,6 @@ MCPP_TOML = ROOT / "mcpp.toml"
 LIBS_JSON = ROOT / "generated" / "meta" / "libs.json"
 DEPS_DIR = ROOT / "generated" / "exports"
 FEATURES_LST = ROOT / "generated" / "meta" / "features.lst"
-PROFILES_LST = ROOT / "generated" / "meta" / "profiles.lst"
 MODULES_LST = ROOT / "generated" / "meta" / "modules.lst"
 
 # The full module-library list — derived from boost_common.TARGET_LIBS (which
@@ -64,6 +62,7 @@ MODULES_LST = ROOT / "generated" / "meta" / "modules.lst"
 sys.path.insert(0, str(ROOT / "tools"))
 try:
     import boost_common as bc
+
     _T2_REINSERT = {"iostreams": "log", "serialization": "test"}
     LIBS = []
     for _lib in bc.TARGET_LIBS:
@@ -71,14 +70,34 @@ try:
         if _lib in _T2_REINSERT:
             LIBS.append(_T2_REINSERT[_lib])
     COMPILED_INCLUDE_ONLY = list(bc.LIBS_COMPILED_INCLUDE_ONLY)
-except Exception:
+except Exception:  # noqa: BLE001 -- keep the standalone fallback if loading boost_common fails.
     LIBS = [
-        "optional", "variant", "variant2", "any", "core", "container_hash",
-        "mp11", "static_string", "scope", "type_traits",
-        "algorithm", "iterator", "range", "io", "rational", "endian",
-        "tuple", "system",
-        "filesystem", "regex", "thread", "chrono", "program_options",
-        "stacktrace", "json", "url",
+        "optional",
+        "variant",
+        "variant2",
+        "any",
+        "core",
+        "container_hash",
+        "mp11",
+        "static_string",
+        "scope",
+        "type_traits",
+        "algorithm",
+        "iterator",
+        "range",
+        "io",
+        "rational",
+        "endian",
+        "tuple",
+        "system",
+        "filesystem",
+        "regex",
+        "thread",
+        "chrono",
+        "program_options",
+        "stacktrace",
+        "json",
+        "url",
     ]
     COMPILED_INCLUDE_ONLY = []
 
@@ -102,39 +121,33 @@ def module_name(lib):
         return ""
     return MODULE_PREFIX + "." + lib
 
-# Default feature set = 18-lib closure (plan §3.2). The closure is computed from
-# .deps below and asserted to be closed before writing; this is the candidate list.
-# C5 (2026-09-09, plan .agents/plan/2026-09-09-boost-version-module-promotion.md):
-# `version` joins the default candidates. Before C5, the BOOST_VERSION /
-# BOOST_LIB_VERSION constexprs lived on `boost.core` (M3 re-homing); the move
-# to a dedicated `boost.version` module keeps them visible to every default
-# consumer without depending on `core`. `version` has no .deps edges, so the
-# closure expands by exactly one.
-DEFAULT_CANDIDATES = [
-    "any", "algorithm", "chrono", "core", "filesystem", "io", "iterator",
-    "json", "mp11", "optional", "range", "regex", "system", "thread",
-    "tuple", "type_traits", "variant", "variant2", "version",
-]
+
+# No `default` feature: most consumers name the libraries they import, so a
+# bare dependency enables nothing and every selection is explicit.
 
 # Compiled libraries: feature sources = .cppm + these TU globs.
 COMPILED_TU_GLOBS = {
-    "filesystem":       ["upstream/boost/libs/filesystem/src/*.cpp"],
-    "regex":            ["upstream/boost/libs/regex/src/*.cpp"],
-    "chrono":           ["upstream/boost/libs/chrono/src/*.cpp"],
-    "program_options":  ["upstream/boost/libs/program_options/src/*.cpp"],
+    "filesystem": ["upstream/boost/libs/filesystem/src/*.cpp"],
+    "regex": ["upstream/boost/libs/regex/src/*.cpp"],
+    "chrono": ["upstream/boost/libs/chrono/src/*.cpp"],
+    "program_options": ["upstream/boost/libs/program_options/src/*.cpp"],
     # stacktrace: 1.92 split this_thread_frames::collect out of basic.cpp into
     # the new dump.cpp (upstream boost_stacktrace_basic links _dump); both are
     # needed to resolve the symbol.
-    "stacktrace":       ["upstream/boost/libs/stacktrace/src/basic.cpp",
-                         "upstream/boost/libs/stacktrace/src/dump.cpp"],
-    "json":             ["upstream/boost/libs/json/src/*.cpp"],
-    "url":              ["upstream/boost/libs/url/src/**/*.cpp"],
+    "stacktrace": [
+        "upstream/boost/libs/stacktrace/src/basic.cpp",
+        "upstream/boost/libs/stacktrace/src/dump.cpp",
+    ],
+    "json": ["upstream/boost/libs/json/src/*.cpp"],
+    "url": ["upstream/boost/libs/url/src/**/*.cpp"],
     # thread: all-platform globs live in the feature; the target tables below
     # `!`-exclude the cross-platform ones (plan §3.1 "per-OS TU 互斥").
-    "thread":           ["upstream/boost/libs/thread/src/future.cpp",
-                         "upstream/boost/libs/thread/src/win32/*.cpp",
-                         "upstream/boost/libs/thread/src/pthread/once.cpp",
-                         "upstream/boost/libs/thread/src/pthread/thread.cpp"],
+    "thread": [
+        "upstream/boost/libs/thread/src/future.cpp",
+        "upstream/boost/libs/thread/src/win32/*.cpp",
+        "upstream/boost/libs/thread/src/pthread/once.cpp",
+        "upstream/boost/libs/thread/src/pthread/thread.cpp",
+    ],
     # M9: parser pulls boost/charconv when std::from_chars is unavailable
     # (detail/numeric.hpp picks boost_charconv branch; seen on the linux-llvm
     # CI leg). boost.charconv is a module since M11 — parser now *implies* it
@@ -145,53 +158,61 @@ COMPILED_TU_GLOBS = {
     # per-TU -msse4.1 flags only after a compiler probe; without its
     # BOOST_ATOMIC_USE_SSE41 the lock_pool takes the SSE2 path (this is the
     # upstream "probe failed" fallback, which we mirror).
-    "atomic":           ["upstream/boost/libs/atomic/src/lock_pool.cpp",
-                         "upstream/boost/libs/atomic/src/find_address_sse2.cpp"],
-    "charconv":         ["upstream/boost/libs/charconv/src/*.cpp"],
+    "atomic": [
+        "upstream/boost/libs/atomic/src/lock_pool.cpp",
+        "upstream/boost/libs/atomic/src/find_address_sse2.cpp",
+    ],
+    "charconv": ["upstream/boost/libs/charconv/src/*.cpp"],
     # cobalt: io/*.cpp enumerated to exclude ssl.cpp (OpenSSL — external, M13);
     # main.cpp defines main_promise::run_main only, not ::main.
-    "cobalt":           ["upstream/boost/libs/cobalt/src/*.cpp",
-                         "upstream/boost/libs/cobalt/src/detail/*.cpp",
-                         "upstream/boost/libs/cobalt/src/io/steady_timer.cpp",
-                         "upstream/boost/libs/cobalt/src/io/system_timer.cpp",
-                         "upstream/boost/libs/cobalt/src/io/signal_set.cpp",
-                         "upstream/boost/libs/cobalt/src/io/sleep.cpp",
-                         "upstream/boost/libs/cobalt/src/io/read.cpp",
-                         "upstream/boost/libs/cobalt/src/io/write.cpp",
-                         "upstream/boost/libs/cobalt/src/io/serial_port.cpp",
-                         "upstream/boost/libs/cobalt/src/io/pipe.cpp",
-                         "upstream/boost/libs/cobalt/src/io/file.cpp",
-                         "upstream/boost/libs/cobalt/src/io/random_access_file.cpp",
-                         "upstream/boost/libs/cobalt/src/io/stream_file.cpp",
-                         "upstream/boost/libs/cobalt/src/io/endpoint.cpp",
-                         "upstream/boost/libs/cobalt/src/io/socket.cpp",
-                         "upstream/boost/libs/cobalt/src/io/datagram_socket.cpp",
-                         "upstream/boost/libs/cobalt/src/io/seq_packet_socket.cpp",
-                         "upstream/boost/libs/cobalt/src/io/stream_socket.cpp",
-                         "upstream/boost/libs/cobalt/src/io/resolver.cpp",
-                         "upstream/boost/libs/cobalt/src/io/acceptor.cpp"],
+    "cobalt": [
+        "upstream/boost/libs/cobalt/src/*.cpp",
+        "upstream/boost/libs/cobalt/src/detail/*.cpp",
+        "upstream/boost/libs/cobalt/src/io/steady_timer.cpp",
+        "upstream/boost/libs/cobalt/src/io/system_timer.cpp",
+        "upstream/boost/libs/cobalt/src/io/signal_set.cpp",
+        "upstream/boost/libs/cobalt/src/io/sleep.cpp",
+        "upstream/boost/libs/cobalt/src/io/read.cpp",
+        "upstream/boost/libs/cobalt/src/io/write.cpp",
+        "upstream/boost/libs/cobalt/src/io/serial_port.cpp",
+        "upstream/boost/libs/cobalt/src/io/pipe.cpp",
+        "upstream/boost/libs/cobalt/src/io/file.cpp",
+        "upstream/boost/libs/cobalt/src/io/random_access_file.cpp",
+        "upstream/boost/libs/cobalt/src/io/stream_file.cpp",
+        "upstream/boost/libs/cobalt/src/io/endpoint.cpp",
+        "upstream/boost/libs/cobalt/src/io/socket.cpp",
+        "upstream/boost/libs/cobalt/src/io/datagram_socket.cpp",
+        "upstream/boost/libs/cobalt/src/io/seq_packet_socket.cpp",
+        "upstream/boost/libs/cobalt/src/io/stream_socket.cpp",
+        "upstream/boost/libs/cobalt/src/io/resolver.cpp",
+        "upstream/boost/libs/cobalt/src/io/acceptor.cpp",
+    ],
     # container: alloc_lib.c excluded (C TU) AND dlmalloc.cpp excluded — its
     # dlmalloc_* wrappers call the boost_cont_* C API defined in alloc_lib.c,
     # so shipping either alone leaves undefined symbols. This mirrors the
     # upstream "BOOST_CONTAINER_HEADER_ONLY" degradation (no extended
     # allocators); the pmr resource TUs are self-contained.
-    "container":        ["upstream/boost/libs/container/src/global_resource.cpp",
-                         "upstream/boost/libs/container/src/monotonic_buffer_resource.cpp",
-                         "upstream/boost/libs/container/src/pool_resource.cpp",
-                         "upstream/boost/libs/container/src/synchronized_pool_resource.cpp",
-                         "upstream/boost/libs/container/src/unsynchronized_pool_resource.cpp"],
-    "contract":         ["upstream/boost/libs/contract/src/contract.cpp"],
+    "container": [
+        "upstream/boost/libs/container/src/global_resource.cpp",
+        "upstream/boost/libs/container/src/monotonic_buffer_resource.cpp",
+        "upstream/boost/libs/container/src/pool_resource.cpp",
+        "upstream/boost/libs/container/src/synchronized_pool_resource.cpp",
+        "upstream/boost/libs/container/src/unsynchronized_pool_resource.cpp",
+    ],
+    "contract": ["upstream/boost/libs/contract/src/contract.cpp"],
     # date_time: upstream CMake compiles only greg_month.cpp — the other
     # b2-era gregorian/posix_time TUs conflict with the 1.92 headers
     # (greg_weekday.hpp defines the as_*_string methods inline unconditionally).
-    "date_time":        ["upstream/boost/libs/date_time/src/gregorian/greg_month.cpp"],
+    "date_time": ["upstream/boost/libs/date_time/src/gregorian/greg_month.cpp"],
     # exception is include-only on gcc 16.1 (see boost_common.py
     # LIBS_INCLUDE_ONLY_M11) — its clone TU ships no feature.
-    "graph":            ["upstream/boost/libs/graph/src/*.cpp"],
+    "graph": ["upstream/boost/libs/graph/src/*.cpp"],
     # iostreams: external-library backends (zlib/gzip/bzip2/lzma/zstd, M13
     # boundary) excluded — only the system-library-free device TUs ship.
-    "iostreams":        ["upstream/boost/libs/iostreams/src/file_descriptor.cpp",
-                         "upstream/boost/libs/iostreams/src/mapped_file.cpp"],
+    "iostreams": [
+        "upstream/boost/libs/iostreams/src/file_descriptor.cpp",
+        "upstream/boost/libs/iostreams/src/mapped_file.cpp",
+    ],
     # log: windows/posix dirs are per-OS exclusive via the target tables'
     # `!` rules (same basename symbols in ipc_reliable_message_queue.cpp /
     # object_name.cpp). dump_avx2/dump_ssse3 are `!`-excluded on BOTH targets
@@ -201,19 +222,21 @@ COMPILED_TU_GLOBS = {
     # ships: its generated windows/simple_event_log.h is vendored as a
     # hand-written stub (see that file; the .mc constants only need to be
     # self-consistent event IDs).
-    "log":              ["upstream/boost/libs/log/src/*.cpp",
-                         "upstream/boost/libs/log/src/setup/*.cpp",
-                         "upstream/boost/libs/log/src/windows/*.cpp",
-                         "upstream/boost/libs/log/src/posix/*.cpp"],
+    "log": [
+        "upstream/boost/libs/log/src/*.cpp",
+        "upstream/boost/libs/log/src/setup/*.cpp",
+        "upstream/boost/libs/log/src/windows/*.cpp",
+        "upstream/boost/libs/log/src/posix/*.cpp",
+    ],
     # math: no TU — libs/math/src has only the deprecated std::tr1 wrappers
     # (upstream CMake: add_library(boost_math INTERFACE)). Header-only module.
-    "nowide":           ["upstream/boost/libs/nowide/src/*.cpp"],
+    "nowide": ["upstream/boost/libs/nowide/src/*.cpp"],
     # process: flat glob — every platform TU is internally guarded with
     # `#if defined(BOOST_PROCESS_V2_POSIX/WINDOWS)` (verified); all src TUs
     # are the v2 API.
-    "process":          ["upstream/boost/libs/process/src/**/*.cpp"],
-    "random":           ["upstream/boost/libs/random/src/random_device.cpp"],
-    "serialization":    ["upstream/boost/libs/serialization/src/*.cpp"],
+    "process": ["upstream/boost/libs/process/src/**/*.cpp"],
+    "random": ["upstream/boost/libs/random/src/random_device.cpp"],
+    "serialization": ["upstream/boost/libs/serialization/src/*.cpp"],
     # test: unit_test_main.cpp / cpp_main.cpp / test_main.cpp are EXCLUDED —
     # they are upstream's prg_exec_monitor / test_exec_monitor entry points
     # that define ::main or reference the user's test_main(); `mcpp test`
@@ -224,28 +247,32 @@ COMPILED_TU_GLOBS = {
     # linked from the remaining TUs. C1: these TUs ship under the module-less
     # unit_test_framework feature (FEATURE_ONLY_SOURCES — kept out of the
     # base set so the included/* aggregate test can link without them).
-    "test":             ["upstream/boost/libs/test/src/compiler_log_formatter.cpp",
-                         "upstream/boost/libs/test/src/debug.cpp",
-                         "upstream/boost/libs/test/src/decorator.cpp",
-                         "upstream/boost/libs/test/src/execution_monitor.cpp",
-                         "upstream/boost/libs/test/src/framework.cpp",
-                         "upstream/boost/libs/test/src/junit_log_formatter.cpp",
-                         "upstream/boost/libs/test/src/plain_report_formatter.cpp",
-                         "upstream/boost/libs/test/src/progress_monitor.cpp",
-                         "upstream/boost/libs/test/src/results_collector.cpp",
-                         "upstream/boost/libs/test/src/results_reporter.cpp",
-                         "upstream/boost/libs/test/src/test_framework_init_observer.cpp",
-                         "upstream/boost/libs/test/src/test_tools.cpp",
-                         "upstream/boost/libs/test/src/test_tree.cpp",
-                         "upstream/boost/libs/test/src/unit_test_log.cpp",
-                         "upstream/boost/libs/test/src/unit_test_monitor.cpp",
-                         "upstream/boost/libs/test/src/unit_test_parameters.cpp",
-                         "upstream/boost/libs/test/src/xml_log_formatter.cpp",
-                         "upstream/boost/libs/test/src/xml_report_formatter.cpp"],
-    "timer":            ["upstream/boost/libs/timer/src/*.cpp"],
-    "type_erasure":     ["upstream/boost/libs/type_erasure/src/dynamic_binding.cpp"],
-    "wave":             ["upstream/boost/libs/wave/src/*.cpp",
-                         "upstream/boost/libs/wave/src/cpplexer/**/*.cpp"],
+    "test": [
+        "upstream/boost/libs/test/src/compiler_log_formatter.cpp",
+        "upstream/boost/libs/test/src/debug.cpp",
+        "upstream/boost/libs/test/src/decorator.cpp",
+        "upstream/boost/libs/test/src/execution_monitor.cpp",
+        "upstream/boost/libs/test/src/framework.cpp",
+        "upstream/boost/libs/test/src/junit_log_formatter.cpp",
+        "upstream/boost/libs/test/src/plain_report_formatter.cpp",
+        "upstream/boost/libs/test/src/progress_monitor.cpp",
+        "upstream/boost/libs/test/src/results_collector.cpp",
+        "upstream/boost/libs/test/src/results_reporter.cpp",
+        "upstream/boost/libs/test/src/test_framework_init_observer.cpp",
+        "upstream/boost/libs/test/src/test_tools.cpp",
+        "upstream/boost/libs/test/src/test_tree.cpp",
+        "upstream/boost/libs/test/src/unit_test_log.cpp",
+        "upstream/boost/libs/test/src/unit_test_monitor.cpp",
+        "upstream/boost/libs/test/src/unit_test_parameters.cpp",
+        "upstream/boost/libs/test/src/xml_log_formatter.cpp",
+        "upstream/boost/libs/test/src/xml_report_formatter.cpp",
+    ],
+    "timer": ["upstream/boost/libs/timer/src/*.cpp"],
+    "type_erasure": ["upstream/boost/libs/type_erasure/src/dynamic_binding.cpp"],
+    "wave": [
+        "upstream/boost/libs/wave/src/*.cpp",
+        "upstream/boost/libs/wave/src/cpplexer/**/*.cpp",
+    ],
 }
 
 # Hand-maintained implies additions (union with the generated .deps edges).
@@ -263,13 +290,45 @@ EXTRA_IMPLIES = {
     # C5 moved the version constants out of the module layer into the macro
     # mapping module; `version` is the thin entry that re-exports `.macros`.
     "version": ["macros"],
-    "log": ["assert", "atomic", "config", "core", "date_time", "filesystem",
-            "integer", "intrusive", "io", "iterator", "move", "mp11",
-            "numeric", "optional", "property_tree", "range", "regex",
-            "smart_ptr", "system", "thread", "throw_exception", "type_index",
-            "type_traits", "utility", "variant", "winapi"],
-    "test": ["algorithm", "assert", "config", "core", "function", "iterator",
-             "smart_ptr", "type_traits", "utility"],
+    "log": [
+        "assert",
+        "atomic",
+        "config",
+        "core",
+        "date_time",
+        "filesystem",
+        "integer",
+        "intrusive",
+        "io",
+        "iterator",
+        "move",
+        "mp11",
+        "numeric",
+        "optional",
+        "property_tree",
+        "range",
+        "regex",
+        "smart_ptr",
+        "system",
+        "thread",
+        "throw_exception",
+        "type_index",
+        "type_traits",
+        "utility",
+        "variant",
+        "winapi",
+    ],
+    "test": [
+        "algorithm",
+        "assert",
+        "config",
+        "core",
+        "function",
+        "iterator",
+        "smart_ptr",
+        "type_traits",
+        "utility",
+    ],
 }
 
 # C1: features whose TU globs are feature-ONLY — deliberately excluded from
@@ -294,80 +353,117 @@ FEATURE_FLAGS = {
     # log: the windows/ TUs include <security.h>, whose sspi.h chain requires
     # one of SECURITY_WIN32/KERNEL/MAC — upstream CMake defines SECURITY_WIN32
     # for exactly these TUs (CMakeLists.txt:324).
-    "log":    [{"glob": "upstream/boost/libs/log/src/windows/**",
-                "defines": ["SECURITY_WIN32"]}],
+    "log": [
+        {
+            "glob": "upstream/boost/libs/log/src/windows/**",
+            "defines": ["SECURITY_WIN32"],
+        }
+    ],
 }
 
 # ---------------------------------------------------------------------------
-# Profile features (mcpp `backend = "<axis>-<impl>"` sugar)
+# Gated backend mutex groups (mcpp SPEC-004 §8.3). Members may
+# contribute package-wide defines, exclusive sources, per-TU flags and
+# feature dependencies. Members never appear in default or implies lists.
 # ---------------------------------------------------------------------------
-# Consumer-selectable build profiles for Boost feature macros whose value the
-# package otherwise pins at build time (architecture.md §4.1 "特性宏一律构建期
-# 固定"). Every entry is declared as a `[features.backend-*]` table so mcpp's
-# `backend = "<axis>-<impl>"` dependency-spec sugar desugars 1:1 into
-# `features = ["backend-<axis>-<impl>"]` (docs/05-dependencies.md §"backend").
-#
-# Fields (all optional but `feature`/`axis`):
-#   feature  — [features] key; MUST start with `backend-`
-#   axis     — mutual-exclusion axis; build.mcpp refuses >1 active feature per
-#              axis (they set contradictory macros)
-#   defines  — package-wide -D<macro> when active (must be uniform across every
-#              TU of the package or the module ODRs)
-#   sources  — extra TU globs compiled only while the feature is active
-#   flags    — [{glob, defines?, cxxflags?}] private per-TU build flags
-#   implies  — base library features pulled in (so default-features=false works)
-#   arch     — restrict activation to one mcpp::target_arch() value; build.mcpp
-#              refuses the feature elsewhere (e.g. `-mavx2` is x86-only)
-#
-# A profile may only add sources/defines that the base features do NOT already
-# provide. Features whose macro swaps an *existing* TU (stacktrace backends) or
-# changes the generated export entity set (BOOST_FILESYSTEM_VERSION,
-# BOOST_THREAD_VERSION) need a full alternate export tree and are not declared
-# here — see .agents/docs/2026-09-21-feature-macro-profiles.md §"Extension".
-PROFILE_FEATURES = [
+MUTEX_GROUP_FEATURES = [
     # log is a compiled include-only library: its consumer #includes the log
     # headers. dump_avx2.cpp / dump_ssse3.cpp are excluded from the base build
-    # on all targets (unconditional <immintrin.h>, breaks arm64), so the profile
+    # on all targets (unconditional <immintrin.h>, breaks arm64), so the backend
     # is the only way to compile them. The package-side define selects the
     # dispatch table the library TUs emit; the public log headers do not read
     # BOOST_LOG_USE_*, so this consumer needs no macro of its own.
     {
         "feature": "backend-log-avx2",
-        "axis": "log-dump",
-        "arch": "x86_64",
         # dump.cpp references the SSSE3 dump symbols whenever EITHER
         # BOOST_LOG_USE_SSSE3 or BOOST_LOG_USE_AVX2 is set (the AVX2 runtime
-        # probe falls back to SSSE3 first), so the AVX2 profile must also
+        # probe falls back to SSSE3 first), so the AVX2 backend must also
         # provide the SSSE3 TU + macro.
         "defines": ["BOOST_LOG_USE_SSSE3", "BOOST_LOG_USE_AVX2"],
-        "sources": ["upstream/boost/libs/log/src/dump_ssse3.cpp",
-                    "upstream/boost/libs/log/src/dump_avx2.cpp"],
-        "flags": [
-            {"glob": "upstream/boost/libs/log/src/dump_ssse3.cpp",
-             "cxxflags": ["-mssse3"]},
-            {"glob": "upstream/boost/libs/log/src/dump_avx2.cpp",
-             "cxxflags": ["-mavx2"]},
+        "sources": [
+            "upstream/boost/libs/log/src/dump_ssse3.cpp",
+            "upstream/boost/libs/log/src/dump_avx2.cpp",
         ],
-        "implies": ["log"],
+        "flags": [
+            {
+                "glob": "upstream/boost/libs/log/src/dump_ssse3.cpp",
+                "cxxflags": ["-mssse3"],
+            },
+            {
+                "glob": "upstream/boost/libs/log/src/dump_avx2.cpp",
+                "cxxflags": ["-mavx2"],
+            },
+        ],
     },
     {
         "feature": "backend-log-ssse3",
-        "axis": "log-dump",
-        "arch": "x86_64",
         "defines": ["BOOST_LOG_USE_SSSE3"],
         "sources": ["upstream/boost/libs/log/src/dump_ssse3.cpp"],
-        "flags": [{"glob": "upstream/boost/libs/log/src/dump_ssse3.cpp",
-                   "cxxflags": ["-mssse3"]}],
-        "implies": ["log"],
+        "flags": [
+            {
+                "glob": "upstream/boost/libs/log/src/dump_ssse3.cpp",
+                "cxxflags": ["-mssse3"],
+            }
+        ],
+    },
+    {
+        "feature": "backend-asio-none",
+        "description": "Build Boost.Asio without SSL/TLS support (default)",
+    },
+    {
+        "feature": "backend-asio-openssl",
+        "description": "Use OpenSSL (compat.openssl) as the Boost.Asio SSL/TLS backend",
+        "defines": ["BOOST_MWRAP_ASIO_SSL_OPENSSL"],
+        "feature_deps": {"compat.openssl": "3.5.10"},
+    },
+    {
+        "feature": "backend-asio-wolfssl",
+        "description": "Use wolfSSL (compat.wolfssl) as the Boost.Asio SSL/TLS backend",
+        "defines": ["BOOST_MWRAP_ASIO_SSL_WOLFSSL", "BOOST_ASIO_USE_WOLFSSL"],
+        "feature_deps": {"compat.wolfssl": {"version": "5.9.4", "features": ["asio"]}},
+    },
+    {
+        "feature": "backend-regex-none",
+        "description": "Build Boost.Regex without external Unicode backend (default)",
+    },
+    {
+        "feature": "backend-regex-icu",
+        "description": "Enable Boost.Regex ICU Unicode support (u32regex via compat.icu)",
+        "defines": ["BOOST_HAS_ICU"],
+        "feature_deps": {"compat.icu": "78.3"},
     },
 ]
 
-# Files a profile feature owns exclusively. A base feature's coarse glob would
+MUTEX_GROUPS = [
+    {
+        "gate": "log",
+        "group": "dump",
+        "members": ["backend-log-avx2", "backend-log-ssse3"],
+    },
+    {
+        "gate": "asio",
+        "group": "backend",
+        "members": [
+            "backend-asio-none",
+            "backend-asio-openssl",
+            "backend-asio-wolfssl",
+        ],
+        "default": "backend-asio-none",
+    },
+    {
+        "gate": "regex",
+        "group": "backend",
+        "members": ["backend-regex-none", "backend-regex-icu"],
+        "default": "backend-regex-none",
+    },
+]
+
+# Files a backend feature owns exclusively. A base feature's coarse glob would
 # also match them; because a `sources` entry — including a target `!`-exclusion
-# — wins over a profile's re-add (verified 2026-09-21), the base glob must be
-# expanded at generation time to keep these files out unless the profile is
+# — wins over a backend's re-add (verified 2026-09-21), the base glob must be
+# expanded at generation time to keep these files out unless the backend is
 # active. lib -> set of repo-relative paths.
-PROFILE_OWNED = {
+BACKEND_OWNED = {
     "log": {
         "upstream/boost/libs/log/src/dump_avx2.cpp",
         "upstream/boost/libs/log/src/dump_ssse3.cpp",
@@ -389,6 +485,7 @@ def _expand_globs(globs, drop=()):
         else:
             out.append(s)
     return out
+
 
 # Library-owned extras (non-module TU needed by the module, M5/M7).
 EXTRAS = {
@@ -424,9 +521,11 @@ def deps_of(lib):
     if not p.exists():
         return set()
     prefix = MODULE_PREFIX + "."
-    return {line.strip()[len(prefix):]
-            for line in p.read_text(encoding="utf-8").splitlines()
-            if line.strip().startswith(prefix)}
+    return {
+        line.strip()[len(prefix) :]
+        for line in p.read_text(encoding="utf-8").splitlines()
+        if line.strip().startswith(prefix)
+    }
 
 
 def module_imports(lib):
@@ -435,8 +534,8 @@ def module_imports(lib):
     An interface that names another module requires that module's feature at
     build time, so the edges `export import` states are authoritative; the
     generated .deps hints add body-only references that no import line shows.
-    Keeping both is what makes `default-features = false, features = ["x"]`
-    build: without the import edges, x's own imports would be missing."""
+    Keeping both is what makes `features = ["x"]` alone build: without the
+    import edges, x's own imports would be missing."""
     p = ROOT / "src" / (lib + ".cppm")
     if not p.exists():
         return set()
@@ -444,11 +543,11 @@ def module_imports(lib):
     out = set()
     for line in p.read_text(encoding="utf-8").splitlines():
         line = line.strip()
-        if not (line.startswith("export import ") or line.startswith("import ")):
+        if not line.startswith(("export import ", "import ")):
             continue
         name = line.split(None, -1)[-1].rstrip(";")
         if name.startswith(prefix):
-            out.add(name[len(prefix):])
+            out.add(name[len(prefix) :])
     return out
 
 
@@ -459,15 +558,15 @@ def feature_sources(lib):
     `.cppm` and no TU globs — mirror image of C1, treated the same way as a
     regular header-only module here.
 
-    Globs are expanded to explicit files here (PROFILE_OWNED): a profile
+    Globs are expanded to explicit files here (BACKEND_OWNED): a backend
     feature's exclusive files must not be matched by the base feature's glob,
-    or the profile could never re-add them."""
+    or the backend could never re-add them."""
     srcs = []
     if lib not in COMPILED_INCLUDE_ONLY:
-        srcs.append("src/{}.cppm".format(lib))
+        srcs.append(f"src/{lib}.cppm")
     srcs.extend(COMPILED_TU_GLOBS.get(lib, ()))
     srcs.extend(EXTRAS.get(lib, ()))
-    owned = PROFILE_OWNED.get(lib)
+    owned = BACKEND_OWNED.get(lib)
     if owned:
         return _expand_globs(srcs, owned)
     return srcs
@@ -496,51 +595,26 @@ def all_sources():
     return out
 
 
-def dep_edges():
-    """{lib: set(lib)} — .cppm import edges, .deps body edges, hand pins."""
-    graph = {lib: (deps_of(lib) | module_imports(lib)) for lib in LIBS}
-    for lib, extra in EXTRA_IMPLIES.items():
-        graph.setdefault(lib, set()).update(extra)
-    return graph
-
-
-def default_closure(candidates):
-    """Candidates + their implies closure (within the full lib set)."""
-    graph = dep_edges()
-    active = set(candidates)
-    changed = True
-    while changed:
-        changed = False
-        for lib in list(active):
-            for dep in graph[lib]:
-                if dep not in active:
-                    active.add(dep)
-                    changed = True
-    return [lib for lib in LIBS if lib in active]
-
-
-def assert_closed(closure):
-    graph = dep_edges()
-    missing = sorted({d for lib in closure for d in graph[lib]} - set(closure))
-    if missing:
-        raise SystemExit(
-            "default closure not closed; missing implies: {}".format(missing))
-
-
 def _flags_toml(flags):
-    return "[{}]".format(", ".join(
-        '{{ glob = "{}", defines = [{}] }}'.format(
-            f["glob"], ", ".join('"{}"'.format(d) for d in f["defines"]))
-        for f in flags))
+    return "[{}]".format(
+        ", ".join(
+            '{{ glob = "{}", defines = [{}] }}'.format(
+                f["glob"], ", ".join(f'"{d}"' for d in f["defines"])
+            )
+            for f in flags
+        )
+    )
 
 
 def _toml_list(items):
-    return "[{}]".format(", ".join('"{}"'.format(i) for i in items))
+    return "[{}]".format(", ".join(f'"{i}"' for i in items))
 
 
-def _profile_table(p):
-    """Render one [features.backend-*] table (PROFILE_FEATURES entry)."""
+def _backend_table(p):
+    """Render one [features.backend-*] table."""
     out = ["[features.{}]".format(p["feature"])]
+    if p.get("description"):
+        out.append('  description = "{}"'.format(p["description"]))
     if p.get("defines"):
         out.append("  defines = {}".format(_toml_list(p["defines"])))
     if p.get("sources"):
@@ -555,75 +629,92 @@ def _profile_table(p):
                 bits.append("cxxflags = {}".format(_toml_list(f["cxxflags"])))
             entries.append("{ " + ", ".join(bits) + " }")
         out.append("  flags = [{}]".format(", ".join(entries)))
-    if p.get("implies"):
-        out.append("  implies = {}".format(_toml_list(p["implies"])))
     return out
 
 
 def render_toml_block():
-    closure = default_closure(DEFAULT_CANDIDATES)
-    assert_closed(closure)
-    optin = [lib for lib in LIBS if lib not in closure]
-
     lines = [GEN_START]
     lines.append("[features]")
-    lines.append("default = [{}]".format(
-        ", ".join('"{}"'.format(feature_name(l)) for l in closure)))
     module_libs = [l for l in LIBS if l not in COMPILED_INCLUDE_ONLY]
-    lines.append("all-modules = {{ implies = [{}] }}".format(
-        ", ".join('"{}"'.format(feature_name(l)) for l in module_libs)))
+    lines.append(
+        "all-modules = {{ implies = [{}] }}".format(
+            ", ".join(f'"{feature_name(l)}"' for l in module_libs)
+        )
+    )
     for lib in LIBS:
-        lines.append("[features.{}]".format(feature_name(lib)))
-        lines.append("  sources = [{}]".format(
-            ", ".join('"{}"'.format(s) for s in feature_sources(lib))))
+        lines.append(f"[features.{feature_name(lib)}]")
+        lines.append(
+            "  sources = [{}]".format(", ".join(f'"{s}"' for s in feature_sources(lib)))
+        )
         if lib in FEATURE_FLAGS:
-            lines.append("  flags = {}".format(_flags_toml(FEATURE_FLAGS[lib])))
-        deps = sorted(deps_of(lib) | module_imports(lib)
-                      | set(EXTRA_IMPLIES.get(lib, ())))
+            lines.append(f"  flags = {_flags_toml(FEATURE_FLAGS[lib])}")
+        deps = sorted(
+            deps_of(lib) | module_imports(lib) | set(EXTRA_IMPLIES.get(lib, ()))
+        )
         if deps:
             # `implies` names FEATURES, not internal lib keys: an underscore
             # spelling would reference a feature that does not exist and mcpp
             # would silently ignore the edge.
-            lines.append("  implies = [{}]".format(
-                ", ".join('"{}"'.format(feature_name(d)) for d in deps)))
-    for p in PROFILE_FEATURES:
-        lines.extend(_profile_table(p))
+            lines.append(
+                "  implies = [{}]".format(
+                    ", ".join(f'"{feature_name(d)}"' for d in deps)
+                )
+            )
+    for mf in MUTEX_GROUP_FEATURES:
+        lines.extend(_backend_table(mf))
+    for mf in MUTEX_GROUP_FEATURES:
+        if mf.get("feature_deps"):
+            lines.append("[feature-deps.{}]".format(mf["feature"]))
+            for dep_key, dep in mf["feature_deps"].items():
+                if isinstance(dep, str):
+                    value = json.dumps(dep)
+                else:
+                    fields = [f"{key} = {json.dumps(val)}" for key, val in dep.items()]
+                    value = "{ " + ", ".join(fields) + " }"
+                lines.append(f"  {dep_key} = {value}")
+        for sel, xdeps in mf.get("target_feature_xlings", {}).items():
+            lines.append("[target.'{}'.feature-xlings.{}]".format(sel, mf["feature"]))
+            for pkg, ver in xdeps.items():
+                lines.append(f'  "{pkg}" = "{ver}"')
+    for g in MUTEX_GROUPS:
+        lines.append("[feature-mutex-groups.{}.{}]".format(g["gate"], g["group"]))
+        lines.append("  members = {}".format(_toml_list(g["members"])))
+        if g.get("default"):
+            lines.append('  default = "{}"'.format(g["default"]))
     lines.append(GEN_END)
     return "\n".join(lines) + "\n"
-
-
-def render_profiles_lst():
-    """axis<TAB>feature<TAB>arch per active profile (build.mcpp reads it for
-    conflict/arch validation). Kept beside features.lst."""
-    return "\n".join(
-        "{}\t{}\t{}".format(p["axis"], p["feature"], p.get("arch", ""))
-        for p in PROFILE_FEATURES) + "\n"
 
 
 def render_modules_lst():
     """feature<TAB>module-suffix per module-bearing library. build.mcpp reads it
     to emit the root module's closure partition; the module-less compiled
     features (log, unit-test-framework) are absent because they have no CMI."""
-    return "\n".join(
-        "{}\t{}".format(feature_name(l), l)
-        for l in LIBS if l not in COMPILED_INCLUDE_ONLY) + "\n"
+    return (
+        "\n".join(
+            f"{feature_name(l)}\t{l}" for l in LIBS if l not in COMPILED_INCLUDE_ONLY
+        )
+        + "\n"
+    )
 
 
 def render_sources_block():
     srcs = all_sources()
-    return ("# -- <gen-sources> generated by tools/gen_features.py - do not edit --\n"
-            "sources = [\n"
-            + "\n".join('    "{}",'.format(s) for s in srcs)
-            + "\n]\n"
-            + "# -- </gen-sources> --\n")
+    return (
+        "# -- <gen-sources> generated by tools/gen_features.py - do not edit --\n"
+        "sources = [\n"
+        + "\n".join(f'    "{s}",' for s in srcs)
+        + "\n]\n"
+        + "# -- </gen-sources> --\n"
+    )
 
 
 def splice(text, start_marker, end_marker, replacement):
     start = text.find(start_marker)
     end = text.find(end_marker)
     if start == -1 or end == -1 or end <= start:
-        raise SystemExit("markers not found in mcpp.toml: {} / {}".format(
-            start_marker, end_marker))
+        raise SystemExit(
+            f"markers not found in mcpp.toml: {start_marker} / {end_marker}"
+        )
     end = text.find("\n", end) + 1
     return text[:start] + replacement + text[end:]
 
@@ -641,8 +732,9 @@ def write_if_changed(path, content):
 
 def write_committed():
     text = MCPP_TOML.read_text(encoding="utf-8")
-    text = splice(text, "# -- <gen-sources>", "# -- </gen-sources>",
-                  render_sources_block())
+    text = splice(
+        text, "# -- <gen-sources>", "# -- </gen-sources>", render_sources_block()
+    )
     text = splice(text, GEN_START, GEN_END, render_toml_block())
     write_if_changed(MCPP_TOML, text)
     # features.lst lists every FEATURE name (documentation, tests); modules.lst
@@ -650,43 +742,43 @@ def write_committed():
     feature_names = [feature_name(l) for l in LIBS]
     write_if_changed(FEATURES_LST, "\n".join(feature_names) + "\n")
     write_if_changed(MODULES_LST, render_modules_lst())
-    write_if_changed(PROFILES_LST, render_profiles_lst())
-    closure = default_closure(DEFAULT_CANDIDATES)
-    print("wrote {}{} with {} features; default={} opt-in={}".format(
-        MCPP_TOML, "" , len(LIBS), ",".join(closure),
-        ",".join(l for l in LIBS if l not in closure)))
-    print("wrote {} ({} libs)".format(FEATURES_LST, len(LIBS)))
-    print("wrote {} ({} module entries)".format(MODULES_LST, len(LIBS) - len(COMPILED_INCLUDE_ONLY)))
-    print("wrote {} ({} profiles)".format(PROFILES_LST, len(PROFILE_FEATURES)))
-    print("default closure: {}".format(" ".join(closure)))
-    print("opt-in: {}".format(" ".join(l for l in LIBS if l not in closure)))
+    print(f"wrote {MCPP_TOML} with {len(LIBS)} features")
+    print(f"wrote {FEATURES_LST} ({len(LIBS)} libs)")
+    print(
+        f"wrote {MODULES_LST} ({len(LIBS) - len(COMPILED_INCLUDE_ONLY)} module entries)"
+    )
 
 
 def check_committed():
     text = MCPP_TOML.read_text(encoding="utf-8")
     ok = True
     for name, marker_start, marker_end, expected in (
-            ("sources", "# -- <gen-sources>", "# -- </gen-sources>",
-             render_sources_block()),
-            ("features", GEN_START, GEN_END, render_toml_block())):
+        (
+            "sources",
+            "# -- <gen-sources>",
+            "# -- </gen-sources>",
+            render_sources_block(),
+        ),
+        ("features", GEN_START, GEN_END, render_toml_block()),
+    ):
         s = text.find(marker_start)
         e = text.find(marker_end)
         if s == -1 or e == -1:
-            print("MISSING {} markers".format(name))
+            print(f"MISSING {name} markers")
             ok = False
             continue
         e = text.find("\n", e) + 1
         actual = text[s:e]
         if actual != expected:
-            print("DRIFT in {} block: run tools/gen_features.py".format(name))
+            print(f"DRIFT in {name} block: run tools/gen_features.py")
             ok = False
-    lst = FEATURES_LST.read_text(encoding="utf-8").splitlines() if FEATURES_LST.exists() else []
+    lst = (
+        FEATURES_LST.read_text(encoding="utf-8").splitlines()
+        if FEATURES_LST.exists()
+        else []
+    )
     if lst != [feature_name(l) for l in LIBS]:
         print("DRIFT in features.lst")
-        ok = False
-    plst = PROFILES_LST.read_text(encoding="utf-8") if PROFILES_LST.exists() else ""
-    if plst != render_profiles_lst():
-        print("DRIFT in profiles.lst")
         ok = False
     mlst = MODULES_LST.read_text(encoding="utf-8") if MODULES_LST.exists() else ""
     if mlst != render_modules_lst():

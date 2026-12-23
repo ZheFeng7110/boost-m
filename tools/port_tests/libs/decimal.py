@@ -1,4 +1,5 @@
 """Boost.Decimal: libs/decimal/example/*.cpp (examples.cpp)."""
+
 import common as c
 
 HEADER = """\
@@ -22,10 +23,32 @@ EXCLUDE = {"statistics", "rounding_mode_compile_time"}
 
 
 def run(group):
-    files = [f for f in sorted((c.lib_dir("decimal") / "example").glob("*.cpp")) if f.stem not in EXCLUDE]
-    return c.port(["--lib", "decimal", "--modules", "decimal",
-                   "--add-include", "version", "--add-include", "boost/decimal/detail/config.hpp",
-                   "--add-include", "boost/decimal/format.hpp", "--inline-local",
-                   "--post-re", r"print:std::print\(=>ex_out << std::format(",
-                   "--output-unless", "to_from_file=1",
-                   "--out", "tests/decimal/examples.cpp", "--header", HEADER] + [str(f) for f in files])
+    files = [
+        f
+        for f in sorted((c.lib_dir("decimal") / "example").glob("*.cpp"))
+        if f.stem not in EXCLUDE
+    ]
+    return c.port(
+        [
+            "--lib",
+            "decimal",
+            "--modules",
+            "decimal",
+            "--add-include",
+            "version",
+            "--add-include",
+            "boost/decimal/detail/config.hpp",
+            "--add-include",
+            "boost/decimal/format.hpp",
+            "--inline-local",
+            "--post-re",
+            r"print:std::print\(=>ex_out << std::format(",
+            "--output-unless",
+            "to_from_file=1",
+            "--out",
+            "tests/decimal/examples.cpp",
+            "--header",
+            HEADER,
+        ]
+        + [str(f) for f in files]
+    )

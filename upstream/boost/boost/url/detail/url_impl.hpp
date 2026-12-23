@@ -28,7 +28,7 @@ class authority_view;
 
 namespace detail {
 
-constexpr char const* const empty_c_str_ = "";
+BOOST_INLINE_CONSTEXPR char const* const empty_c_str_ = "";
 
 // This is the private 'guts' of a
 // url_view, exposed so different parts

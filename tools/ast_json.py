@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """ast_json.py — the compiler's own AST as the generator's only input.
 
 The export lists are computed from what clang itself reports about a bundle
@@ -37,10 +36,10 @@ import re
 import shutil
 import subprocess
 
-
 # ---------------------------------------------------------------------------
 # compiler invocation
 # ---------------------------------------------------------------------------
+
 
 def clang_command(*args):
     """clang++ command line. CXX selects the driver; CLANG_NO_DEFAULT_CONFIG
@@ -63,8 +62,9 @@ def clang_version():
         exe = shutil.which(clang_command()[0])
         if exe is None:
             raise RuntimeError("clang++ not found (set CXX or add LLVM to PATH)")
-        r = subprocess.run(clang_command("--version"), capture_output=True,
-                           text=True)
+        r = subprocess.run(
+            clang_command("--version"), capture_output=True, text=True, check=False
+        )
         out = (r.stdout or r.stderr).splitlines()
         _VERSION = out[0].strip() if out else "unknown"
     return _VERSION
@@ -80,7 +80,7 @@ class DumpError(Exception):
     """The bundle did not compile; `stderr` holds the diagnostics."""
 
     def __init__(self, returncode, stderr):
-        super().__init__("clang++ exited with {}".format(returncode))
+        super().__init__(f"clang++ exited with {returncode}")
         self.returncode = returncode
         self.stderr = stderr
 
@@ -93,15 +93,26 @@ def dump(source, args, cwd=None):
     The AST stream is consumed while clang writes it; stderr goes to a
     temporary file so a chatty failure cannot block the pipe."""
     import tempfile
+
     fd, depfile = tempfile.mkstemp(suffix=".d")
     os.close(fd)
-    cmd = clang_command("-fsyntax-only", *args, "-MD", "-MF", depfile,
-                        "-Xclang", "-ast-dump=json",
-                        "-Xclang", "-ast-dump-filter=boost", str(source))
+    cmd = clang_command(
+        "-fsyntax-only",
+        *args,
+        "-MD",
+        "-MF",
+        depfile,
+        "-Xclang",
+        "-ast-dump=json",
+        "-Xclang",
+        "-ast-dump-filter=boost",
+        str(source),
+    )
     try:
         with tempfile.TemporaryFile() as err:
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err,
-                                    cwd=cwd, bufsize=1 << 20)
+            proc = subprocess.Popen(
+                cmd, stdout=subprocess.PIPE, stderr=err, cwd=cwd, bufsize=1 << 20
+            )
             try:
                 tu = TU.from_stream(proc.stdout)
             finally:
@@ -126,7 +137,7 @@ def parse_depfile(text):
     and the `\\ ` / `\\#` / `$$` escapes undone. Other backslashes are
     path separators (Windows) and stay."""
     text = re.sub(r"\\\r?\n", " ", text)
-    head, sep, rest = text.partition(": ")
+    _head, sep, rest = text.partition(": ")
     if not sep:
         return []
     out, cur, i, n = [], [], 0, len(rest)
@@ -157,44 +168,100 @@ def parse_depfile(text):
 # ---------------------------------------------------------------------------
 
 # Declarations that open a scope other entities can be declared in.
-CONTEXT_KINDS = frozenset((
-    "NamespaceDecl", "LinkageSpecDecl", "CXXRecordDecl", "RecordDecl",
-    "ClassTemplateDecl", "ClassTemplatePartialSpecializationDecl",
-    "ClassTemplateSpecializationDecl", "EnumDecl", "ExportDecl",
-))
-RECORD_KINDS = frozenset((
-    "CXXRecordDecl", "RecordDecl", "ClassTemplateSpecializationDecl",
-    "ClassTemplatePartialSpecializationDecl",
-))
-TEMPLATE_KINDS = frozenset((
-    "ClassTemplateDecl", "FunctionTemplateDecl", "VarTemplateDecl",
-    "TypeAliasTemplateDecl",
-))
-TEMPLATE_PARAM_KINDS = frozenset((
-    "TemplateTypeParmDecl", "NonTypeTemplateParmDecl",
-    "TemplateTemplateParmDecl",
-))
-FUNCTION_KINDS = frozenset((
-    "FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl",
-    "CXXDestructorDecl", "CXXConversionDecl", "CXXDeductionGuideDecl",
-))
+CONTEXT_KINDS = frozenset(
+    (
+        "NamespaceDecl",
+        "LinkageSpecDecl",
+        "CXXRecordDecl",
+        "RecordDecl",
+        "ClassTemplateDecl",
+        "ClassTemplatePartialSpecializationDecl",
+        "ClassTemplateSpecializationDecl",
+        "EnumDecl",
+        "ExportDecl",
+    )
+)
+RECORD_KINDS = frozenset(
+    (
+        "CXXRecordDecl",
+        "RecordDecl",
+        "ClassTemplateSpecializationDecl",
+        "ClassTemplatePartialSpecializationDecl",
+    )
+)
+TEMPLATE_KINDS = frozenset(
+    (
+        "ClassTemplateDecl",
+        "FunctionTemplateDecl",
+        "VarTemplateDecl",
+        "TypeAliasTemplateDecl",
+    )
+)
+TEMPLATE_PARAM_KINDS = frozenset(
+    (
+        "TemplateTypeParmDecl",
+        "NonTypeTemplateParmDecl",
+        "TemplateTemplateParmDecl",
+    )
+)
+FUNCTION_KINDS = frozenset(
+    (
+        "FunctionDecl",
+        "CXXMethodDecl",
+        "CXXConstructorDecl",
+        "CXXDestructorDecl",
+        "CXXConversionDecl",
+        "CXXDeductionGuideDecl",
+    )
+)
 # Declarations whose `type` is spelled in the source (the stand-in for
 # libclang's TYPE_REF / TEMPLATE_REF cursors, which JSON does not print).
-WRITTEN_TYPE_KINDS = frozenset((
-    "VarDecl", "ParmVarDecl", "FieldDecl", "TypedefDecl", "TypeAliasDecl",
-    "CXXStaticCastExpr", "CXXDynamicCastExpr", "CXXReinterpretCastExpr",
-    "CXXConstCastExpr", "CStyleCastExpr", "CXXFunctionalCastExpr",
-    "CXXTemporaryObjectExpr", "CXXUnresolvedConstructExpr",
-    "NonTypeTemplateParmDecl",
-)) | FUNCTION_KINDS
+WRITTEN_TYPE_KINDS = (
+    frozenset(
+        (
+            "VarDecl",
+            "ParmVarDecl",
+            "FieldDecl",
+            "TypedefDecl",
+            "TypeAliasDecl",
+            "CXXStaticCastExpr",
+            "CXXDynamicCastExpr",
+            "CXXReinterpretCastExpr",
+            "CXXConstCastExpr",
+            "CStyleCastExpr",
+            "CXXFunctionalCastExpr",
+            "CXXTemporaryObjectExpr",
+            "CXXUnresolvedConstructExpr",
+            "NonTypeTemplateParmDecl",
+        )
+    )
+    | FUNCTION_KINDS
+)
 
-_SCALAR_ATTRS = frozenset((
-    "name", "mangledName", "storageClass", "inline", "constexpr",
-    "isImplicit", "previousDecl", "parentDeclContextId", "completeDefinition",
-    "tagUsed", "scopedEnumTag", "init", "isInline", "explicitlyDeleted",
-    "explicitlyDefaulted", "fixedUnderlyingType", "templateName", "argType",
-    "referencedMemberDecl", "language",
-))
+_SCALAR_ATTRS = frozenset(
+    (
+        "name",
+        "mangledName",
+        "storageClass",
+        "inline",
+        "constexpr",
+        "isImplicit",
+        "previousDecl",
+        "parentDeclContextId",
+        "completeDefinition",
+        "tagUsed",
+        "scopedEnumTag",
+        "init",
+        "isInline",
+        "explicitlyDeleted",
+        "explicitlyDefaulted",
+        "fixedUnderlyingType",
+        "templateName",
+        "argType",
+        "referencedMemberDecl",
+        "language",
+    )
+)
 
 
 class Decl:
@@ -202,45 +269,65 @@ class Decl:
     linkage specification / translation unit). Declarations inside function
     bodies are not recorded; their references belong to the owning entity."""
 
-    __slots__ = ("id", "kind", "name", "parent", "file", "line", "attrs",
-                 "type", "dtype", "children", "params", "bases", "refs",
-                 "written", "has_body", "targs", "pattern", "friend",
-                 "target", "seq", "_qn", "_ns")
+    __slots__ = (
+        "_ns",
+        "_qn",
+        "attrs",
+        "bases",
+        "children",
+        "dtype",
+        "file",
+        "friend",
+        "has_body",
+        "id",
+        "kind",
+        "line",
+        "name",
+        "params",
+        "parent",
+        "pattern",
+        "refs",
+        "seq",
+        "target",
+        "targs",
+        "type",
+        "written",
+    )
 
     def __init__(self, nid, kind):
         self.id = nid
-        self.seq = 0            # pre-order position in the dump
+        self.seq = 0  # pre-order position in the dump
         self.kind = kind
         self.name = ""
         self.parent = None
         self.file = ""
         self.line = 0
         self.attrs = {}
-        self.type = ""          # type.qualType
-        self.dtype = ""         # type.desugaredQualType
+        self.type = ""  # type.qualType
+        self.dtype = ""  # type.desugaredQualType
         self.children = []
-        self.params = []        # ParmVarDecl type strings (direct children)
-        self.bases = []         # base-specifier type strings
-        self.refs = None        # entity owner only: referenced decl ids
-        self.written = None     # entity owner only: written type strings
+        self.params = []  # ParmVarDecl type strings (direct children)
+        self.bases = []  # base-specifier type strings
+        self.refs = None  # entity owner only: referenced decl ids
+        self.written = None  # entity owner only: written type strings
         self.has_body = False
-        self.targs = False      # carries template arguments (specialization)
-        self.pattern = None     # *TemplateDecl -> templated declaration
-        self.friend = False     # declared through a friend declaration
-        self.target = ""        # UsingShadowDecl target / UsingDirective ns
+        self.targs = False  # carries template arguments (specialization)
+        self.pattern = None  # *TemplateDecl -> templated declaration
+        self.friend = False  # declared through a friend declaration
+        self.target = ""  # UsingShadowDecl target / UsingDirective ns
         self._qn = None
         self._ns = None
 
     def __repr__(self):
-        return "<{} {} {}>".format(self.kind, self.name, self.id)
+        return f"<{self.kind} {self.name} {self.id}>"
 
 
 class TU:
     """Flat declaration table of one translation unit."""
 
     def __init__(self):
-        self.decls = []          # every recorded Decl, in close order
-        self.by_id = {}          # id -> Decl (first occurrence wins)
+        self.decls = []  # every recorded Decl, in close order
+        self.by_id = {}  # id -> Decl (first occurrence wins)
         # id of every node inside a dropped implicit instantiation -> id of
         # the template whose instantiation it belongs to (references to
         # `foo<int>` and its members resolve to the template `foo`).
@@ -297,9 +384,9 @@ class _Reader:
         intern = {}
         seq = 0
         alias = tu.alias
-        alias_to = None         # template id while skipping an instantiation
+        alias_to = None  # template id while skipping an instantiation
         after_open = False
-        skip_arrays = []        # (indent, key) of arrays open in the skip
+        skip_arrays = []  # (indent, key) of arrays open in the skip
 
         for raw in stream:
             s = raw.lstrip(b" ")
@@ -323,12 +410,14 @@ class _Reader:
                         alias[_unquote(s[6:])] = alias_to
                     c = s[:1]
                     if c == b'"' and s.rstrip().endswith(b"["):
-                        skip_arrays.append((ind, s[1:s.index(b'"', 1)]))
-                    elif c == b"]" and skip_arrays \
-                            and skip_arrays[-1][0] == ind:
+                        skip_arrays.append((ind, s[1 : s.index(b'"', 1)]))
+                    elif c == b"]" and skip_arrays and skip_arrays[-1][0] == ind:
                         skip_arrays.pop()
-                    after_open = c == b"{" and bool(skip_arrays) \
+                    after_open = (
+                        c == b"{"
+                        and bool(skip_arrays)
                         and skip_arrays[-1][1] == b"inner"
+                    )
                 if ind == skip and s[:1] in (b"}", b"]"):
                     skip = -1
                     alias_to = None
@@ -352,13 +441,17 @@ class _Reader:
                     # mentions boost (std::hash<boost::...> members, ...);
                     # those arrive without their context and are not ours.
                     drop = kind == "FullComment" or (
-                        owner is None and kind != "NamespaceDecl")
-                    if owner is not None and owner.kind in TEMPLATE_KINDS \
-                            and arr[3] == b"inner" \
-                            and kind not in TEMPLATE_PARAM_KINDS \
-                            and kind != "TemplateArgument":
+                        owner is None and kind != "NamespaceDecl"
+                    )
+                    if (
+                        owner is not None
+                        and owner.kind in TEMPLATE_KINDS
+                        and arr[3] == b"inner"
+                        and kind not in TEMPLATE_PARAM_KINDS
+                        and kind != "TemplateArgument"
+                    ):
                         if owner.npat:
-                            drop = True         # implicit instantiation
+                            drop = True  # implicit instantiation
                         else:
                             owner.npat = 1
                     if drop:
@@ -386,7 +479,7 @@ class _Reader:
                 continue
             if c == b"{":
                 if s[1:2] == b"}":
-                    continue            # null child (`{}`)
+                    continue  # null child (`{}`)
                 top = frames[-1] if frames else None
                 if top is None or (top[1] == "A" and top[3] == b"inner"):
                     pending = ""
@@ -401,7 +494,7 @@ class _Reader:
                 continue
             k_end = s.index(b'"', 1)
             key = s[1:k_end]
-            rest = s[k_end + 3:]
+            rest = s[k_end + 3 :]
             top = frames[-1]
             r0 = rest[:1]
             if r0 == b"{":
@@ -418,8 +511,7 @@ class _Reader:
                 if top[1] == "O" and top[3] == b"bases" and key == b"type":
                     frames.append([ind, "O", owner, b"bases.type"])
                 else:
-                    frames.append([ind, "O", owner,
-                                   key if top[1] == "N" else b"-"])
+                    frames.append([ind, "O", owner, key if top[1] == "N" else b"-"])
                 continue
             if r0 == b"[":
                 if rest[1:2] == b"]":
@@ -454,9 +546,13 @@ class _Reader:
                 elif okey == b"bases.type":
                     if key == b"qualType":
                         node.bases.append(_scalar(rest))
-                elif key == b"id" and okey in (b"referencedDecl", b"decl",
-                                               b"lookups", b"target",
-                                               b"nominatedNamespace"):
+                elif key == b"id" and okey in (
+                    b"referencedDecl",
+                    b"decl",
+                    b"lookups",
+                    b"target",
+                    b"nominatedNamespace",
+                ):
                     node.refs.append(_scalar(rest))
         return tu
 
@@ -464,9 +560,26 @@ class _Reader:
 class _Node:
     """Transient node while its subtree is being read."""
 
-    __slots__ = ("id", "kind", "parent", "attrs", "type", "dtype", "bases",
-                 "refs", "file", "line", "npat", "decl", "params", "children",
-                 "has_body", "targs", "written", "seq")
+    __slots__ = (
+        "attrs",
+        "bases",
+        "children",
+        "decl",
+        "dtype",
+        "file",
+        "has_body",
+        "id",
+        "kind",
+        "line",
+        "npat",
+        "params",
+        "parent",
+        "refs",
+        "seq",
+        "targs",
+        "type",
+        "written",
+    )
 
     def __init__(self, nid, kind, parent):
         self.id = nid
@@ -512,8 +625,11 @@ class _Node:
                 d.target = self.refs[0] if self.refs else ""
             for ch in d.children:
                 ch.parent = d
-                if d.kind in TEMPLATE_KINDS and d.pattern is None \
-                        and ch.kind not in TEMPLATE_PARAM_KINDS:
+                if (
+                    d.kind in TEMPLATE_KINDS
+                    and d.pattern is None
+                    and ch.kind not in TEMPLATE_PARAM_KINDS
+                ):
                     d.pattern = ch
             if _is_entity_scope(self):
                 refs = set(self.refs)
@@ -539,9 +655,9 @@ class _Node:
         elif kind == "TemplateArgument" and parent.kind in FUNCTION_KINDS:
             parent.targs = True
         if rec and _is_entity_scope(self):
-            return          # entity owner keeps its own references
+            return  # entity owner keeps its own references
         if kind in ("NamespaceDecl", "LinkageSpecDecl"):
-            return          # namespaces own no references
+            return  # namespaces own no references
         parent.refs.extend(self.refs)
         if self.written:
             parent.written.extend(self.written)
@@ -593,8 +709,7 @@ def _is_entity_scope(node):
     if node.kind in ("NamespaceDecl", "LinkageSpecDecl"):
         return False
     p = node.parent
-    return p is None or p.kind in ("NamespaceDecl", "LinkageSpecDecl",
-                                   "ExportDecl")
+    return p is None or p.kind in ("NamespaceDecl", "LinkageSpecDecl", "ExportDecl")
 
 
 def _unquote(b):
@@ -602,6 +717,7 @@ def _unquote(b):
     b = b.rstrip(b",\r\n")
     if b"\\" in b:
         import json
+
         return json.loads(b)
     return b[1:-1].decode("utf-8", errors="replace")
 
@@ -612,6 +728,7 @@ def _scalar(b):
     if c == b'"':
         if b"\\" in b:
             import json
+
             return json.loads(b)
         return b[1:-1].decode("utf-8", errors="replace")
     if b == b"true":

@@ -11,6 +11,9 @@ module;
 #include <boost/regex/v5/perl_matcher_common.hpp>
 #include <boost/regex/v5/perl_matcher_non_recursive.hpp>
 #include <boost/regex/v5/regex_fwd.hpp>
+#if defined(MCPP_FEATURE_BACKEND_REGEX_ICU)
+#include <boost/regex/icu.hpp>
+#endif
 
 export module mcpplibs.mwrap.boost.regex;
 
@@ -21,4 +24,14 @@ export import mcpplibs.mwrap.boost.throw_exception;
 export import mcpplibs.mwrap.boost.type_traits;
 
 #include "../generated/exports/regex.inc"
+
+#if defined(MCPP_FEATURE_BACKEND_REGEX_ICU)
+export namespace mcpplibs::mwrap::boost_regex_icu {
+  inline constexpr bool enabled = true;
+}
+#else
+export namespace mcpplibs::mwrap::boost_regex_icu {
+  inline constexpr bool enabled = false;
+}
+#endif
 

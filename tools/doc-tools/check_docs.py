@@ -39,7 +39,9 @@ def user_docs(root):
     out = [PurePosixPath(p.name) for p in root.glob("README*.md")]
     docs = root / "docs"
     if docs.is_dir():
-        out += [PurePosixPath(p.relative_to(root).as_posix()) for p in docs.rglob("*.md")]
+        out += [
+            PurePosixPath(p.relative_to(root).as_posix()) for p in docs.rglob("*.md")
+        ]
     return sorted(out)
 
 
@@ -55,14 +57,20 @@ def check(root=rc.ROOT):
     if agents.is_dir():
         for p in sorted(agents.iterdir()):
             if p.name not in ALLOWED_UNDER_AGENTS:
-                bad(f"{rc.AGENTS}/{p.name}", "only docs/ and skills/ belong under .agents/; "
-                    "plans and analyses are records in .agents/docs/")
+                bad(
+                    f"{rc.AGENTS}/{p.name}",
+                    "only docs/ and skills/ belong under .agents/; "
+                    "plans and analyses are records in .agents/docs/",
+                )
 
     base = root / rc.RECORDS
     if base.is_dir():
         for p in sorted(base.rglob("*")):
             if p.is_file() and p.suffix != ".md":
-                bad(p.relative_to(root).as_posix(), "only markdown belongs under .agents/docs/")
+                bad(
+                    p.relative_to(root).as_posix(),
+                    "only markdown belongs under .agents/docs/",
+                )
 
     recs = rc.collect(root)
     names = {}
@@ -77,7 +85,10 @@ def check(root=rc.ROOT):
             bad(where, "a record is named YYYY-MM-DD-<slug>.md (slug: a-z 0-9 . -)")
         elif r.kind == "archived":
             if len(parts) != 3 or parts[1] != r.date[:4]:
-                bad(where, f"an archived record lives in archive/{r.date[:4] or '<YYYY>'}/")
+                bad(
+                    where,
+                    f"an archived record lives in archive/{r.date[:4] or '<YYYY>'}/",
+                )
         elif len(parts) != 1:
             bad(where, "a record lives directly in .agents/docs/ or in archive/<YYYY>/")
         # 3
@@ -92,8 +103,11 @@ def check(root=rc.ROOT):
         if r.front_error:
             bad(where, r.front_error)
         if r.needs_front_matter and not r.front:
-            bad(where, f"a record dated {rc.FRONT_MATTER_SINCE} or later opens with front "
-                "matter declaring subject and status")
+            bad(
+                where,
+                f"a record dated {rc.FRONT_MATTER_SINCE} or later opens with front "
+                "matter declaring subject and status",
+            )
         if r.front:
             unknown = sorted(set(r.front) - {"subject", "status", "superseded_by"})
             if unknown:
@@ -104,16 +118,18 @@ def check(root=rc.ROOT):
                 bad(where, f"status is one of {' | '.join(rc.STATUSES)}")
             if r.status == "superseded":
                 if not r.superseded_by:
-                    bad(where, "a superseded record names its successor in superseded_by")
+                    bad(
+                        where,
+                        "a superseded record names its successor in superseded_by",
+                    )
                 elif r.superseded_by not in names:
                     bad(where, f"superseded_by names no record: {r.superseded_by}")
                 elif r.superseded_by == r.name:
                     bad(where, "a record cannot supersede itself")
             elif r.superseded_by:
                 bad(where, "superseded_by is only for status: superseded")
-        if not r.title or r.title == r.rel.stem:
-            if r.needs_front_matter:
-                bad(where, "a record has a '# ' title")
+        if (not r.title or r.title == r.rel.stem) and r.needs_front_matter:
+            bad(where, "a record has a '# ' title")
         # 5
         if r.kind == "archived" and r.status == "active":
             bad(where, "an active record is not archived")
@@ -133,8 +149,11 @@ def check(root=rc.ROOT):
         text = rc.read_text(root / rel)
         for n, line in enumerate(text.splitlines(), start=1):
             if ".agents/" in line:
-                bad(f"{rel.as_posix()}:{n}", "user documentation does not cite design records; "
-                    "state what the reader needs here instead")
+                bad(
+                    f"{rel.as_posix()}:{n}",
+                    "user documentation does not cite design records; "
+                    "state what the reader needs here instead",
+                )
 
     return errors
 

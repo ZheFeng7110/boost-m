@@ -173,7 +173,10 @@ def iter_links(text):
 
 
 def is_local(target):
-    return not (target.startswith(("#", "/", "<")) or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target))
+    return not (
+        target.startswith(("#", "/", "<"))
+        or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target)
+    )
 
 
 def split_target(target):
@@ -183,7 +186,9 @@ def split_target(target):
 
 def resolve(source_rel, target_path):
     """The repository-relative POSIX path a relative link points at."""
-    joined = os.path.normpath(os.path.join(str(PurePosixPath(source_rel).parent), unquote(target_path)))
+    joined = os.path.normpath(
+        os.path.join(str(PurePosixPath(source_rel).parent), unquote(target_path))
+    )
     return PurePosixPath(joined.replace(os.sep, "/"))
 
 
@@ -210,14 +215,27 @@ def broken_links(root, rel):
 
 def tracked_text_files(root):
     """Tracked files that may name a record: git ls-files, minus vendored trees."""
-    out = subprocess.run(["git", "ls-files", "-z"], cwd=root, check=True,
-                         capture_output=True).stdout.decode("utf-8")
+    out = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=root, check=True, capture_output=True
+    ).stdout.decode("utf-8")
     keep = []
     for rel in filter(None, out.split("\0")):
         if rel.startswith(("upstream/", "generated/", "patches/")):
             continue
-        if Path(rel).suffix.lower() in {".md", ".py", ".toml", ".yml", ".yaml", ".sh",
-                                         ".cppm", ".cpp", ".hpp", ".json", ".txt", ".mcpp"}:
+        if Path(rel).suffix.lower() in {
+            ".md",
+            ".py",
+            ".toml",
+            ".yml",
+            ".yaml",
+            ".sh",
+            ".cppm",
+            ".cpp",
+            ".hpp",
+            ".json",
+            ".txt",
+            ".mcpp",
+        }:
             keep.append(PurePosixPath(rel))
     return keep
 
@@ -290,8 +308,9 @@ def relocate(root, moves, files):
 
 def git_mv(root, old, new):
     try:
-        subprocess.run(["git", "mv", str(old), str(new)], cwd=root, check=True,
-                       capture_output=True)
+        subprocess.run(
+            ["git", "mv", str(old), str(new)], cwd=root, check=True, capture_output=True
+        )
         return True
     except (OSError, subprocess.CalledProcessError):
         return False

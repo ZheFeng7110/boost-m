@@ -28,11 +28,48 @@ PATCH_DIR = ROOT / "patches"
 
 # One entry per patches/<name>.patch; see patches/README.md for each reason.
 PATCHES = [
-    "accumulators", "algorithm", "asio", "beast", "bimap", "cobalt", "config_platform",
-    "config_cstdlib", "config_user", "container", "convert", "hof", "interprocess", "io", "json", "lambda", "math",
-    "mqtt5", "multi_array", "parameter", "range_adaptors", "numeric", "regex",
-    "safe_numerics", "serialization", "system", "test", "thread", "ublas", "units",
-    "url", "variant",
+    "accumulators",
+    "algorithm",
+    "asio",
+    "beast",
+    "bimap",
+    "bloom",
+    "charconv",
+    "cobalt",
+    "config_platform",
+    "config_cstdlib",
+    "config_user",
+    "container",
+    "convert",
+    "decimal",
+    "histogram",
+    "hof",
+    "interprocess",
+    "io",
+    "json",
+    "lambda",
+    "math",
+    "move",
+    "mqtt5",
+    "multi_array",
+    "openmethod",
+    "parameter",
+    "range_adaptors",
+    "numeric",
+    "regex",
+    "safe_numerics",
+    "serialization",
+    "sort",
+    "system",
+    "test",
+    "thread",
+    "type_erasure",
+    "ublas",
+    "units",
+    "unordered",
+    "url",
+    "variant",
+    "winapi",
 ]
 
 # A vendored file that is an addition, not a patch of an upstream file.
@@ -78,47 +115,52 @@ def _run(*cmd):
     """Run cmd in ROOT; a missing executable is a failed run (exit 127), so
     the patch -p1 fallback is reachable on hosts without Git."""
     try:
-        return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace")
+        return subprocess.run(
+            cmd,
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
     except FileNotFoundError as e:
         return subprocess.CompletedProcess(cmd, 127, "", str(e))
 
 
 def apply_patch_file(name):
     """Apply patches/<name>.patch; skip when already applied."""
-    rel = "patches/{}.patch".format(name)
+    rel = f"patches/{name}.patch"
     r = _run("git", "apply", "--whitespace=nowarn", rel)
     if r.returncode == 0:
-        print("  patched {}".format(rel))
+        print(f"  patched {rel}")
         return
     if _run("git", "apply", "--check", "--reverse", rel).returncode == 0:
-        print("  skip   {} (already applied)".format(rel))
+        print(f"  skip   {rel} (already applied)")
         return
     p = _run("patch", "-p1", "--dry-run", "--forward", "-i", rel)
     if p.returncode == 0:
         p = _run("patch", "-p1", "--forward", "-i", rel)
         if p.returncode == 0:
-            print("  patched {} (patch -p1)".format(rel))
+            print(f"  patched {rel} (patch -p1)")
             return
-    elif _run("patch", "-p1", "--dry-run", "--reverse",
-              "-i", rel).returncode == 0:
-        print("  skip   {} (already applied)".format(rel))
+    elif _run("patch", "-p1", "--dry-run", "--reverse", "-i", rel).returncode == 0:
+        print(f"  skip   {rel} (already applied)")
         return
     raise SystemExit(
-        "{}: failed to apply\n  git: {}\n  patch: {}".format(
-            rel, (r.stderr or r.stdout)[:300].strip(),
-            (p.stderr or p.stdout)[:300].strip()))
+        f"{rel}: failed to apply\n  git: {(r.stderr or r.stdout)[:300].strip()}\n  patch: {(p.stderr or p.stdout)[:300].strip()}"
+    )
 
 
 def ensure_file(rel, content):
     """Create an added vendored file (no-op when already present)."""
     p = ROOT / rel
     if p.exists():
-        print("  skip   {} (already present)".format(rel))
+        print(f"  skip   {rel} (already present)")
         return
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(content, encoding="utf-8", newline="\n")
-    print("  created {}".format(rel))
+    print(f"  created {rel}")
 
 
 def main():

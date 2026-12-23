@@ -37,7 +37,7 @@ struct m128ix2
 };
 
 /* NOLINTNEXTLINE(readability-redundant-inline-specifier) */
-static inline int mm_testc_si128(__m128i x,__m128i y)
+inline int mm_testc_si128(__m128i x,__m128i y)
 {
 #ifdef __SSE4_1__
   return _mm_testc_si128(x,y);

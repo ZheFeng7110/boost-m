@@ -40,7 +40,6 @@
     "concept_check",
     "config",
     "core",
-    "function",
     "range",
     "smart_ptr",
     "throw_exception",
@@ -232,7 +231,8 @@
     "functional",
     "lambda",
     "multi_index",
-    "type_traits"
+    "type_traits",
+    "utility"
    ],
    "exported": 192,
    "gmf": [
@@ -275,7 +275,7 @@
     "container_hash",
     "core"
    ],
-   "exported": 45,
+   "exported": 46,
    "gmf": [
     "boost/bloom.hpp"
    ]
@@ -293,7 +293,7 @@
     "assert",
     "core"
    ],
-   "exported": 61,
+   "exported": 65,
    "gmf": [
     "boost/charconv.hpp"
    ]
@@ -399,8 +399,9 @@
     "config",
     "type_traits"
    ],
-   "exported": 143,
+   "exported": 217,
    "gmf": [
+    "boost/concept_archetype.hpp",
     "boost/concept_check.hpp",
     "boost/concept_check/borland.hpp",
     "boost/concept_check/general.hpp"
@@ -644,7 +645,7 @@
   },
   "decimal": {
    "deps": [],
-   "exported": 914,
+   "exported": 930,
    "gmf": [
     "boost/decimal.hpp",
     "boost/decimal/fmt_format.hpp"
@@ -659,7 +660,7 @@
     "type_index",
     "winapi"
    ],
-   "exported": 150,
+   "exported": 288,
    "gmf": [
     "boost/dll.hpp",
     "boost/dll/import_class.hpp",
@@ -768,6 +769,7 @@
     "config",
     "container_hash",
     "core",
+    "function",
     "type_traits",
     "utility"
    ],
@@ -1135,7 +1137,7 @@
     "mp11",
     "serialization"
    ],
-   "exported": 382,
+   "exported": 386,
    "gmf": [
     "boost/histogram.hpp",
     "boost/histogram/ostream.hpp",
@@ -1210,7 +1212,7 @@
     "move",
     "winapi"
    ],
-   "exported": 726,
+   "exported": 730,
    "gmf": [
     "boost/interprocess/allocators/adaptive_pool.hpp",
     "boost/interprocess/allocators/cached_adaptive_pool.hpp",
@@ -1338,7 +1340,7 @@
     "type_traits",
     "utility"
    ],
-   "exported": 968,
+   "exported": 894,
    "gmf": [
     "boost/iterator.hpp",
     "boost/iterator/advance.hpp",
@@ -1370,7 +1372,7 @@
     "system",
     "variant2"
    ],
-   "exported": 308,
+   "exported": 310,
    "gmf": [
     "boost/json/debug_printers.hpp",
     "boost/json.hpp"
@@ -1470,7 +1472,7 @@
     "lexical_cast",
     "random"
    ],
-   "exported": 2862,
+   "exported": 2875,
    "gmf": [
     "boost/math/ccmath/ccmath.hpp",
     "boost/math/common_factor.hpp",
@@ -1555,7 +1557,7 @@
    "deps": [
     "config"
    ],
-   "exported": 355,
+   "exported": 356,
    "gmf": [
     "boost/move/algo/adaptive_merge.hpp",
     "boost/move/algo/adaptive_sort.hpp",
@@ -1587,7 +1589,7 @@
     "type_traits",
     "utility"
    ],
-   "exported": 327,
+   "exported": 387,
    "gmf": [
     "boost/mqtt5.hpp",
     "boost/mqtt5/websocket.hpp"
@@ -1962,8 +1964,8 @@
    "deps": [
     "any",
     "assert",
-    "bind",
     "concept_check",
+    "multi_index",
     "optional",
     "range",
     "serialization",
@@ -2170,9 +2172,10 @@
     "optional",
     "smart_ptr",
     "throw_exception",
-    "type_traits"
+    "type_traits",
+    "utility"
    ],
-   "exported": 401,
+   "exported": 402,
    "gmf": [
     "boost/archive/basic_xml_archive.hpp",
     "boost/archive/binary_wiarchive.hpp",
@@ -2291,7 +2294,7 @@
     "range",
     "type_traits"
    ],
-   "exported": 160,
+   "exported": 163,
    "gmf": [
     "boost/sort/block_indirect_sort/blk_detail/constants.hpp",
     "boost/sort/common/deque_cnc.hpp",
@@ -2367,7 +2370,7 @@
     "variant2",
     "winapi"
    ],
-   "exported": 198,
+   "exported": 199,
    "gmf": [
     "boost/system.hpp",
     "boost/system/is_error_code_enum.hpp",
@@ -2660,7 +2663,7 @@
     "mp11",
     "throw_exception"
    ],
-   "exported": 245,
+   "exported": 247,
    "gmf": [
     "boost/unordered/concurrent_flat_map.hpp",
     "boost/unordered/concurrent_flat_set.hpp",
@@ -2687,7 +2690,7 @@
     "type_traits",
     "variant2"
    ],
-   "exported": 337,
+   "exported": 367,
    "gmf": [
     "boost/url.hpp"
    ]
@@ -2701,8 +2704,9 @@
     "throw_exception",
     "type_traits"
    ],
-   "exported": 75,
+   "exported": 78,
    "gmf": [
+    "boost/call_traits.hpp",
     "boost/compressed_pair.hpp",
     "boost/utility.hpp",
     "boost/utility/addressof.hpp",
@@ -2744,9 +2748,10 @@
     "integer",
     "throw_exception",
     "type_index",
-    "type_traits"
+    "type_traits",
+    "utility"
    ],
-   "exported": 347,
+   "exported": 344,
    "gmf": [
     "boost/variant.hpp",
     "boost/variant/multivisitors.hpp",
@@ -2800,7 +2805,7 @@
   },
   "winapi": {
    "deps": [],
-   "exported": 427,
+   "exported": 429,
    "gmf": [
     "boost/winapi/bcrypt.hpp",
     "boost/winapi/character_code_conversion.hpp",

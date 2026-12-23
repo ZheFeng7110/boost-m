@@ -73,7 +73,12 @@ export namespace boost {
   using boost::is_alnum;
   using boost::is_alpha;
   using boost::is_any_of;
+#if !defined(BOOST_NO_CXX11)
+  // boost/algorithm/string/classification.hpp declares is_blank only under
+  // !defined(BOOST_NO_CXX11) (which Boost.Config defines on MSVC via
+  // BOOST_NO_COMPLETE_VALUE_INITIALIZATION -> BOOST_NO_CXX03 -> BOOST_NO_CXX11).
   using boost::is_blank;
+#endif
   using boost::is_classified;
   using boost::is_cntrl;
   using boost::is_digit;
@@ -269,7 +274,12 @@ export namespace boost { namespace algorithm {
   using boost::algorithm::is_alnum;
   using boost::algorithm::is_alpha;
   using boost::algorithm::is_any_of;
+#if !defined(BOOST_NO_CXX11)
+  // boost/algorithm/string/classification.hpp declares is_blank only under
+  // !defined(BOOST_NO_CXX11) (which Boost.Config defines on MSVC via
+  // BOOST_NO_COMPLETE_VALUE_INITIALIZATION -> BOOST_NO_CXX03 -> BOOST_NO_CXX11).
   using boost::algorithm::is_blank;
+#endif
   using boost::algorithm::is_clamped;
   using boost::algorithm::is_classified;
   using boost::algorithm::is_cntrl;

@@ -274,11 +274,11 @@ public:
   /// Move assignment operator.
   basic_executor_type& operator=(basic_executor_type&& other) noexcept;
 
-#if !defined(GENERATING_DOCUMENTATION)
+#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
 private:
   friend struct BOOST_ASIO_VERSIONED_NAME(require_fn)::impl;
   friend struct BOOST_ASIO_VERSIONED_NAME(prefer_fn)::impl;
-#endif // !defined(GENERATING_DOCUMENTATION)
+#endif // !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
 
   /// Obtain an executor with the @c blocking.possibly property.
   /**
@@ -439,7 +439,7 @@ private:
         pool_, std::allocator<void>(), bits_);
   }
 
-#if !defined(GENERATING_DOCUMENTATION)
+#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
 private:
   friend struct BOOST_ASIO_VERSIONED_NAME(query_fn)::impl;
   friend struct boost::asio::execution::detail::mapping_t<0>;

@@ -69,6 +69,7 @@ SKIPPED_TXT = bc.ROOT / "generated" / "meta" / "skipped.txt"
 # policy (tools/export_policy.toml)
 # ---------------------------------------------------------------------------
 
+
 class Policy:
     """Per-library decisions the AST cannot make, each with a reason.
 
@@ -81,14 +82,27 @@ class Policy:
                         reaches them (body-only references, ADL-only friends)
       facade-includes   headers the src/<lib>.cppm GMF includes beyond the
                         bundle (not part of the export computation)
+      facade-conditional-includes  #if condition -> additional GMF headers
     [[<lib>.guard]]     if / reason / names / else — wrap the matching exports
                         in `#if <if>`; `else` lines go to the `#else` branch
     [[<lib>.drop]]      reason / names / namespaces — never export the
                         matching names (or anything inside the namespaces)
-    [[<lib>.extra]]     namespace / reason / lines — verbatim declarations
+    [[<lib>.extra]]     namespace / reason / lines / optional if — verbatim declarations
+    [[<lib>.republish]] namespace / reason / if — the library's `using
+                        namespace <target>;` inside <namespace> names a
+                        namespace another target library owns: re-export
+                        every name that library exports directly in <target>
+                        through <namespace> (under `#if <if>` when given)
+    [[<lib>.skip-directive]] namespace / reason — the library's `using
+                        namespace X;` inside <namespace> is not a public
+                        spelling; every directive the generator does not
+                        follow must be declared here or as a republish
     [<lib>.deps]        add / remove / reason — module edge corrections
     [<lib>.facade]      omit-imports / reason — .deps edges src/<lib>.cppm
                         cannot `export import` (checked by check_facade)
+    [[unreachable]]     reason / names = {name: [lib, ...]} — names an
+                        importer of those modules could once spell and no
+                        longer can (checked by tools/ci/check_reachable.py)
 
     A `names` entry containing `::` matches a qualified name exactly; a bare
     identifier matches any `::` segment of the exported name.
@@ -128,18 +142,31 @@ class Policy:
     def extras(self, lib):
         return list(self.lib(lib).get("extra", ()))
 
+    def republishes(self, lib):
+        return list(self.lib(lib).get("republish", ()))
+
+    def skip_directives(self, lib):
+        return list(self.lib(lib).get("skip-directive", ()))
+
     def deps(self, lib):
         return self.lib(lib).get("deps", {})
 
     def facade_includes(self, lib):
         return list(self.lib(lib).get("facade-includes", ()))
 
+    def facade_conditional_includes(self, lib):
+        return self.lib(lib).get("facade-conditional-includes", {})
+
     def facade_omit_imports(self, lib):
         return list(self.lib(lib).get("facade", {}).get("omit-imports", ()))
 
+    def unreachable(self):
+        return list(self.data.get("unreachable", ()))
+
     def digest(self, lib):
-        return hashlib.sha256(json.dumps(
-            self.lib(lib), sort_keys=True).encode()).hexdigest()
+        return hashlib.sha256(
+            json.dumps(self.lib(lib), sort_keys=True).encode()
+        ).hexdigest()
 
 
 def _matches(qname, names):
@@ -157,37 +184,97 @@ def _matches(qname, names):
 # semantic model over the AST declaration table
 # ---------------------------------------------------------------------------
 
-EXPORT_KINDS = frozenset((
-    "CXXRecordDecl", "RecordDecl", "EnumDecl", "EnumConstantDecl",
-    "FunctionDecl", "FunctionTemplateDecl", "VarDecl", "VarTemplateDecl",
-    "TypedefDecl", "TypeAliasDecl", "TypeAliasTemplateDecl",
-    "ClassTemplateDecl", "ClassTemplatePartialSpecializationDecl",
-    "ConceptDecl",
-))
-SPECIALIZATION_KINDS = frozenset((
-    "ClassTemplateSpecializationDecl", "ClassTemplatePartialSpecializationDecl",
-    "VarTemplateSpecializationDecl", "VarTemplatePartialSpecializationDecl",
-))
-CLASS_KINDS = frozenset(("CXXRecordDecl", "RecordDecl", "ClassTemplateDecl",
-                         "ClassTemplateSpecializationDecl"))
-TYPE_ENTITY_KINDS = frozenset((
-    "CXXRecordDecl", "RecordDecl", "EnumDecl", "ClassTemplateDecl",
-    "ClassTemplatePartialSpecializationDecl",
-    "ClassTemplateSpecializationDecl",
-))
-ALIAS_KINDS = frozenset(("TypedefDecl", "TypeAliasDecl",
-                         "TypeAliasTemplateDecl"))
-METHOD_KINDS = frozenset(("CXXMethodDecl", "CXXConstructorDecl",
-                          "CXXDestructorDecl", "CXXConversionDecl"))
+EXPORT_KINDS = frozenset(
+    (
+        "CXXRecordDecl",
+        "RecordDecl",
+        "EnumDecl",
+        "EnumConstantDecl",
+        "FunctionDecl",
+        "FunctionTemplateDecl",
+        "VarDecl",
+        "VarTemplateDecl",
+        "TypedefDecl",
+        "TypeAliasDecl",
+        "TypeAliasTemplateDecl",
+        "ClassTemplateDecl",
+        "ClassTemplatePartialSpecializationDecl",
+        "ConceptDecl",
+    )
+)
+SPECIALIZATION_KINDS = frozenset(
+    (
+        "ClassTemplateSpecializationDecl",
+        "ClassTemplatePartialSpecializationDecl",
+        "VarTemplateSpecializationDecl",
+        "VarTemplatePartialSpecializationDecl",
+    )
+)
+CLASS_KINDS = frozenset(
+    (
+        "CXXRecordDecl",
+        "RecordDecl",
+        "ClassTemplateDecl",
+        "ClassTemplateSpecializationDecl",
+    )
+)
+TYPE_ENTITY_KINDS = frozenset(
+    (
+        "CXXRecordDecl",
+        "RecordDecl",
+        "EnumDecl",
+        "ClassTemplateDecl",
+        "ClassTemplatePartialSpecializationDecl",
+        "ClassTemplateSpecializationDecl",
+    )
+)
+ALIAS_KINDS = frozenset(("TypedefDecl", "TypeAliasDecl", "TypeAliasTemplateDecl"))
+METHOD_KINDS = frozenset(
+    ("CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl", "CXXConversionDecl")
+)
 VAR_TEMPLATE_KIND = "VarTemplateDecl"
 
 # Identifiers that can appear in a printed type but never name an entity.
-_TYPE_WORDS = frozenset("""
-    const volatile typename struct class union enum unsigned signed short long
-    int char bool void float double auto decltype sizeof alignof noexcept
-    wchar_t char8_t char16_t char32_t nullptr_t restrict template operator
-    __int128 _Bool __restrict true false requires
-""".split())
+_TYPE_WORDS = frozenset(
+    [
+        "const",
+        "volatile",
+        "typename",
+        "struct",
+        "class",
+        "union",
+        "enum",
+        "unsigned",
+        "signed",
+        "short",
+        "long",
+        "int",
+        "char",
+        "bool",
+        "void",
+        "float",
+        "double",
+        "auto",
+        "decltype",
+        "sizeof",
+        "alignof",
+        "noexcept",
+        "wchar_t",
+        "char8_t",
+        "char16_t",
+        "char32_t",
+        "nullptr_t",
+        "restrict",
+        "template",
+        "operator",
+        "__int128",
+        "_Bool",
+        "__restrict",
+        "true",
+        "false",
+        "requires",
+    ]
+)
 _ID_CHAIN = re.compile(r"(?<![\w:>])((?:::)?[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)")
 _UNNAMED = re.compile(r"\((?:unnamed|anonymous|lambda)[^()]*\)")
 
@@ -227,8 +314,7 @@ class Model:
         # `typedef enum { a, b } name;` — the typedef gives the unnamed enum
         # its name for linkage purposes; the enumerators are spelled
         # `ns::name::a` and have external linkage.
-        unnamed = {d.id: d for d in self.decls
-                   if d.kind == "EnumDecl" and not d.name}
+        unnamed = {d.id: d for d in self.decls if d.kind == "EnumDecl" and not d.name}
         if unnamed:
             for d in self.decls:
                 if d.kind == "TypedefDecl" and d.refs:
@@ -295,9 +381,8 @@ class Model:
         result = ""
         while True:
             p = self.sem_parent(cur)
-            if p is not None and p.kind in aj.TEMPLATE_KINDS and \
-                    p.pattern is cur:
-                cur = p                     # template wrapper: same entity
+            if p is not None and p.kind in aj.TEMPLATE_KINDS and p.pattern is cur:
+                cur = p  # template wrapper: same entity
                 continue
             if p is None:
                 if cur.name:
@@ -306,10 +391,10 @@ class Model:
             pk = p.kind
             if pk == "NamespaceDecl":
                 if not p.name:
-                    break                   # anonymous namespace
+                    break  # anonymous namespace
             elif pk == "EnumDecl":
                 if not p.name:
-                    if cur.name:            # unnamed enum is transparent
+                    if cur.name:  # unnamed enum is transparent
                         names.append(cur.name)
                     cur = p
                     continue
@@ -362,8 +447,11 @@ class Model:
         if k in aj.RECORD_KINDS:
             return bool(d.attrs.get("completeDefinition"))
         if k in aj.FUNCTION_KINDS:
-            return d.has_body or bool(d.attrs.get("explicitlyDefaulted")) or \
-                bool(d.attrs.get("explicitlyDeleted"))
+            return (
+                d.has_body
+                or bool(d.attrs.get("explicitlyDefaulted"))
+                or bool(d.attrs.get("explicitlyDeleted"))
+            )
         if k == "VarDecl":
             return d.attrs.get("storageClass") != "extern" or "init" in d.attrs
         if k == "EnumDecl":
@@ -386,10 +474,8 @@ class Model:
             return False
         if k == "EnumConstantDecl":
             enum = self.sem_parent(d)
-            return enum is not None and bool(enum.name) and \
-                self.linkage_ok(enum)
-        if k in TYPE_ENTITY_KINDS or k in ("TypeAliasTemplateDecl",
-                                           "ConceptDecl"):
+            return enum is not None and bool(enum.name) and self.linkage_ok(enum)
+        if k in TYPE_ENTITY_KINDS or k in ("TypeAliasTemplateDecl", "ConceptDecl"):
             return bool(d.name)
         target = d.pattern if k in aj.TEMPLATE_KINDS else d
         if target is None:
@@ -402,9 +488,11 @@ class Model:
             mangled = target.attrs.get("mangledName", "")
             if mangled:
                 return not _internal_mangling(mangled)
-            return not (_top_const(target.type) and
-                        not target.attrs.get("inline") and
-                        target.attrs.get("storageClass") != "extern")
+            return not (
+                _top_const(target.type)
+                and not target.attrs.get("inline")
+                and target.attrs.get("storageClass") != "extern"
+            )
         if target.kind in aj.FUNCTION_KINDS:
             mangled = target.attrs.get("mangledName", "")
             if mangled and _internal_mangling(mangled):
@@ -442,9 +530,12 @@ class Model:
                 idx.setdefault(qn, []).append(d)
                 if d.kind == "EnumConstantDecl":
                     enum = self.sem_parent(d)
-                    if enum is not None and enum.name and \
-                            not enum.attrs.get("scopedEnumTag") and \
-                            qn.count("::") >= 2:
+                    if (
+                        enum is not None
+                        and enum.name
+                        and not enum.attrs.get("scopedEnumTag")
+                        and qn.count("::") >= 2
+                    ):
                         outer = qn.rsplit("::", 2)[0] + "::" + d.name
                         idx.setdefault(outer, []).append(d)
             self._qindex = idx
@@ -501,14 +592,13 @@ class Model:
 
     def primary(self, d):
         """Primary template of a specialization (itself otherwise)."""
-        if d.kind in SPECIALIZATION_KINDS or (
-                d.kind in aj.FUNCTION_KINDS and d.targs):
-            want = {"ClassTemplateSpecializationDecl": "ClassTemplateDecl",
-                    "ClassTemplatePartialSpecializationDecl":
-                        "ClassTemplateDecl",
-                    "VarTemplateSpecializationDecl": "VarTemplateDecl",
-                    "VarTemplatePartialSpecializationDecl":
-                        "VarTemplateDecl"}.get(d.kind, "FunctionTemplateDecl")
+        if d.kind in SPECIALIZATION_KINDS or (d.kind in aj.FUNCTION_KINDS and d.targs):
+            want = {
+                "ClassTemplateSpecializationDecl": "ClassTemplateDecl",
+                "ClassTemplatePartialSpecializationDecl": "ClassTemplateDecl",
+                "VarTemplateSpecializationDecl": "VarTemplateDecl",
+                "VarTemplatePartialSpecializationDecl": "VarTemplateDecl",
+            }.get(d.kind, "FunctionTemplateDecl")
             for t in self.qindex().get(self.qualified_name(d), ()):
                 if t.kind == want:
                     return t
@@ -516,8 +606,11 @@ class Model:
 
     def namespaces(self):
         """Qualified names of every named namespace in the TU."""
-        return {self.qualified_name(d) for d in self.decls
-                if d.kind == "NamespaceDecl" and d.name} - {""}
+        return {
+            self.qualified_name(d)
+            for d in self.decls
+            if d.kind == "NamespaceDecl" and d.name
+        } - {""}
 
     def type_targets(self, text, scopes, depth=0, seen=None):
         """Entities a printed type refers to, with typedefs and alias
@@ -537,8 +630,8 @@ class Model:
                     if a is None:
                         continue
                     yield from self.type_targets(
-                        a.dtype or a.type, self.scope_names(t), depth + 1,
-                        seen)
+                        a.dtype or a.type, self.scope_names(t), depth + 1, seen
+                    )
                 elif k in TYPE_ENTITY_KINDS:
                     yield t
 
@@ -546,22 +639,22 @@ class Model:
         """Cross-TU identity of an entity (the role libclang's USR played):
         the Itanium mangling where clang prints one, else kind + qualified
         name (+ signature for function templates)."""
-        d = self.canon(d)       # every redeclaration maps to one key
+        d = self.canon(d)  # every redeclaration maps to one key
         k = d.kind
         qn = self.qualified_name(d)
         if k in aj.FUNCTION_KINDS or k == "VarDecl":
             m = d.attrs.get("mangledName")
             if m:
                 return "m:" + m
-            return "{}:{}|{}".format(k, qn, d.dtype or d.type)
+            return f"{k}:{qn}|{d.dtype or d.type}"
         if k == "FunctionTemplateDecl":
             p = d.pattern
             return "ft:{}|{}".format(qn, p.type if p is not None else "")
         if k in ("CXXRecordDecl", "RecordDecl", "ClassTemplateDecl"):
             return "c:" + qn
         if k in SPECIALIZATION_KINDS:
-            return "s:{}|{}".format(qn, d.id)
-        return "{}:{}".format(k, qn)
+            return f"s:{qn}|{d.id}"
+        return f"{k}:{qn}"
 
 
 def _internal_mangling(m):
@@ -603,7 +696,7 @@ def _top_const(qt):
         return False
     ptr = max(t.rfind("*"), t.rfind("&"))
     if ptr >= 0:
-        return bool(re.search(r"\bconst\b", t[ptr + 1:]))
+        return bool(re.search(r"\bconst\b", t[ptr + 1 :]))
     return bool(re.search(r"\bconst\b", t))
 
 
@@ -618,15 +711,19 @@ _HOME_MEMO = {}
 def home_of_file(path):
     h = _HOME_MEMO.get(path)
     if h is None:
-        h = _HOME_MEMO[path] = bc.home_lib_of_file(Path(path), _FILE_TO_LIB) \
-            if path else "shared"
+        h = _HOME_MEMO[path] = (
+            bc.home_lib_of_file(Path(path), _FILE_TO_LIB) if path else "shared"
+        )
     return h
 
 
 def entity_record(m, d, home):
     kind = d.kind
-    ns = (m.namespace_chain(m.sem_parent(d)) if kind == "EnumConstantDecl"
-          else m.namespace_chain(d))
+    ns = (
+        m.namespace_chain(m.sem_parent(d))
+        if kind == "EnumConstantDecl"
+        else m.namespace_chain(d)
+    )
     return {
         "name": d.name,
         "qname": m.qualified_name(d),
@@ -659,11 +756,15 @@ def collect_candidates(lib, m):
         if m.is_specialization(d):
             continue
         if not d.name or not (d.name[0].isalpha() or d.name[0] == "_"):
-            continue                # deduction guides, anonymous entities
+            continue  # deduction guides, anonymous entities
         lex = d.parent
         if lex is not None and lex.kind not in (
-                "NamespaceDecl", "LinkageSpecDecl", "EnumDecl", "ExportDecl"):
-            continue                # class member / friend-in-class
+            "NamespaceDecl",
+            "LinkageSpecDecl",
+            "EnumDecl",
+            "ExportDecl",
+        ):
+            continue  # class member / friend-in-class
         qn = m.qualified_name(d)
         if not qn.startswith("boost::"):
             continue
@@ -672,14 +773,16 @@ def collect_candidates(lib, m):
             if not m.namespace_chain(enum):
                 continue
             if enum.attrs.get("scopedEnumTag"):
-                continue            # enum class: enumerators come with it
+                continue  # enum class: enumerators come with it
         elif not m.namespace_chain(d):
             continue
         if not m.linkage_ok(d):
             continue
-        if any(r.parent is not None and r.parent.kind == "LinkageSpecDecl"
-               for r in m.redecls(d)):
-            continue                # C language linkage: not namespace API
+        if any(
+            r.parent is not None and r.parent.kind == "LinkageSpecDecl"
+            for r in m.redecls(d)
+        ):
+            continue  # C language linkage: not namespace API
         key = m.stable_key(d)
         if key in found:
             continue
@@ -698,6 +801,28 @@ def _enclosing_ns(m, d):
         parts.append(cur.name)
         cur = cur.parent
     return parts[::-1]
+
+
+def _directive_scope(m, d):
+    """(target, enclosing namespace) qualified names of a using-directive
+    that nominates a boost:: namespace from a named namespace, else None."""
+    ns = m.by_id.get(d.target)
+    if ns is None:
+        return None
+    tgt = m.qualified_name(ns)
+    if not tgt.startswith("boost::"):
+        return None
+    parts = _enclosing_ns(m, d)
+    if not parts:
+        return None
+    return tgt, "::".join(parts)
+
+
+def _is_adl_barrier(tgt, prefix):
+    """The one directive shape collect_injections follows: the target is
+    nested in the directive's own namespace (`namespace boost { namespace
+    range_adl_barrier {...} using namespace range_adl_barrier; }`)."""
+    return tgt.startswith(prefix + "::")
 
 
 def _using_target_name(m, d):
@@ -749,8 +874,7 @@ def collect_injections(lib, m, claimed):
             if not q or q in claimed or ckey in claimed:
                 continue
             if target.startswith("std::") or not target.startswith("boost::"):
-                emit_q = target if target.startswith("std::") \
-                    else "::" + target
+                emit_q = target if target.startswith("std::") else "::" + target
             else:
                 emit_q = q
                 cur = qmap.get(target) or qmap.get(q)
@@ -760,29 +884,25 @@ def collect_injections(lib, m, claimed):
                     continue
             claimed[ckey] = lib
             out[q] = {
-                "name": emit_q.rsplit("::", 1)[-1], "qname": emit_q,
-                "usr": "inject:" + ckey, "ns": q.split("::")[:-1],
-                "file": d.file, "home": lib, "kind": "USING_INJECT",
+                "name": emit_q.rsplit("::", 1)[-1],
+                "qname": emit_q,
+                "usr": "inject:" + ckey,
+                "ns": q.split("::")[:-1],
+                "file": d.file,
+                "home": lib,
+                "kind": "USING_INJECT",
             }
         else:
-            ns = m.by_id.get(d.target)
-            if ns is None:
+            scope = _directive_scope(m, d)
+            if scope is None:
                 continue
-            tgt = m.qualified_name(ns)
-            if not tgt.startswith("boost::"):
-                continue
-            parts = _enclosing_ns(m, d)
-            if not parts:
-                continue
-            prefix = "::".join(parts)
-            if not tgt.startswith(prefix + "::"):
-                # Only the ADL-barrier shape re-publishes names: a namespace
-                # nested in the directive's own scope (`namespace boost {
-                # namespace range_adl_barrier {...} using namespace
-                # range_adl_barrier; }`). A directive that pulls a sibling
-                # detail namespace in (`using namespace detail;` inside
-                # poly_collection::common_impl) is an implementation
-                # convenience, not a public spelling.
+            tgt, prefix = scope
+            if not _is_adl_barrier(tgt, prefix):
+                # Only the ADL-barrier shape re-publishes names. Any other
+                # directive (`using namespace detail;` inside
+                # poly_collection::common_impl) is followed only through a
+                # policy `republish`; the rest must be declared as
+                # `skip-directive` (check_skipped_directives).
                 continue
             directives.append((tgt.split("::"), prefix, d.file))
     for tgt_chain, prefix, df in directives:
@@ -799,11 +919,84 @@ def collect_injections(lib, m, claimed):
                 continue
             claimed[ckey] = lib
             out[q] = {
-                "name": d.name, "qname": q, "usr": "inject:" + ckey,
-                "ns": q.split("::")[:-1], "file": df, "home": lib,
+                "name": d.name,
+                "qname": q,
+                "usr": "inject:" + ckey,
+                "ns": q.split("::")[:-1],
+                "file": df,
+                "home": lib,
                 "kind": "USING_INJECT",
             }
     return out
+
+
+def check_skipped_directives(lib, m, policy):
+    """Policy `skip-directive` entries. collect_injections follows a
+    using-directive only in the ADL-barrier shape, so a directive in any other
+    shape drops every name it makes visible (`namespace ublas { namespace
+    detail { using namespace boost::numeric::ublas; } }` spells all of uBLAS
+    as ublas::detail::X). Each such directive in the library's own headers
+    must be declared, either as a `republish` (a public spelling) or as a
+    `skip-directive` with the reason it is not one, so no spelling is lost
+    silently.
+
+    Returns (skipped entries, errors): an entry carries the namespaces its
+    directives name; an undeclared directive, a `skip-directive` that matches
+    none, and one that is also a `republish` are errors."""
+    found = {}
+    for d in m.indexed():
+        if (
+            d.kind != "UsingDirectiveDecl"
+            or d.parent is None
+            or d.parent.kind != "NamespaceDecl"
+        ):
+            continue
+        if home_of_file(d.file) not in (lib, "shared"):
+            continue
+        scope = _directive_scope(m, d)
+        if scope is None or _is_adl_barrier(*scope):
+            continue
+        tgt, prefix = scope
+        found.setdefault(prefix, {}).setdefault(tgt, d.file)
+    republished = {e["namespace"] for e in policy.republishes(lib)}
+    entries, errors, declared = [], [], set()
+    for entry in policy.skip_directives(lib):
+        where = entry["namespace"]
+        declared.add(where)
+        entries.append(
+            (
+                lib,
+                "skip-directive",
+                where,
+                ", ".join(sorted(found.get(where, ()))),
+                entry["reason"],
+            )
+        )
+        if where in republished:
+            errors.append(
+                f"policy skip-directive {where}: the namespace is also a republish"
+            )
+        elif where not in found:
+            errors.append(
+                f"policy skip-directive {where}: the library's own headers have no "
+                "using-directive there that the generator does not follow "
+                "(declare a directive in the library that owns its "
+                "header)"
+            )
+    for prefix, targets in sorted(found.items()):
+        if prefix in declared or prefix in republished:
+            continue
+        for tgt, dfile in sorted(targets.items()):
+            try:
+                dfile = Path(dfile).relative_to(bc.ROOT).as_posix()
+            except (TypeError, ValueError):
+                pass
+            errors.append(
+                f"`using namespace {tgt};` in {prefix} ({dfile}) is not followed: declare "
+                f"[[{lib}.republish]] if {prefix}::X is a public spelling, else "
+                f"[[{lib}.skip-directive]] with the reason it is not"
+            )
+    return entries, errors
 
 
 def collect_added(lib, m, policy, claimed):
@@ -815,20 +1008,132 @@ def collect_added(lib, m, policy, claimed):
         if not q.startswith("boost::"):
             continue
         if q not in qmap:
-            print("    policy add skipped (not in TU): {}".format(q))
+            print(f"    policy add skipped (not in TU): {q}")
             continue
         claimed.setdefault(q, lib)
         out[q] = {
-            "name": q.rsplit("::", 1)[-1], "qname": q, "usr": "inject:" + q,
-            "ns": q.split("::")[:-1], "file": str(POLICY_FILE), "home": lib,
+            "name": q.rsplit("::", 1)[-1],
+            "qname": q,
+            "usr": "inject:" + q,
+            "ns": q.split("::")[:-1],
+            "file": str(POLICY_FILE),
+            "home": lib,
             "kind": "POLICY_ADD",
         }
     return out
 
 
+def upstreams_of(graph, lib):
+    """Every target library `lib`'s headers reach, transitively."""
+    seen, stack = set(), list(graph.get(lib, ()))
+    while stack:
+        u = stack.pop()
+        if u not in seen:
+            seen.add(u)
+            stack.extend(graph.get(u, ()))
+    seen.discard(lib)
+    return seen
+
+
+def republish_sources(published, target, upstreams):
+    """[[owner, qname, condition]] — the names the libraries in `upstreams`
+    export directly in namespace `target`, as their emit_inc wrote them
+    (after drops; `condition` is the guard they sit under, or "")."""
+    chain = target.split("::")
+    return sorted(
+        [owner, e["qname"], e["if"]]
+        for owner in upstreams
+        for e in published.get(owner, ())
+        if e["ns"] == chain
+    )
+
+
+def collect_republished(lib, m, policy, published, upstreams, claimed):
+    """Policy `republish` entries. `namespace boost { namespace dll { namespace
+    fs { using namespace boost::filesystem; } } }` makes dll::fs::path the
+    public spelling of filesystem's path, but an importer never sees a
+    using-directive, and the directive's target belongs to another module.
+    Every name that module exports directly in the target namespace is
+    re-exported through the directive's namespace, so the spelling follows the
+    owner's surface (its drops, guards and upstream additions) instead of a
+    hand-kept list.
+
+    Returns (records, {"<namespace>=<target>": sources}, skipped entries,
+    errors); the sources are the republish_sources() lists a cached result
+    depends on (checked by _republish_holds)."""
+    out, sources, entries, errors = {}, {}, [], []
+    directives = {}
+    for d in m.indexed():
+        if (
+            d.kind != "UsingDirectiveDecl"
+            or d.parent is None
+            or d.parent.kind != "NamespaceDecl"
+        ):
+            continue
+        ns = m.by_id.get(d.target)
+        parts = _enclosing_ns(m, d)
+        if ns is None or not parts:
+            continue
+        tgt = m.qualified_name(ns)
+        found = directives.setdefault("::".join(parts), {})
+        found.setdefault(tgt, d.file)
+    for entry in policy.republishes(lib):
+        where = entry["namespace"]
+        cond = " ".join(entry.get("if", "").split())
+        entries.append((lib, "republish", where, cond, entry["reason"]))
+        targets = directives.get(where)
+        if not targets:
+            errors.append(
+                f"policy republish {where}: the TU has no using-directive "
+                "in that namespace"
+            )
+            continue
+        guards = {}
+
+        def guard_for(src_cond, cond, guards, reason):
+            parts = [c for c in (cond, src_cond) if c]
+            key = (
+                " && ".join("(" + c + ")" for c in parts)
+                if len(parts) > 1
+                else "".join(parts)
+            )
+            if not key:
+                return None
+            return guards.setdefault(key, {"if": key, "reason": reason})
+
+        for tgt, dfile in sorted(targets.items()):
+            src = republish_sources(published, tgt, upstreams)
+            sources[where + "=" + tgt] = src
+            if not src:
+                errors.append(
+                    f"policy republish {where}: no upstream module of {lib} exports "
+                    f"names directly in {tgt}"
+                )
+                continue
+            for owner, qname, src_cond in src:
+                q = where + "::" + qname.rsplit("::", 1)[-1]
+                ckey = q + "=" + qname
+                if q in claimed or ckey in claimed:
+                    continue
+                claimed[ckey] = lib
+                out[q] = {
+                    "name": qname.rsplit("::", 1)[-1],
+                    "qname": "::" + qname,
+                    "usr": "inject:" + ckey,
+                    "ns": where.split("::"),
+                    "file": dfile,
+                    "home": lib,
+                    "kind": "USING_INJECT",
+                    "guard": guard_for(src_cond, cond, guards, entry["reason"]),
+                    "owner": owner,
+                }
+    return out, sources, entries, errors
+
+
 # ---------------------------------------------------------------------------
 # signature closure (pass 1)
 # ---------------------------------------------------------------------------
+
 
 def signature_types(m, d):
     """(type text, lookup scopes) pairs of an entity's declaration: function
@@ -844,8 +1149,12 @@ def signature_types(m, d):
         if d.pattern is not None:
             for t in d.pattern.params:
                 yield t, scopes
-    elif k in ("CXXRecordDecl", "RecordDecl", "ClassTemplateDecl",
-               "ClassTemplatePartialSpecializationDecl"):
+    elif k in (
+        "CXXRecordDecl",
+        "RecordDecl",
+        "ClassTemplateDecl",
+        "ClassTemplatePartialSpecializationDecl",
+    ):
         rec = d.pattern if k == "ClassTemplateDecl" else d
         if rec is None:
             return
@@ -886,10 +1195,9 @@ def closure_from(m, cands):
     """BFS over candidate signatures; {key: record} for every boost:: entity
     reachable through the declarations (exports and closure pulls)."""
     records = dict(cands)
-    queue = deque(r for r in cands.values()
-                  if not r["usr"].startswith("inject:"))
+    queue = deque(r for r in cands.values() if not r["usr"].startswith("inject:"))
     by_key = m.export_index()
-    pulled = {}             # closure targets by_key lacks; it is shared
+    pulled = {}  # closure targets by_key lacks; it is shared
     seen = set(records)
     while queue:
         rec = queue.popleft()
@@ -918,6 +1226,7 @@ def closure_from(m, cands):
 # pass 2: body-reference edge completion
 # ---------------------------------------------------------------------------
 
+
 def collect_body_edges(lib, m, records, claimed):
     """{home: set(key)} — other target libraries whose entities the BODIES of
     this library's exported entities refer to (references clang resolved, and
@@ -933,7 +1242,7 @@ def collect_body_edges(lib, m, records, claimed):
         key = m.stable_key(r)
         rec = records.get(key)
         if rec is not None and (rec["home"] == lib or key not in claimed):
-            return              # rides on this module's own face
+            return  # rides on this module's own face
         home = home_of_file(_owner_file(m, r))
         if home == lib or home == "shared" or home not in bc.TARGET_LIBS:
             return
@@ -945,7 +1254,7 @@ def collect_body_edges(lib, m, records, claimed):
     by_key = m.export_index()
     for rec in records.values():
         if rec["home"] != lib and rec["usr"] in claimed:
-            continue            # claimed elsewhere: not exported here
+            continue  # claimed elsewhere: not exported here
         d = by_key.get(rec["usr"])
         if d is None:
             continue
@@ -980,7 +1289,7 @@ def merge_body_edges(out_dir, order, body_edges, policy):
         for line in p.read_text(encoding="utf-8").splitlines():
             line = line.split("#", 1)[0].strip()
             if line.startswith(bc.MODULE_PREFIX + "."):
-                edges.add(line[len(bc.MODULE_PREFIX) + 1:])
+                edges.add(line[len(bc.MODULE_PREFIX) + 1 :])
         graph[p.stem] = edges
 
     def reachable(src, dst):
@@ -1005,8 +1314,7 @@ def merge_body_edges(out_dir, order, body_edges, policy):
             if reachable(lib, home):
                 continue
             if reachable(home, lib):
-                print("  body-dep {} -> {} skipped (would close a cycle)"
-                      .format(lib, home))
+                print(f"  body-dep {lib} -> {home} skipped (would close a cycle)")
                 continue
             graph.setdefault(lib, set()).add(home)
             added.setdefault(lib, {})[home] = len(body_edges[lib][home])
@@ -1014,16 +1322,20 @@ def merge_body_edges(out_dir, order, body_edges, policy):
         p = deps_dir / (lib + ".deps")
         lines = sorted(bc.MODULE_PREFIX + "." + h for h in graph[lib])
         p.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-        print("  body-dep {}: +{} ({})".format(
-            lib, len(homes), ", ".join(
-                "{} ({} refs)".format(h, n)
-                for h, n in sorted(homes.items()))))
+        print(
+            "  body-dep {}: +{} ({})".format(
+                lib,
+                len(homes),
+                ", ".join(f"{h} ({n} refs)" for h, n in sorted(homes.items())),
+            )
+        )
     return added
 
 
 # ---------------------------------------------------------------------------
 # output
 # ---------------------------------------------------------------------------
+
 
 def _spell(qname, ns, namespaces):
     """Qualified name as written inside `export namespace <ns>`: a leading
@@ -1039,23 +1351,39 @@ def _spell(qname, ns, namespaces):
     return qname
 
 
-def emit_inc(lib, records, out_dir, claimed, policy, extra_deps=(),
-             namespaces=frozenset()):
+def emit_inc(
+    lib,
+    records,
+    out_dir,
+    claimed,
+    policy,
+    extra_deps=(),
+    namespaces=frozenset(),
+    published=None,
+):
     """Write generated/exports/<lib>.inc (+ <lib>.deps).
 
     Cross-module dedup (first wins): entities claimed by an earlier module are
     left out and their homes become `.deps` edges. One using-declaration per
     qualified name (it brings every overload). Policy guards, drops, inline-
     namespace collapses and verbatim lines are applied here, and every name
-    they touch is returned for generated/meta/skipped.txt.
+    they touch is returned for generated/meta/skipped.txt. A record that
+    carries its own "guard" (a republished name) is emitted under it; its
+    policy entry is listed once, by collect_republished.
+
+    When `published` is a list, every emitted name is appended to it as
+    {"ns", "qname", "if"} (what a `republish` in a downstream library follows).
 
     Returns (exported_count, deps, skipped_entries)."""
     own = [r for r in records.values() if r["home"] == lib]
-    pulled = [r for r in records.values()
-              if r["home"] != lib and r["usr"] not in claimed]
-    deps = {r["home"] for r in records.values()
-            if r["home"] != lib and r["home"] != "shared"
-            and r["usr"] in claimed} | set(extra_deps)
+    pulled = [
+        r for r in records.values() if r["home"] != lib and r["usr"] not in claimed
+    ]
+    deps = {
+        r["home"]
+        for r in records.values()
+        if r["home"] != lib and r["home"] != "shared" and r["usr"] in claimed
+    } | set(extra_deps)
     dpol = policy.deps(lib)
     deps |= set(dpol.get("add", ()))
     deps -= set(dpol.get("remove", ()))
@@ -1071,21 +1399,48 @@ def emit_inc(lib, records, out_dir, claimed, policy, extra_deps=(),
         q, ns = rec["qname"], list(rec["ns"])
         for inl in collapse:
             if q.startswith(inl + "::"):
-                q = inl.rsplit("::", 1)[0] + q[len(inl):]
-                ns = inl.split("::")[:-1] + ns[len(inl.split("::")):]
+                q = inl.rsplit("::", 1)[0] + q[len(inl) :]
+                ns = inl.split("::")[:-1] + ns[len(inl.split("::")) :]
         if q in seen:
             continue
         seen.add(q)
-        rule = next((r for r in drops if _matches(q, r.get("names", ()))
-                     or any(q.startswith(n + "::")
-                            for n in r.get("namespaces", ()))), None)
+        rule = next(
+            (
+                r
+                for r in drops
+                if _matches(q, r.get("names", ()))
+                or any(q.startswith(n + "::") for n in r.get("namespaces", ()))
+            ),
+            None,
+        )
         if rule is not None:
-            skipped.append((lib, "drop", q, "", rule["reason"]))
+            # The spelling an importer loses: core drops `std::size`, which
+            # its header injects as boost::size.
+            skipped.append(
+                (
+                    lib,
+                    "drop",
+                    "::".join(ns + [q.rsplit("::", 1)[-1]]),
+                    "",
+                    rule["reason"],
+                )
+            )
             continue
-        guard = next((g for g in guards if _matches(q, g["names"])), None)
-        if guard is not None:
-            skipped.append((lib, "guard", q, guard["if"], guard["reason"]))
+        if "guard" in rec:
+            guard = rec["guard"]
+        else:
+            guard = next((g for g in guards if _matches(q, g["names"])), None)
+            if guard is not None:
+                skipped.append((lib, "guard", q, guard["if"], guard["reason"]))
         exports.append((tuple(ns), q, guard))
+        if published is not None:
+            published.append(
+                {
+                    "ns": list(ns),
+                    "qname": q.lstrip(":"),
+                    "if": " ".join(guard["if"].split()) if guard else "",
+                }
+            )
 
     groups = {}
     for ns, q, guard in exports:
@@ -1099,16 +1454,20 @@ def emit_inc(lib, records, out_dir, claimed, policy, extra_deps=(),
 
     lines = [
         "// GENERATED by tools/gen_exports.py - DO NOT EDIT",
-        "// lib={} boost={} target={} entities={}".format(
-            lib, bc.BOOST_VERSION, bc.GEN_TARGET, len(exports)),
+        f"// lib={lib} boost={bc.BOOST_VERSION} target={bc.GEN_TARGET} entities={len(exports)}",
         "",
     ]
     for key in sorted(set(groups) | set(extras)):
-        lines.append("export " + (" ".join(
-            "namespace {} {{".format(n) for n in key) if key else "{"))
+        lines.append(
+            "export " + (" ".join(f"namespace {n} {{" for n in key) if key else "{")
+        )
         for x in extras.get(key, ()):
+            if x.get("if"):
+                lines.append("#if " + x["if"])
             lines += _comment(x["reason"])
             lines += ["  " + ln for ln in x["lines"]]
+            if x.get("if"):
+                lines.append("#endif")
         open_guard = None
         for q, guard in sorted(groups.get(key, ()), key=lambda e: e[0]):
             if guard is not open_guard:
@@ -1118,7 +1477,7 @@ def emit_inc(lib, records, out_dir, claimed, policy, extra_deps=(),
                     lines.append("#if " + guard["if"])
                     lines += _comment(guard["reason"])
                 open_guard = guard
-            lines.append("  using {};".format(_spell(q, key, namespaces)))
+            lines.append(f"  using {_spell(q, key, namespaces)};")
         if open_guard is not None:
             lines += _close_guard(open_guard)
         lines.append("}" * max(len(key), 1))
@@ -1126,12 +1485,14 @@ def emit_inc(lib, records, out_dir, claimed, policy, extra_deps=(),
 
     gen = out_dir / "generated" / "exports"
     gen.mkdir(parents=True, exist_ok=True)
-    (gen / (lib + ".inc")).write_text("\n".join(lines), encoding="utf-8",
-                                       newline="\n")
+    (gen / (lib + ".inc")).write_text("\n".join(lines), encoding="utf-8", newline="\n")
     dfile = gen / (lib + ".deps")
     if deps:
-        dfile.write_text("\n".join(bc.MODULE_PREFIX + "." + d for d in deps)
-                         + "\n", encoding="utf-8", newline="\n")
+        dfile.write_text(
+            "\n".join(bc.MODULE_PREFIX + "." + d for d in deps) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
     elif dfile.exists():
         dfile.unlink()
     return len(exports), deps, skipped
@@ -1159,32 +1520,40 @@ def emit_cppm(lib, out_dir, gfm_headers):
     if path.exists():
         return False
     deps = out_dir / "generated" / "exports" / (lib + ".deps")
-    imports = [l.strip() for l in deps.read_text(encoding="utf-8").splitlines()
-               if l.strip()] if deps.exists() else []
-    lines = ["// {}.{} — module facade".format(bc.MODULE_PREFIX, lib),
-             "module;"]
-    lines += ["#include <{}>".format(h.relative_to(bc.DEPS).as_posix())
-              for h in gfm_headers]
-    lines += ["", "export module {}.{};".format(bc.MODULE_PREFIX, lib), ""]
+    imports = (
+        [l.strip() for l in deps.read_text(encoding="utf-8").splitlines() if l.strip()]
+        if deps.exists()
+        else []
+    )
+    lines = [f"// {bc.MODULE_PREFIX}.{lib} — module facade", "module;"]
+    lines += [f"#include <{h.relative_to(bc.DEPS).as_posix()}>" for h in gfm_headers]
+    lines += ["", f"export module {bc.MODULE_PREFIX}.{lib};", ""]
     if imports:
-        lines += ["export import {};".format(i) for i in imports] + [""]
-    lines += ['#include "../generated/exports/{}.inc"'.format(lib), ""]
+        lines += [f"export import {i};" for i in imports] + [""]
+    lines += [f'#include "../generated/exports/{lib}.inc"', ""]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     return True
 
 
-_GMF_INCLUDE = re.compile(r'^\s*#\s*include\s*<(boost/[^>]+)>', re.MULTILINE)
+_GMF_INCLUDE = re.compile(r"^\s*#\s*include\s*<(boost/[^>]+)>", re.MULTILINE)
 
 
-_EXPORT_IMPORT = re.compile(r'^\s*export\s+import\s+([\w.]+)\s*;', re.MULTILINE)
+_EXPORT_IMPORT = re.compile(r"^\s*export\s+import\s+([\w.]+)\s*;", re.MULTILINE)
 
 
-def check_facade(lib, gfm_headers, extra_includes=(), deps=(),
-                 omit_imports=()):
+def check_facade(
+    lib,
+    gfm_headers,
+    extra_includes=(),
+    deps=(),
+    omit_imports=(),
+    conditional_includes=None,
+):
     """Problems of src/<lib>.cppm against the generated data: its GMF must
     include exactly the bundle's header set (the export list was computed
-    from it), plus the `facade-includes` the policy declares. Its `export
+    from it), plus the `facade-includes` the policy declares. Conditional
+    headers must occur once, in the declared #if include block. Its `export
     import` block must cover every .deps edge: the .inc leaves out what an
     earlier module claimed, so an edge the facade does not re-export loses
     those names for consumers. An edge the facade cannot take (range ->
@@ -1192,32 +1561,76 @@ def check_facade(lib, gfm_headers, extra_includes=(), deps=(),
     [<lib>.facade] omit-imports with a reason."""
     path = bc.ROOT / "src" / (lib + ".cppm")
     if not path.is_file():
-        return ["src/{}.cppm is missing (run --emit-cppm)".format(lib)]
+        return [f"src/{lib}.cppm is missing (run --emit-cppm)"]
     text = path.read_text(encoding="utf-8")
     head, sep, body = text.partition("export module ")
     if not sep:
-        return ["src/{}.cppm has no module declaration".format(lib)]
+        return [f"src/{lib}.cppm has no module declaration"]
     have = set(_GMF_INCLUDE.findall(head))
     want = {h.relative_to(bc.DEPS).as_posix() for h in gfm_headers}
     problems = []
+    for condition, headers in (conditional_includes or {}).items():
+        # These optional headers are deliberately absent from the AST bundle.
+        # Match the complete include-only block so an #else branch or an
+        # unconditional duplicate cannot silently enable a backend.
+        block = re.compile(
+            r"^#if " + re.escape(condition) + r"\n((?:#include <[^>]+>\n)+)#endif$",
+            re.MULTILINE,
+        )
+        blocks = block.findall(head)
+        guarded = {h for b in blocks for h in _GMF_INCLUDE.findall(b)}
+        for header in headers:
+            if header not in guarded or _GMF_INCLUDE.findall(head).count(header) != 1:
+                problems.append(
+                    f"src/{lib}.cppm must include <{header}> exactly once under #if {condition}"
+                )
+        have.difference_update(headers)
     for h in sorted(want - have):
-        problems.append("src/{}.cppm GMF lacks #include <{}>".format(lib, h))
+        problems.append(f"src/{lib}.cppm GMF lacks #include <{h}>")
     for h in sorted(have - want - set(extra_includes)):
-        problems.append("src/{}.cppm GMF includes <{}>, which the export "
-                        "list was not generated from".format(lib, h))
+        problems.append(
+            f"src/{lib}.cppm GMF includes <{h}>, which the export "
+            "list was not generated from"
+        )
     imported = set(_EXPORT_IMPORT.findall(body))
     omit = {bc.MODULE_PREFIX + "." + d for d in omit_imports}
     for dep in sorted(set(deps) - imported - omit):
-        problems.append("src/{}.cppm lacks `export import {};` (a .deps edge; "
-                        "declare it in [{}.facade] omit-imports if the facade "
-                        "cannot take it)".format(lib, dep, lib))
+        problems.append(
+            f"src/{lib}.cppm lacks `export import {dep};` (a .deps edge; "
+            f"declare it in [{lib}.facade] omit-imports if the facade "
+            "cannot take it)"
+        )
     for dep in sorted(omit - set(deps)):
-        problems.append("[{}.facade] omit-imports lists {}, which is not a "
-                        ".deps edge".format(lib, dep))
+        problems.append(
+            f"[{lib}.facade] omit-imports lists {dep}, which is not a .deps edge"
+        )
     for dep in sorted(omit & imported):
-        problems.append("[{}.facade] omit-imports lists {}, but src/{}.cppm "
-                        "imports it".format(lib, dep, lib))
+        problems.append(
+            f"[{lib}.facade] omit-imports lists {dep}, but src/{lib}.cppm imports it"
+        )
     return problems
+
+
+def unreachable_entries(policy, libs):
+    """(skipped entries, errors) of the policy `unreachable` rules: names a
+    module's importers could once spell and no longer can, with the reason.
+    Whether an entry is still true is not decided here (that takes the whole
+    import graph): tools/ci/check_reachable.py rejects an entry for a name
+    the module does reach."""
+    entries, errors, seen = [], [], set()
+    for rule in policy.unreachable():
+        reason = rule.get("reason", "").strip()
+        if not reason:
+            errors.append("policy unreachable: an entry has no reason")
+        for name, mods in sorted(rule.get("names", {}).items()):
+            for lib in mods:
+                if lib not in libs:
+                    errors.append(f"policy unreachable {name}: unknown library '{lib}'")
+                if (lib, name) in seen:
+                    errors.append(f"policy unreachable {name}: '{lib}' is listed twice")
+                seen.add((lib, name))
+                entries.append((lib, "unreachable", name, "", reason))
+    return entries, errors
 
 
 def write_meta(out_dir, summary, skipped):
@@ -1238,29 +1651,37 @@ def write_meta(out_dir, summary, skipped):
     }
     (meta / "api-surface.json").write_text(
         json.dumps(surface, indent=1, sort_keys=True) + "\n",
-        encoding="utf-8", newline="\n")
+        encoding="utf-8",
+        newline="\n",
+    )
     lines = [
-        "# Names the export policy (tools/export_policy.toml) guards, drops or",
-        "# adds verbatim. GENERATED by tools/gen_exports.py - DO NOT EDIT",
+        "# Names the export policy (tools/export_policy.toml) guards, drops,",
+        "# adds verbatim or declares unreachable, and the using-directives it",
+        "# does not follow. tools/ci/check_reachable.py reads this file.",
+        "# GENERATED by tools/gen_exports.py - DO NOT EDIT",
         "# <lib> <action> <name> [if <condition>] -- <reason>",
+        "# <lib> skip-directive <namespace> using <target>, ... -- <reason>",
         "",
     ]
     for lib, action, name, cond, reason in sorted(set(skipped)):
         cond = " ".join(cond.split())
-        lines.append("{} {} {}{} -- {}".format(
-            lib, action, name, " if " + cond if cond else "",
-            " ".join(reason.split())))
-    (meta / "skipped.txt").write_text("\n".join(lines) + "\n",
-                                      encoding="utf-8", newline="\n")
+        if cond:
+            cond = f" {_cond_word(action)} {cond}"
+        lines.append(
+            "{} {} {}{} -- {}".format(lib, action, name, cond, " ".join(reason.split()))
+        )
+    (meta / "skipped.txt").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 # ---------------------------------------------------------------------------
 # bundle TU: compile, prune, cache
 # ---------------------------------------------------------------------------
 
+
 def _bundle_text(gfm):
-    return "".join("#include <{}>\n".format(h.relative_to(bc.DEPS).as_posix())
-                   for h in gfm)
+    return "".join(f"#include <{h.relative_to(bc.DEPS).as_posix()}>\n" for h in gfm)
 
 
 def _code_hash():
@@ -1300,7 +1721,7 @@ def _closure_hash(gfm):
             rel = f.relative_to(bc.DEPS).as_posix()
         except ValueError:
             rel = f.as_posix()
-        h.update("{} {}\n".format(rel, _file_hash(f)).encode())
+        h.update(f"{rel} {_file_hash(f)}\n".encode())
         try:
             text = f.read_text(encoding="utf-8", errors="ignore")
         except OSError:
@@ -1388,6 +1809,19 @@ def _claims_hold(sk, claimed, claimed_inject):
     return all(claimed_inject.get(k) == o for k, o in view)
 
 
+def _republish_holds(sk, published, upstreams):
+    """A cached `republish` result still matches what the owning modules
+    export now (their output can change while this library's key holds)."""
+    rp = sk.get("republish")
+    if rp is None or "published" not in sk:
+        return False
+    for key, src in rp.items():
+        target = key.split("=", 1)[1]
+        if republish_sources(published, target, upstreams) != src:
+            return False
+    return True
+
+
 def _load_json(path):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -1427,8 +1861,11 @@ def parse_bundle(lib, headers, policy, use_cache=True):
     gkey = gate_key(lib, gfm, policy)
     gate_cache = bc.CACHE_DIR / (lib + ".gate.json")
     cached = _load_json(gate_cache) if use_cache else None
-    if cached is not None and cached.get("key") == gkey \
-            and _manifest_ok(cached.get("inputs")):
+    if (
+        cached is not None
+        and cached.get("key") == gkey
+        and _manifest_ok(cached.get("inputs"))
+    ):
         gfm = [bc.DEPS / rel for rel in cached["gfm"]]
 
     for attempt in range(7):
@@ -1448,21 +1885,25 @@ def parse_bundle(lib, headers, policy, use_cache=True):
                 if head.endswith(h.relative_to(bc.DEPS).as_posix()):
                     offenders.add(h)
         if not offenders or attempt == 6:
-            print("    clang++ FAILED for {}:".format(lib))
+            print(f"    clang++ FAILED for {lib}:")
             for line in stderr.splitlines()[:8]:
-                print("      {}".format(line.strip()))
+                print(f"      {line.strip()}")
             return None
         for h in sorted(offenders, key=lambda p: p.as_posix()):
-            print("    gate pruned from GMF: {}".format(
-                h.relative_to(bc.DEPS).as_posix()))
+            print(f"    gate pruned from GMF: {h.relative_to(bc.DEPS).as_posix()}")
             gfm.remove(h)
     if use_cache:
         bc.CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        gate_cache.write_text(json.dumps(
-            {"key": gkey,
-             "gfm": [h.relative_to(bc.DEPS).as_posix() for h in gfm],
-             "inputs": _input_manifest(tu, bc.ROOT)}),
-            encoding="utf-8")
+        gate_cache.write_text(
+            json.dumps(
+                {
+                    "key": gkey,
+                    "gfm": [h.relative_to(bc.DEPS).as_posix() for h in gfm],
+                    "inputs": _input_manifest(tu, bc.ROOT),
+                }
+            ),
+            encoding="utf-8",
+        )
     return tu, gfm
 
 
@@ -1470,8 +1911,11 @@ def parse_bundle(lib, headers, policy, use_cache=True):
 # driver
 # ---------------------------------------------------------------------------
 
-GENERATED = ("generated/exports", "generated/meta/api-surface.json",
-             "generated/meta/skipped.txt")
+GENERATED = (
+    "generated/exports",
+    "generated/meta/api-surface.json",
+    "generated/meta/skipped.txt",
+)
 
 
 def _skip_key(lib, gfm, upstream_keys, no_body_deps, policy):
@@ -1481,13 +1925,12 @@ def _skip_key(lib, gfm, upstream_keys, no_body_deps, policy):
     h.update(b"closure:" + _closure_hash(gfm).encode())
     # The driver line, as the gate key hashes it: CXX and
     # CLANG_NO_DEFAULT_CONFIG change what clang parses.
-    h.update(b"clang_args:" +
-             " ".join(aj.clang_command(*bc.CLANG_ARGS)).encode())
+    h.update(b"clang_args:" + " ".join(aj.clang_command(*bc.CLANG_ARGS)).encode())
     h.update(b"clang:" + aj.clang_version().encode())
     h.update(b"policy:" + policy.digest(lib).encode())
     h.update(b"no_body_deps:" + str(no_body_deps).encode())
     for u in sorted(upstream_keys):
-        h.update("up:{}:{}\n".format(u, upstream_keys[u]).encode())
+        h.update(f"up:{u}:{upstream_keys[u]}\n".encode())
     return h.hexdigest()
 
 
@@ -1496,14 +1939,13 @@ def generate(args, out):
     problems)."""
     global _FILE_TO_LIB
     policy = Policy.load()
-    print("AST: {} (target {})".format(aj.clang_version(), bc.GEN_TARGET),
-          flush=True)
+    print(f"AST: {aj.clang_version()} (target {bc.GEN_TARGET})", flush=True)
     _FILE_TO_LIB = bc.build_file_to_lib()
 
     libs = list(args.libs) if args.libs else list(bc.TARGET_LIBS)
     for lib in libs:
         if lib not in bc.TARGET_LIBS:
-            print("error: unknown library '{}'".format(lib), file=sys.stderr)
+            print(f"error: unknown library '{lib}'", file=sys.stderr)
             return 1, []
     use_cache = not args.no_cache
     graph = bc.dep_graph()
@@ -1525,69 +1967,93 @@ def generate(args, out):
             uk[u] = ku
         g = policy.gmf(lib)
         gfm_memo[lib] = [bc.DEPS / h for h in g] if g else bc.gfm_headers_of(lib)
-        lib_keys[lib] = None if uk is None else _skip_key(
-            lib, gfm_memo[lib], uk, args.no_body_deps, policy)
+        lib_keys[lib] = (
+            None
+            if uk is None
+            else _skip_key(lib, gfm_memo[lib], uk, args.no_body_deps, policy)
+        )
+
+    skipped, errors = unreachable_entries(policy, bc.TARGET_LIBS)
+    if errors:
+        for e in errors:
+            print(f"error: {e}", file=sys.stderr)
+        return 1, []
 
     old_surface = _load_json(out / "generated" / "meta" / "api-surface.json")
     old_libs = (old_surface or {}).get("libraries", {})
     old_skipped = _read_skipped(out / "generated" / "meta" / "skipped.txt")
 
-    claimed, claimed_inject = {}, {}
-    summary, skipped, body_all, gfm_by_lib, deps_by_lib = {}, [], {}, {}, {}
+    claimed, claimed_inject, published = {}, {}, {}
+    summary, body_all, gfm_by_lib, deps_by_lib = {}, {}, {}, {}
     cache_payloads = {}
     for lib in order:
         if lib in bc.LIBS_SPECIAL:
             continue
         key = lib_keys[lib]
-        sk = _load_json(bc.CACHE_DIR / (lib + ".skip.json")) \
-            if use_cache and key else None
-        hit = sk is not None and sk.get("key") == key \
-            and _manifest_ok(sk.get("inputs")) \
+        sk = (
+            _load_json(bc.CACHE_DIR / (lib + ".skip.json"))
+            if use_cache and key
+            else None
+        )
+        hit = (
+            sk is not None
+            and sk.get("key") == key
+            and _manifest_ok(sk.get("inputs"))
             and _claims_hold(sk, claimed, claimed_inject)
+            and _republish_holds(sk, published, upstreams_of(graph, lib))
+        )
         if lib not in libs:
             # Not regenerated: its committed output stays, but its claims
             # shape first-wins ownership downstream, so replay them.
             if lib in old_libs:
                 summary[lib] = old_libs[lib]
-            skipped += [e for e in old_skipped if e[0] == lib]
+            skipped += [e for e in old_skipped if e[0] == lib and e[1] != "unreachable"]
             if hit:
                 for usr, owner in sk["claims"]:
                     claimed.setdefault(usr, owner)
                 for q, owner in sk["inject_claims"]:
                     claimed_inject.setdefault(q, owner)
+                published[lib] = sk["published"]
             else:
-                print("warning: no current cache for {}; a --libs run "
-                      "may claim differently from a full run".format(lib))
+                print(
+                    f"warning: no current cache for {lib}; a --libs run "
+                    "may claim differently from a full run"
+                )
             continue
         if hit and (out / "generated" / "exports" / (lib + ".inc")).exists():
             for usr, owner in sk["claims"]:
                 claimed.setdefault(usr, owner)
             for q, owner in sk["inject_claims"]:
                 claimed_inject.setdefault(q, owner)
+            published[lib] = sk["published"]
             gfm_by_lib[lib] = [bc.DEPS / rel for rel in sk["gfm"]]
             summary[lib] = sk["summary"]
             deps_by_lib[lib] = sk["summary"]["deps"]
             skipped += [tuple(e) for e in sk["skipped"]]
             gen = out / "generated" / "exports"
-            (gen / (lib + ".inc")).write_text(sk["inc"], encoding="utf-8",
-                                              newline="\n")
+            (gen / (lib + ".inc")).write_text(sk["inc"], encoding="utf-8", newline="\n")
             dfile = gen / (lib + ".deps")
             if sk["deps_text"]:
-                dfile.write_text(sk["deps_text"], encoding="utf-8",
-                                 newline="\n")
+                dfile.write_text(sk["deps_text"], encoding="utf-8", newline="\n")
             elif dfile.exists():
                 dfile.unlink()
             if sk["body"]:
                 body_all[lib] = {h: set(v) for h, v in sk["body"].items()}
-            print("skipped {} (cache hit, exported={})".format(
-                lib, sk["summary"]["exported"]), flush=True)
+            print(
+                "skipped {} (cache hit, exported={})".format(
+                    lib, sk["summary"]["exported"]
+                ),
+                flush=True,
+            )
             continue
         t0 = time.time()
-        print("parsing {} ({} headers in GMF)...".format(
-            lib, len(gfm_memo[lib])), flush=True)
+        print(
+            f"parsing {lib} ({len(gfm_memo[lib])} headers in GMF)...",
+            flush=True,
+        )
         parsed = parse_bundle(lib, gfm_memo[lib], policy, use_cache)
         if parsed is None:
-            print("error: parse failed for {}".format(lib), file=sys.stderr)
+            print(f"error: parse failed for {lib}", file=sys.stderr)
             return 1, []
         tu, gfm_final = parsed
         m = Model(tu)
@@ -1595,15 +2061,32 @@ def generate(args, out):
         inject_view = _ClaimView(claimed_inject)
         injects = collect_injections(lib, m, inject_view)
         added = collect_added(lib, m, policy, inject_view)
-        records = closure_from(m, dict(cands, **injects, **added))
-        pre_claimed = sorted({r["usr"] for r in records.values()
-                              if r["usr"] in claimed})
+        rp, rp_sources, rp_entries, rp_errors = collect_republished(
+            lib, m, policy, published, upstreams_of(graph, lib), inject_view
+        )
+        sd_entries, sd_errors = check_skipped_directives(lib, m, policy)
+        rp_errors += sd_errors
+        if rp_errors:
+            for e in rp_errors:
+                print(f"error: {lib}: {e}", file=sys.stderr)
+            return 1, []
+        records = closure_from(m, dict(cands, **injects, **added, **rp))
+        pre_claimed = sorted(
+            {r["usr"] for r in records.values() if r["usr"] in claimed}
+        )
+        published[lib] = []
         exports, deps, sk_entries = emit_inc(
-            lib, records, out, claimed, policy,
-            extra_deps=bc.lib_deps(lib, gfm_final),
-            namespaces=m.namespaces())
-        body = {} if args.no_body_deps else \
-            collect_body_edges(lib, m, records, claimed)
+            lib,
+            records,
+            out,
+            claimed,
+            policy,
+            extra_deps=bc.lib_deps(lib, gfm_final) | {r["owner"] for r in rp.values()},
+            namespaces=m.namespaces(),
+            published=published[lib],
+        )
+        sk_entries += rp_entries + sd_entries
+        body = {} if args.no_body_deps else collect_body_edges(lib, m, records, claimed)
         if body:
             body_all[lib] = body
         gfm_by_lib[lib] = gfm_final
@@ -1616,10 +2099,18 @@ def generate(args, out):
             "deps": deps,
         }
         skipped += sk_entries
-        print("  candidates={} closure={} exported={} deps={} body-deps={} "
-              "({:.1f}s)".format(len(cands), len(records), exports,
-                                 deps or "-", ", ".join(sorted(body)) or "-",
-                                 time.time() - t0), flush=True)
+        print(
+            "  candidates={} closure={} exported={} deps={} body-deps={} "
+            "({:.1f}s)".format(
+                len(cands),
+                len(records),
+                exports,
+                deps or "-",
+                ", ".join(sorted(body)) or "-",
+                time.time() - t0,
+            ),
+            flush=True,
+        )
         if use_cache and key:
             gen = out / "generated" / "exports"
             dfile = gen / (lib + ".deps")
@@ -1630,14 +2121,17 @@ def generate(args, out):
                 "skipped": sk_entries,
                 "inc": (gen / (lib + ".inc")).read_text(encoding="utf-8"),
                 "deps_text": dfile.read_text(encoding="utf-8")
-                if dfile.exists() else "",
+                if dfile.exists()
+                else "",
                 "body": {h: sorted(v) for h, v in body.items()},
                 "claims": [[r["usr"], lib] for r in records.values()],
-                "inject_claims": [[q, o] for q, o in claimed_inject.items()
-                                  if o == lib],
+                "inject_claims": [
+                    [q, o] for q, o in claimed_inject.items() if o == lib
+                ],
+                "published": published[lib],
+                "republish": rp_sources,
                 "pre_claimed": pre_claimed,
-                "inject_view": sorted([k, o] for k, o in
-                                      inject_view.seen.items()),
+                "inject_view": sorted([k, o] for k, o in inject_view.seen.items()),
                 "inputs": _input_manifest(tu, bc.ROOT),
             }
         del m, tu
@@ -1650,8 +2144,7 @@ def generate(args, out):
             print("  no edges to add")
         for lib, homes in added.items():
             if lib in summary:
-                summary[lib]["deps"] = sorted(set(summary[lib]["deps"]) |
-                                              set(homes))
+                summary[lib]["deps"] = sorted(set(summary[lib]["deps"]) | set(homes))
                 deps_by_lib[lib] = summary[lib]["deps"]
 
     # The cache holds each library's pass-1 output and its pass-2 candidate
@@ -1661,7 +2154,8 @@ def generate(args, out):
         bc.CACHE_DIR.mkdir(parents=True, exist_ok=True)
         for lib, payload in cache_payloads.items():
             (bc.CACHE_DIR / (lib + ".skip.json")).write_text(
-                json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
+                json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8"
+            )
 
     # Hand-written modules (version, macros) have no bundle; their import
     # edges are declared in the policy so generated/ holds generated files only.
@@ -1672,9 +2166,11 @@ def generate(args, out):
         dfile = out / "generated" / "exports" / (lib + ".deps")
         if add:
             dfile.parent.mkdir(parents=True, exist_ok=True)
-            dfile.write_text("".join(bc.MODULE_PREFIX + "." + d + "\n"
-                                     for d in add), encoding="utf-8",
-                             newline="\n")
+            dfile.write_text(
+                "".join(bc.MODULE_PREFIX + "." + d + "\n" for d in add),
+                encoding="utf-8",
+                newline="\n",
+            )
         elif dfile.exists():
             dfile.unlink()
 
@@ -1683,22 +2179,31 @@ def generate(args, out):
     if args.emit_cppm:
         for lib in order:
             if lib in gfm_by_lib and emit_cppm(lib, out, gfm_by_lib[lib]):
-                print("drafted src/{}.cppm".format(lib))
+                print(f"drafted src/{lib}.cppm")
 
     problems = []
     for lib in order:
         if lib in gfm_by_lib:
             dfile = out / "generated" / "exports" / (lib + ".deps")
-            deps = dfile.read_text(encoding="utf-8").split() \
-                if dfile.exists() else []
-            problems += check_facade(lib, gfm_by_lib[lib],
-                                     policy.facade_includes(lib), deps,
-                                     policy.facade_omit_imports(lib))
+            deps = dfile.read_text(encoding="utf-8").split() if dfile.exists() else []
+            problems += check_facade(
+                lib,
+                gfm_by_lib[lib],
+                policy.facade_includes(lib),
+                deps,
+                policy.facade_omit_imports(lib),
+                policy.facade_conditional_includes(lib),
+            )
     report = bc.ROOT / "target" / "gen" / "gen_report.json"
     report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n",
-                      encoding="utf-8")
+    report.write_text(
+        json.dumps(summary, indent=1, sort_keys=True) + "\n", encoding="utf-8"
+    )
     return 0, problems
+
+
+def _cond_word(action):
+    return "using" if action == "skip-directive" else "if"
 
 
 def _read_skipped(path):
@@ -1715,8 +2220,9 @@ def _read_skipped(path):
             continue
         lib, action, name = parts[:3]
         cond = ""
-        if len(parts) == 4 and parts[3].startswith("if "):
-            cond = parts[3][3:]
+        word = _cond_word(action) + " "
+        if len(parts) == 4 and parts[3].startswith(word):
+            cond = parts[3][len(word) :]
         out.append((lib, action, name, cond, reason))
     return out
 
@@ -1752,58 +2258,87 @@ def check(args):
             return rc
         want = _snapshot(tmp)
         have = _snapshot(bc.ROOT)
-    stale = sorted(p for p in set(want) | set(have)
-                   if want.get(p) != have.get(p))
+    stale = sorted(p for p in set(want) | set(have) if want.get(p) != have.get(p))
     for p in stale:
         if p not in want:
-            print("stale: {} (the generator no longer writes it)".format(p))
+            print(f"stale: {p} (the generator no longer writes it)")
             continue
         if p not in have:
-            print("missing: {}".format(p))
+            print(f"missing: {p}")
             continue
         diff = difflib.unified_diff(
             have[p].decode("utf-8", "replace").splitlines(),
             want[p].decode("utf-8", "replace").splitlines(),
-            "a/" + p, "b/" + p, lineterm="", n=1)
+            "a/" + p,
+            "b/" + p,
+            lineterm="",
+            n=1,
+        )
         out = list(diff)
         print("\n".join(out[:40]))
         if len(out) > 40:
-            print("... ({} more diff lines)".format(len(out) - 40))
+            print(f"... ({len(out) - 40} more diff lines)")
     for line in problems:
         print("facade: " + line)
     if stale or problems:
-        print("\ngen_exports --check: {} generated file(s) differ, {} facade "
-              "problem(s); run tools/gen_exports.py and review the diff"
-              .format(len(stale), len(problems)), file=sys.stderr)
+        print(
+            f"\ngen_exports --check: {len(stale)} generated file(s) differ, {len(problems)} facade "
+            "problem(s); run tools/gen_exports.py and review the diff",
+            file=sys.stderr,
+        )
         return 1
     print("gen_exports --check: generated exports are up to date")
     return 0
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--scan", action="store_true",
-                    help="regenerate generated/meta/libs.json and exit")
-    ap.add_argument("--libs", nargs="*", default=None,
-                    help="subset of target libraries (default: all)")
-    ap.add_argument("--check", action="store_true",
-                    help="compare the committed output byte for byte with a "
-                         "fresh generation; write nothing")
-    ap.add_argument("--emit-cppm", action="store_true",
-                    help="draft src/<lib>.cppm for libraries without a facade")
-    ap.add_argument("--no-body-deps", action="store_true",
-                    help="disable the pass-2 body-reference .deps completion")
-    ap.add_argument("--no-cache", action="store_true",
-                    help="ignore and do not write the generator caches")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--scan",
+        action="store_true",
+        help="regenerate generated/meta/libs.json and exit",
+    )
+    ap.add_argument(
+        "--libs",
+        nargs="*",
+        default=None,
+        help="subset of target libraries (default: all)",
+    )
+    ap.add_argument(
+        "--check",
+        action="store_true",
+        help="compare the committed output byte for byte with a "
+        "fresh generation; write nothing",
+    )
+    ap.add_argument(
+        "--emit-cppm",
+        action="store_true",
+        help="draft src/<lib>.cppm for libraries without a facade",
+    )
+    ap.add_argument(
+        "--no-body-deps",
+        action="store_true",
+        help="disable the pass-2 body-reference .deps completion",
+    )
+    ap.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="ignore and do not write the generator caches",
+    )
     args = ap.parse_args()
 
     if args.scan:
         db = bc.scan_libs_json()
-        bc.LIBS_JSON.write_text(json.dumps(db, indent=1, sort_keys=True) + "\n",
-                                encoding="utf-8", newline="\n")
-        print("wrote {} ({} headers, {} libraries)".format(
-            bc.LIBS_JSON, sum(len(v) for v in db.values()), len(db)))
+        bc.LIBS_JSON.write_text(
+            json.dumps(db, indent=1, sort_keys=True) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        print(
+            f"wrote {bc.LIBS_JSON} ({sum(len(v) for v in db.values())} headers, {len(db)} libraries)"
+        )
         return 0
     if args.check:
         if args.emit_cppm:
@@ -1813,8 +2348,11 @@ def main() -> int:
     for line in problems:
         print("facade: " + line)
     if problems:
-        print("error: {} facade problem(s)".format(len(problems)),
-              file=sys.stderr)
+        # stdout, not stderr: tools/ci/check_cache_drift.py reads this as
+        # the last line of the merged output to tell a facade-only failure
+        # from a crash. Piped stdout is block-buffered and flushed at exit,
+        # so on stderr this line would come out before the facade: lines.
+        print(f"error: {len(problems)} facade problem(s)")
         return 1
     return rc
 

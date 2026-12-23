@@ -2,7 +2,7 @@
 
 > Boost 1.92.0 的 C++23 命名模块封装 —— 用 `import` 引入，继续写 `boost::`。
 
-**[English](README.md)** · [简体中文](README.zh.md) · [繁體中文](README.zh.hant.md) · [上游](https://github.com/boostorg/boost) · [发布](https://github.com/mcpplibs/boost-m/releases) · [mcpp](https://github.com/mcpp-community/mcpp) · [索引](https://github.com/mcpplibs/mcpp-index)
+**[English](README.md)** · [简体中文](README.zh.md) · [繁體中文](README.zh.hant.md) · [Upstream](https://github.com/boostorg/boost) · [发布](https://github.com/mcpplibs/boost-m/releases) · [mcpp](https://github.com/mcpp-community/mcpp) · [索引](https://github.com/mcpplibs/mcpp-index)
 
 [![C++23](https://img.shields.io/badge/C%2B%2B-23-blue.svg)](https://en.cppreference.com/w/cpp/23)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -37,7 +37,7 @@ mcpp run
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["optional"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["optional"] }
 ```
 
 ```cpp
@@ -57,14 +57,14 @@ feature 名一律小写 kebab-case；模块后缀保留 Boost 自己的分组拼
 
 | Feature | 作用 |
 |---|---|
-| `default` | 51 库基线闭包（纯头核心 + filesystem/regex/thread/chrono/json/serialization） |
 | `all-modules` | 全部模块接口（118 个）；`log`、`unit-test-framework` 仍需显式启用 |
 | `macros` | 宏常量映射模块；`version` 会重新导出它 |
 | `log`、`unit-test-framework` | 无模块的编译库：直接 include 上游头文件 |
 | `backend-log-avx2`、`backend-log-ssse3` | 构建期 Boost.Log dump 实现（仅 x86_64，同轴互斥） |
+| `backend-asio-none`、`backend-asio-openssl`、`backend-asio-wolfssl` | Asio SSL/TLS 后端（默认无 SSL/TLS） |
+| `backend-regex-none`、`backend-regex-icu` | Regex Unicode 后端（默认无 ICU，可选 ICU） |
 
-feature 在多条依赖边上做加法并集：某条边写 `default-features = false` 只关闭这条边请求的默认集，
-不会撤销另一条边启用的集合。
+列出要导入的库即可，各库会带上自己的 `implies` 闭包。库特征在多条依赖边上做加法并集。Asio 与 Regex 的后端选择使用 mcpp 2026.12.18.1+ 的门控互斥组，详见[使用指南](docs/usage.zh.md#42-asio-与-regex-后端选择)。
 
 ## 测试与平台
 

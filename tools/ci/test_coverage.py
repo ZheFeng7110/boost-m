@@ -92,19 +92,47 @@ SOURCE_MD = ROOT / "upstream" / "boost" / "SOURCE.md"
 
 # The libraries of the hardening (design §2), in the order of the design.
 LIBRARIES = [
-    "asio", "beast", "bloom", "cobalt", "container", "decimal", "geometry",
-    "describe", "hash2", "json", "math", "mqtt5", "regex", "test",
-    "unordered", "url", "uuid", "variant2", "algorithm", "any", "bimap",
-    "callable_traits", "charconv", "circular_buffer", "compat",
-    "container_hash", "context", "conversion", "convert", "core",
-    "coroutine2", "crc", "dll", "dynamic_bitset",
+    "asio",
+    "beast",
+    "bloom",
+    "cobalt",
+    "container",
+    "decimal",
+    "geometry",
+    "describe",
+    "hash2",
+    "json",
+    "math",
+    "mqtt5",
+    "regex",
+    "test",
+    "unordered",
+    "url",
+    "uuid",
+    "variant2",
+    "algorithm",
+    "any",
+    "bimap",
+    "callable_traits",
+    "charconv",
+    "circular_buffer",
+    "compat",
+    "container_hash",
+    "context",
+    "conversion",
+    "convert",
+    "core",
+    "coroutine2",
+    "crc",
+    "dll",
+    "dynamic_bitset",
 ]
 # Not part of the package (docs/usage.md §2.5): every entry is `unsupported`.
 UNSUPPORTED = {
     "context": "Boost.Context needs an assembler toolchain; the package does "
-               "not declare it (docs/usage.md, unsupported libraries)",
+    "not declare it (docs/usage.md, unsupported libraries)",
     "coroutine2": "Boost.Coroutine2 is built on Boost.Context, which the "
-                  "package does not declare (docs/usage.md)",
+    "package does not declare (docs/usage.md)",
 }
 # Libraries with customization points: tests/<lib>/custom_types.cpp is
 # mandatory (design §4.3). charconv has none.
@@ -113,29 +141,37 @@ STATUSES = {"covered", "excluded", "gap", "unsupported", "todo"}
 
 _SKIP_DOC = re.compile(
     r"(^|/)(reference|ref|changes?|changelog|release[-_]?notes|history|"
-    r"copyright|acknowledg\w*|credits|news)(/|[._-]|$)", re.I)
+    r"copyright|acknowledg\w*|credits|news)(/|[._-]|$)",
+    re.IGNORECASE,
+)
 # Sections that list declarations rather than use them.
 _SKIP_TITLE = re.compile(
     r"synopsis|^header\b|<boost/|\.hpp\b|^reference\b|^(revision|change)s?\b|"
     r"copyright|acknowledg|^license|^end matter|^history|^references?$|"
-    r"bibliography", re.I)
+    r"bibliography",
+    re.IGNORECASE,
+)
 
 
 # ---------------------------------------------------------------------------
 # archive scan
 # ---------------------------------------------------------------------------
 
+
 def recorded_sha256():
-    m = re.search(r"Archive SHA-256\s*\|\s*`([0-9a-f]{64})`",
-                  SOURCE_MD.read_text(encoding="utf-8"))
+    m = re.search(
+        r"Archive SHA-256\s*\|\s*`([0-9a-f]{64})`",
+        SOURCE_MD.read_text(encoding="utf-8"),
+    )
     if not m:
         raise SystemExit("no archive SHA-256 in " + str(SOURCE_MD))
     return m.group(1)
 
 
 def recorded_version():
-    m = re.search(r"Upstream version\s*\|\s*([0-9.]+)",
-                  SOURCE_MD.read_text(encoding="utf-8"))
+    m = re.search(
+        r"Upstream version\s*\|\s*([0-9.]+)", SOURCE_MD.read_text(encoding="utf-8")
+    )
     return m.group(1) if m else "?"
 
 
@@ -153,15 +189,15 @@ def _slug(text):
 
 
 def _code_in_qbk(body):
-    if re.search(r"^\s*\[c\+\+\]", body, re.M):
+    if re.search(r"^\s*\[c\+\+\]", body, re.MULTILINE):
         return True
-    if re.search(r"^\s*``\s*$", body, re.M):          # block-form ``...``
+    if re.search(r"^\s*``\s*$", body, re.MULTILINE):  # block-form ``...``
         return True
-    if re.search(r"^\s*```", body, re.M):               # quickbook 1.7 fence
+    if re.search(r"^\s*```", body, re.MULTILINE):  # quickbook 1.7 fence
         return True
     # preformatted: an indented line (any depth, as quickbook reads it) that
     # looks like code; list items and markup brackets are not code
-    return re.search(r"^[ \t]+[^\s*#\[`].*[;{}]\s*$", body, re.M) is not None
+    return re.search(r"^[ \t]+[^\s*#\[`].*[;{}]\s*$", body, re.MULTILINE) is not None
 
 
 def qbk_sections(text):
@@ -169,15 +205,16 @@ def qbk_sections(text):
     order. A section's body is its own text only: what a nested
     [section ...] ... [endsect] encloses belongs to the nested section, and
     the parent's body continues after it."""
-    entries = []                    # [sid, title, has_code] in document order
-    stack = []                      # open sections: (entry, [own text])
+    entries = []  # [sid, title, has_code] in document order
+    stack = []  # open sections: (entry, [own text])
     pos = 0
-    for m in re.finditer(r"^\s*\[section(?P<head>[^\n]*)|\[endsect\]",
-                         text, flags=re.M):
+    for m in re.finditer(
+        r"^\s*\[section(?P<head>[^\n]*)|\[endsect\]", text, flags=re.MULTILINE
+    ):
         if stack:
-            stack[-1][1].append(text[pos:m.start()])
+            stack[-1][1].append(text[pos : m.start()])
         pos = m.end()
-        if m.group("head") is None:             # [endsect]
+        if m.group("head") is None:  # [endsect]
             if stack:
                 entry, pieces = stack.pop()
                 entry[2] = _code_in_qbk("".join(pieces))
@@ -192,7 +229,7 @@ def qbk_sections(text):
         entry = [sid, title, False]
         entries.append(entry)
         stack.append((entry, []))
-    if stack:                                   # unterminated sections
+    if stack:  # unterminated sections
         stack[-1][1].append(text[pos:])
     while stack:
         entry, pieces = stack.pop()
@@ -206,7 +243,7 @@ def md_sections(text, adoc=False):
     dashes is a setext heading underline or a thematic break, not a fence."""
     out = []
     lines = text.splitlines()
-    cur, title, anchor, has_code, fence = None, None, None, False, None
+    cur, title, has_code, fence = None, None, False, None
     pending_anchor = None
 
     def flush():
@@ -252,27 +289,30 @@ def scan_archive(archive, libs):
             if len(parts) < 4 or parts[1] != "libs" or parts[2] not in found:
                 continue
             lib, rest = parts[2], parts[3:]
-            rel = "/".join(parts[1:])                  # libs/<lib>/...
+            rel = "/".join(parts[1:])  # libs/<lib>/...
             if "test" in rest[:-1]:
                 continue
-            if (member.name.endswith(".cpp")
-                    and (any(p.startswith("example") for p in rest[:-1])
-                         or "example" in rest[-1])):
+            if member.name.endswith(".cpp") and (
+                any(p.startswith("example") for p in rest[:-1]) or "example" in rest[-1]
+            ):
                 found[lib]["examples"].append(rel)
                 continue
             if "doc" not in rest[:-1] or not rel.endswith((".qbk", ".adoc", ".md")):
                 continue
-            if _SKIP_DOC.search("/".join(rest[rest.index("doc") + 1:])):
+            if _SKIP_DOC.search("/".join(rest[rest.index("doc") + 1 :])):
                 continue
             text = tar.extractfile(member).read().decode("utf-8", "replace")
-            secs = (qbk_sections(text) if rel.endswith(".qbk")
-                    else md_sections(text, adoc=rel.endswith(".adoc")))
+            secs = (
+                qbk_sections(text)
+                if rel.endswith(".qbk")
+                else md_sections(text, adoc=rel.endswith(".adoc"))
+            )
             seen = {}
             for sid, title in secs:
                 if _SKIP_TITLE.search(title):
                     continue
                 seen[sid] = seen.get(sid, 0) + 1
-                key = sid if seen[sid] == 1 else "{}-{}".format(sid, seen[sid])
+                key = sid if seen[sid] == 1 else f"{sid}-{seen[sid]}"
                 found[lib]["snippets"].append((rel + "#" + key, title))
     for lib in found:
         found[lib]["examples"].sort()
@@ -283,6 +323,7 @@ def scan_archive(archive, libs):
 # ---------------------------------------------------------------------------
 # inventory files
 # ---------------------------------------------------------------------------
+
 
 def coverage_path(lib):
     return TESTS / lib / "coverage.toml"
@@ -305,24 +346,29 @@ _FIELD_ORDER = ["path", "doc", "title", "status", "case", "reason"]
 
 def dump(lib, data):
     lines = [
-        "# tests/{}/coverage.toml — official examples and documentation "
-        "snippets of".format(lib),
-        "# Boost.{} {} mapped to test cases (tools/ci/test_coverage.py; "
-        "design".format(lib, data["upstream"]),
+        (
+            f"# tests/{lib}/coverage.toml — official examples and documentation "
+            "snippets of"
+        ),
+        "# Boost.{} {} mapped to test cases (tools/ci/test_coverage.py; design".format(
+            lib, data["upstream"]
+        ),
         "# .agents/docs/2026-11-09-module-test-hardening-design.md §4.6).",
-        "# `scan` adds and drops entries; status, case and reason are "
-        "maintained by hand.",
+        (
+            "# `scan` adds and drops entries; status, case and reason are "
+            "maintained by hand."
+        ),
         "upstream = " + _q(data["upstream"]),
         "library = " + _q(lib),
     ]
     for table in ("example", "snippet"):
         for entry in data.get(table, []):
-            lines += ["", "[[{}]]".format(table)]
+            lines += ["", f"[[{table}]]"]
             keys = [k for k in _FIELD_ORDER if k in entry]
             keys += sorted(k for k in entry if k not in _FIELD_ORDER)
             width = max(len(k) for k in keys)
             for k in keys:
-                lines.append("{} = {}".format(k.ljust(width), _q(entry[k])))
+                lines.append(f"{k.ljust(width)} = {_q(entry[k])}")
     text = "\n".join(lines) + "\n"
     path = coverage_path(lib)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -333,8 +379,11 @@ def merge(lib, scanned, version):
     old = load(lib) or {}
     old_ex = {e["path"]: e for e in old.get("example", [])}
     old_sn = {e["doc"]: e for e in old.get("snippet", [])}
-    default = ({"status": "unsupported", "reason": UNSUPPORTED[lib]}
-               if lib in UNSUPPORTED else {"status": "todo"})
+    default = (
+        {"status": "unsupported", "reason": UNSUPPORTED[lib]}
+        if lib in UNSUPPORTED
+        else {"status": "todo"}
+    )
     examples, snippets = [], []
     for path in scanned["examples"]:
         examples.append(old_ex.pop(path, None) or dict(path=path, **default))
@@ -343,19 +392,21 @@ def merge(lib, scanned, version):
         entry["title"] = title
         snippets.append(entry)
     for key in list(old_ex) + list(old_sn):
-        print("  {}: dropped {} (not in the archive)".format(lib, key))
+        print(f"  {lib}: dropped {key} (not in the archive)")
     dump(lib, {"upstream": version, "example": examples, "snippet": snippets})
     todo = sum(1 for e in examples + snippets if e.get("status") == "todo")
-    print("{:16} examples {:4}  snippets {:4}  todo {:4}".format(
-        lib, len(examples), len(snippets), todo))
+    print(
+        f"{lib:16} examples {len(examples):4}  snippets {len(snippets):4}  todo {todo:4}"
+    )
 
 
 def cmd_scan(args):
     archive = Path(args.archive)
     want, got = recorded_sha256(), sha256_of(archive)
     if want != got:
-        raise SystemExit("archive SHA-256 {} != {} recorded in {}".format(
-            got, want, SOURCE_MD.relative_to(ROOT)))
+        raise SystemExit(
+            f"archive SHA-256 {got} != {want} recorded in {SOURCE_MD.relative_to(ROOT)}"
+        )
     libs = args.libs or LIBRARIES
     unknown = sorted(set(libs) - set(LIBRARIES))
     if unknown:
@@ -371,13 +422,17 @@ def cmd_scan(args):
 
 # What `link` matches in the sources. Only a naming proposal: `check` verifies
 # a case against what the built program lists (listing_cases).
-_DOCTEST_CASE = re.compile(r'\bTEST_CASE(?:_TEMPLATE|_FIXTURE)?\s*\(\s*(?:\w+\s*,\s*)?"((?:[^"\\]|\\.)*)"')
+_DOCTEST_CASE = re.compile(
+    r'\bTEST_CASE(?:_TEMPLATE|_FIXTURE)?\s*\(\s*(?:\w+\s*,\s*)?"((?:[^"\\]|\\.)*)"'
+)
 # tests/{url,json}/doc_test_suite.hpp turn the libraries' own
 # TEST_SUITE(type, "name") into TEST_CASE("doc: name").
 _URL_SUITE = re.compile(r'\bTEST_SUITE\(\s*\w+\s*,\s*"((?:[^"\\]|\\.)*)"')
-_BOOST_CASE = re.compile(r"\bBOOST_(?:AUTO|DATA|FIXTURE)_TEST_CASE(?:_TEMPLATE)?\s*\(\s*(\w+)")
+_BOOST_CASE = re.compile(
+    r"\bBOOST_(?:AUTO|DATA|FIXTURE)_TEST_CASE(?:_TEMPLATE)?\s*\(\s*(\w+)"
+)
 # A whole program (an example ported as one test program, tests/test/): "program".
-_MAIN = re.compile(r"^\s*int\s+main\s*\(", re.M)
+_MAIN = re.compile(r"^\s*int\s+main\s*\(", re.MULTILINE)
 
 
 def test_cases(test):
@@ -385,9 +440,12 @@ def test_cases(test):
     if not path.is_file():
         return None
     text = path.read_text(encoding="utf-8", errors="replace")
-    return (set(_DOCTEST_CASE.findall(text)) | set(_BOOST_CASE.findall(text))
-            | {"doc: " + n for n in _URL_SUITE.findall(text)}
-            | ({"program"} if _MAIN.search(text) else set()))
+    return (
+        set(_DOCTEST_CASE.findall(text))
+        | set(_BOOST_CASE.findall(text))
+        | {"doc: " + n for n in _URL_SUITE.findall(text)}
+        | ({"program"} if _MAIN.search(text) else set())
+    )
 
 
 _DOCTEST_LISTING = "[doctest] listing all test case names"
@@ -406,20 +464,22 @@ def program_cases(output):
     """
     lines = output.splitlines()
     if _DOCTEST_LISTING in lines:
-        body = lines[lines.index(_DOCTEST_LISTING) + 1:]
+        body = lines[lines.index(_DOCTEST_LISTING) + 1 :]
         rules = [i for i, l in enumerate(body) if l and set(l) == {"="}]
-        names = set(body[rules[0] + 1:rules[1]]) - {""} if len(rules) >= 2 else set()
+        names = set(body[rules[0] + 1 : rules[1]]) - {""} if len(rules) >= 2 else set()
     else:
         heads = (l.split(": ", 1)[0] for l in lines)
-        names = {h.strip()[:-1] for h in heads
-                 if h.endswith("*") and h.strip() != "*"} | {"program"}
+        names = {
+            h.strip()[:-1] for h in heads if h.endswith("*") and h.strip() != "*"
+        } | {"program"}
     return with_templates(names)
 
 
 def with_templates(names):
     """`names` and the case each template instance (`name<int>`) is of."""
-    return names | {n.partition("<")[0] for n in names
-                    if n.endswith(">") and n.partition("<")[0]}
+    return names | {
+        n.partition("<")[0] for n in names if n.endswith(">") and n.partition("<")[0]
+    }
 
 
 def member_dirs():
@@ -431,7 +491,7 @@ def member_dirs():
         if not path.is_file() or not member.startswith("tests/"):
             continue
         name = tomllib.loads(path.read_text(encoding="utf-8"))["package"]["name"]
-        dirs[name] = member[len("tests/"):]
+        dirs[name] = member[len("tests/") :]
     return dirs
 
 
@@ -450,23 +510,28 @@ def listing_cases(paths):
             records += 1
             member = record.get("member", "")
             if member and member not in dirs:
-                raise SystemExit("{}: member {!r} is not a workspace member under "
-                                 "tests/".format(path, member))
+                raise SystemExit(
+                    f"{path}: member {member!r} is not a workspace member under tests/"
+                )
             test = (dirs[member] + "/" if member else "") + record["test"]
             if "listed" in record:
                 # A test-protocol program (doctest through mcpplibs.mtest.doctest)
                 # reports the cases it lists to mcpp, not to its output.
                 found[test] = (found.get(test) or set()) | with_templates(
-                    {case["name"] for case in record["listed"]})
+                    {case["name"] for case in record["listed"]}
+                )
                 continue
             if record["status"] not in ("pass", "run_fail"):
                 found.setdefault(test, None)
                 continue
             found[test] = (found.get(test) or set()) | program_cases(
-                record.get("run_output", ""))
+                record.get("run_output", "")
+            )
         if not records:
-            raise SystemExit("{}: no test record (not the NDJSON of a `mcpp test "
-                             "--message-format json` run?)".format(path))
+            raise SystemExit(
+                f"{path}: no test record (not the NDJSON of a `mcpp test "
+                "--message-format json` run?)"
+            )
     return found
 
 
@@ -474,30 +539,32 @@ def check_entry(lib, entry, key, errors, listed, unverified):
     status = entry.get("status", "covered" if "case" in entry else "todo")
     where = "tests/{}/coverage.toml: {}".format(lib, entry.get(key, "?"))
     if status not in STATUSES:
-        errors.append("{}: unknown status {!r}".format(where, status))
+        errors.append(f"{where}: unknown status {status!r}")
         return status
     if status == "todo":
-        errors.append("{}: todo".format(where))
+        errors.append(f"{where}: todo")
         return status
     if status in ("excluded", "gap", "unsupported") and not entry.get("reason"):
-        errors.append("{}: {} without a reason".format(where, status))
+        errors.append(f"{where}: {status} without a reason")
     if status == "covered" and "case" not in entry:
-        errors.append("{}: covered without a case".format(where))
+        errors.append(f"{where}: covered without a case")
     if "case" in entry:
         test, sep, case = entry["case"].partition(":")
         if not sep or not case:
-            errors.append("{}: case {!r} is not <test>:<case>".format(
-                where, entry["case"]))
+            errors.append(
+                "{}: case {!r} is not <test>:<case>".format(where, entry["case"])
+            )
             return status
         if not (TESTS / (test + ".cpp")).is_file():
-            errors.append("{}: no test file tests/{}.cpp".format(where, test))
+            errors.append(f"{where}: no test file tests/{test}.cpp")
         elif test not in listed:
             unverified.append(entry["case"])
         elif listed[test] is None:
-            errors.append("{}: tests/{}.cpp was not built and run".format(where, test))
+            errors.append(f"{where}: tests/{test}.cpp was not built and run")
         elif case not in listed[test]:
-            errors.append("{}: the program of tests/{}.cpp lists no test case "
-                          "{!r}".format(where, test, case))
+            errors.append(
+                f"{where}: the program of tests/{test}.cpp lists no test case {case!r}"
+            )
     return status
 
 
@@ -533,26 +600,28 @@ def cmd_link(args):
                 if table == "example":
                     stem = Path(e["path"]).stem
                     wanted = ["example: " + stem]
-                    rel = re.search(r"/examples?/(?!.*/examples?/)(.*)\.cpp$", e["path"])
+                    rel = re.search(
+                        r"/examples?/(?!.*/examples?/)(.*)\.cpp$", e["path"]
+                    )
                     if rel and rel.group(1) != stem:
                         wanted.append("example: " + rel.group(1))
                 else:
                     doc, _, sid = e["doc"].partition("#")
-                    wanted = ["doc: {}#{}".format(Path(doc).stem, sid)]
+                    wanted = [f"doc: {Path(doc).stem}#{sid}"]
                     if sids[sid] == 1:
                         wanted.append("doc: " + sid)
                     if sid.startswith("example_"):  # a page section per example
-                        wanted.append("example: " + sid[len("example_"):])
+                        wanted.append("example: " + sid[len("example_") :])
                 hit = next((w for w in wanted if w in cases), None)
                 if hit is None:
                     todo.append(e[key])
                     continue
                 e.pop("status", None)
-                e["case"] = "{}:{}".format(cases[hit][0], hit)
+                e["case"] = f"{cases[hit][0]}:{hit}"
                 linked += 1
         if linked:
             dump(lib, data)
-        print("{:16} linked {:4}  todo {:4}".format(lib, linked, len(todo)))
+        print(f"{lib:16} linked {linked:4}  todo {len(todo):4}")
         if args.verbose:
             for t in todo:
                 print("    todo " + t)
@@ -564,11 +633,14 @@ def cmd_check(args):
     for lib in LIBRARIES:
         data = load(lib)
         if data is None:
-            errors.append("tests/{}/coverage.toml is missing".format(lib))
+            errors.append(f"tests/{lib}/coverage.toml is missing")
             continue
         if data.get("library") != lib:
-            errors.append("tests/{}/coverage.toml: library = {!r}".format(
-                lib, data.get("library")))
+            errors.append(
+                "tests/{}/coverage.toml: library = {!r}".format(
+                    lib, data.get("library")
+                )
+            )
         counts = {}
         for table, key in (("example", "path"), ("snippet", "doc")):
             for entry in data.get(table, []):
@@ -579,20 +651,30 @@ def cmd_check(args):
             base = TESTS / lib
             hits = list(base.rglob("*custom_types*.cpp")) if base.is_dir() else []
             if not hits:
-                errors.append("tests/{}/custom_types.cpp is missing (the "
-                              "library has customization points)".format(lib))
+                errors.append(
+                    f"tests/{lib}/custom_types.cpp is missing (the "
+                    "library has customization points)"
+                )
     for lib, counts in totals.items():
-        print("{:16} {}".format(lib, "  ".join(
-            "{} {}".format(k, counts[k]) for k in sorted(counts))))
+        print(
+            "{:16} {}".format(
+                lib, "  ".join(f"{k} {counts[k]}" for k in sorted(counts))
+            )
+        )
     if not args.listing:
         print("case names not verified (no --listing)")
     elif unverified:
         tests = sorted({c.partition(":")[0] for c in unverified})
-        print("{} case(s) of {} test(s) not verified: in no listing ({}{})".format(
-            len(unverified), len(tests), ", ".join(tests[:5]),
-            ", ..." if len(tests) > 5 else ""))
+        print(
+            "{} case(s) of {} test(s) not verified: in no listing ({}{})".format(
+                len(unverified),
+                len(tests),
+                ", ".join(tests[:5]),
+                ", ..." if len(tests) > 5 else "",
+            )
+        )
     if errors:
-        print("\n{} problem(s):".format(len(errors)), file=sys.stderr)
+        print(f"\n{len(errors)} problem(s):", file=sys.stderr)
         for e in errors:
             print("  " + e, file=sys.stderr)
         return 1
@@ -612,9 +694,14 @@ def main(argv=None):
     k.add_argument("-v", "--verbose", action="store_true")
     k.set_defaults(func=cmd_link)
     c = sub.add_parser("check", help="check the committed inventories")
-    c.add_argument("--listing", action="append", default=[], metavar="NDJSON",
-                   help="`mcpp test --message-format json` output of the listing "
-                        "run (see above); repeatable")
+    c.add_argument(
+        "--listing",
+        action="append",
+        default=[],
+        metavar="NDJSON",
+        help="`mcpp test --message-format json` output of the listing "
+        "run (see above); repeatable",
+    )
     c.set_defaults(func=cmd_check)
     args = ap.parse_args(argv)
     return args.func(args) or 0

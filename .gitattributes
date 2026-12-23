@@ -18,3 +18,9 @@ tools/export_policy.toml text eol=lf
 # Linux and a Windows checkout hash identically (upstream/documents.json and the
 # release archive depend on it).
 upstream/** -text
+
+# Boost.Wave test data in a directory named with non-ASCII characters: mcpp's
+# extraction of the release archive on Windows decodes the UTF-8 name as an OEM
+# code page. Only Wave's own tests read it, so the archive leaves it out; the
+# vendored tree keeps it.
+upstream/boost/libs/wave/test/testwave/testfiles/utf8-test-* export-ignore

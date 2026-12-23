@@ -5,7 +5,7 @@ name    = "getting_started_library"
 version = "0.0.0"
 
 [dependencies]
-mcpplibs.mwrap.boost = { path = "../../../..", default-features = false, features = ["dll"] }
+mcpplibs.mwrap.boost = { path = "../../../..", features = ["dll"] }
 
 [targets.getting_started_library]
 kind = "shared"

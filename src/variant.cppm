@@ -15,6 +15,7 @@ export import mcpplibs.mwrap.boost.integer;
 export import mcpplibs.mwrap.boost.throw_exception;
 export import mcpplibs.mwrap.boost.type_index;
 export import mcpplibs.mwrap.boost.type_traits;
+export import mcpplibs.mwrap.boost.utility;
 
 #include "../generated/exports/variant.inc"
 

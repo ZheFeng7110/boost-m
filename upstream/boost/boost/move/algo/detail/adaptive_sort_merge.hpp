@@ -102,7 +102,7 @@ namespace boost {
 namespace movelib {
 namespace detail_adaptive {
 
-static const std::size_t AdaptiveSortInsertionSortThreshold = 16;
+BOOST_INLINE_CONSTEXPR std::size_t AdaptiveSortInsertionSortThreshold = 16;
 //static const std::size_t AdaptiveSortInsertionSortThreshold = 4;
 BOOST_MOVE_STATIC_ASSERT((AdaptiveSortInsertionSortThreshold&(AdaptiveSortInsertionSortThreshold-1)) == 0);
 

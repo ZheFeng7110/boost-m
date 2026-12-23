@@ -5,7 +5,7 @@ name    = "library1"
 version = "0.0.0"
 
 [dependencies]
-mcpplibs.mwrap.boost = { path = "../../../..", default-features = false, features = ["dll"] }
+mcpplibs.mwrap.boost = { path = "../../../..", features = ["dll"] }
 
 [targets.library1]
 kind = "shared"

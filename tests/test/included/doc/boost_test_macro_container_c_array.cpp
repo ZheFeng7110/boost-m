@@ -52,8 +52,9 @@ BOOST_AUTO_TEST_CASE( test_collections_on_c_arrays )
 #include <cstring>
 namespace ex_harness {
 inline std::string normalize(std::string s) {
-    static const std::regex time(R"(testing time: [0-9.]+ ?[mun]?s)");
-    s = std::regex_replace(s, time, "testing time: <t>");
+    // Boost.Test omits "; testing time: ..." when elapsed == 0 (common on Windows).
+    static const std::regex time(R"(; testing time: (?:[0-9.]+ ?[mun]?s|<t>))");
+    s = std::regex_replace(s, time, "");
     // the source location: file(line) or file:line by platform, and the line
     // of a macro spanning lines differs between compilers
     static const std::regex ansi("\x1b\\[[0-9;]*m");  // colour codes some programs turn on

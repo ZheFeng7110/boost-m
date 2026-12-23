@@ -1,8 +1,9 @@
 # Example consumer — profile feature (`backend = "<axis>-<impl>"` sugar).
 #
 # Selects the Boost.Log SSSE3/AVX2 dump implementation at *package build time*
-# by requesting the dependency feature `backend-log-avx2` (the sugar for
-# `features = ["backend-log-avx2"]`). The profile compiles the log library TUs
+# by requesting the log feature and its mutex group member `backend-log-avx2`.
+# The declaration is equivalent to `features = ["log", "backend-log-avx2"]`.
+# The backend compiles the log library TUs
 # that the fixed default build deliberately excludes, with per-TU `-mssse3` /
 # `-mavx2`; no `BOOST_LOG_USE_*` is needed in this consumer's own TU — the macro
 # only drives the compiled dispatch table in upstream/boost/libs/log/src/dump.cpp.
@@ -18,4 +19,4 @@ description = "Example consumer: profile feature backend-log-avx2 (backend = sug
 license     = "Apache-2.0"
 
 [dependencies]
-mcpplibs.mwrap.boost = { path = "../..", default-features = false, backend = "log-avx2" }
+mcpplibs.mwrap.boost = { path = "../..", features = ["log"], backend = "log-avx2" }

@@ -8,22 +8,17 @@ Boost 1.92.0 被封装为 C++23 具名模块。导入模块即可替代该库的
 ## 1. 依赖声明
 
 ```toml
-# The default feature set (51-library closure)
+# The libraries you import (their `implies` closure comes along)
 [dependencies]
-mcpplibs.mwrap.boost = "1.92.0"
-
-# A specific set; default-features = false stops this edge from also pulling
-# the default closure in
-[dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["optional", "json"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["optional", "json"] }
 
 # Everything with a module interface
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["all-modules"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["all-modules"] }
 
 # From the repository at the immutable release tag
 [dependencies]
-mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.92.0", default-features = false, features = ["optional"] }
+mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.92.0", features = ["optional"] }
 ```
 
 版本方案：首个 mwrap 版本即上游版本 `1.92.0`。仅涉及封装层的修复追加修订号 `1.92.0.1`，且永不发布 `1.92.0.0`（其排序结果与 `1.92.0` 相同）。仓库标签使用另一套序列 `mwrap-<version>`；旧的 `ZheFeng7110.boost` 版本与标签不再复用。
@@ -70,6 +65,8 @@ BOOST_SCOPE_EXIT(void) { /* ... */ } BOOST_SCOPE_EXIT_END
 | 宏 API | `preprocessor`、`mpl`、`fusion`、`proto`、`spirit`、`xpressive`、`typeof`、`vmd`、`phoenix`、`parameter`、`metaparse`、`function_types`、`tti`、`local_function`、`msm`、`foreach` | 公开接口是一组宏；具名模块无法导出宏 |
 | 编译器/缺陷回退 | `predef`、`static_assert`、`exception`、`describe`、`openmethod`、`scope_exit` | 宏体 API、与关键字同名的模块名、include+import 的 ODR 冲突，或 gcc 的 CMI pendings 缺陷 |
 
+有些模块会导出这些库的少数名称（`boost::mpl::lambda`、`boost::parameter::keyword`），因为它们自己的签名提到了这些名称。由哪个模块导出不是可以依赖的接口：程序若要写出这样的名称，应包含该库的头文件。
+
 `static_assert` 完全无法成为模块：其名称是 C++ 关键字，因此 `export module ...boost.static_assert;` 非法。消费者必须包含 `boost/exception/all.hpp`：在任何真实的消费者翻译单元中，gcc 16.1 都无法加载该模块的 pendings。
 
 ### 2.4 无模块的编译库
@@ -78,7 +75,7 @@ BOOST_SCOPE_EXIT(void) { /* ... */ } BOOST_SCOPE_EXIT_END
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, features = ["log"] }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["log"] }
 ```
 
 ```cpp
@@ -129,29 +126,47 @@ static_assert(mcpplibs::mwrap::boost::macros::BOOST_VERSION == raw_version);
 
 | 特征 | 作用 |
 |---|---|
-| `default` | 51 个库构成的闭包（见下文） |
 | `all-modules` | 全部 118 个模块条目（117 个库接口 + `macros`）；不含 `log`，不含 `unit-test-framework` |
 | `macros`、`version` | 映射模块及其薄重导出 |
 | `backend-log-avx2`、`backend-log-ssse3` | 构建期的 Boost.Log dump 实现，仅限 x86_64，每条轴各择其一 |
+| `backend-asio-none`、`backend-asio-openssl`、`backend-asio-wolfssl` | Asio SSL/TLS 后端，默认无 SSL/TLS |
+| `backend-regex-none`、`backend-regex-icu` | Regex Unicode 后端，默认无 ICU |
 
-默认闭包沿模块导入边闭合：
-`optional variant variant2 any core container-hash mp11 type-traits algorithm
-iterator range io endian tuple system filesystem regex thread chrono json array
-assert bind compat concept-check config conversion dynamic-bitset function
-functional integer intrusive lambda lexical-cast move multi-array ratio
-smart-ptr throw-exception tokenizer type-index units utility winapi atomic
-container date-time math random serialization numeric version macros`。
-
-特征在各依赖边上可累加。某条边上的 `default-features = false` 只关闭该边本来会请求的默认集合：其他边仍可再次请求默认特征，而显式特征总是生效。启用某特征会追加其 `implies` 闭包，因此选中一个库时，拉取的正好是该库接口所导入的内容。
+库特征在各依赖边上可累加。启用某特征会追加其 `implies` 闭包，因此选中一个库时，拉取的正好是该库接口所导入的内容。后端互斥组在父库特征激活且存在成员请求或默认值时选择一个成员。
 
 ### 4.1 构建期配置档
 
-`backend-log-avx2` / `backend-log-ssse3` 以逐翻译单元的 `-mavx2` / `-mssse3` 以及包侧分派宏来编译 Boost.Log 的 AVX2/SSSE3 dump 翻译单元。基础构建有意排除这些翻译单元（无条件的 `<immintrin.h>` 会破坏非 x86 目标）。两者都受 x86_64 约束，且在同一轴上互斥；当架构不符或同一轴上出现第二个配置档时，`build.mcpp` 会以指出相应特征的诊断信息拒绝。
+`backend-log-avx2` / `backend-log-ssse3` 以逐翻译单元的 `-mavx2` / `-mssse3` 以及包侧分派宏来编译 Boost.Log 的 AVX2/SSSE3 dump 翻译单元。基础构建有意排除这些翻译单元（无条件的 `<immintrin.h>` 会破坏非 x86 目标）。可选互斥组 `log.dump` 由 `log` 特征激活；未请求成员时使用基础 dump 实现。mcpp 在解析阶段拒绝互斥成员冲突，`build.mcpp` 继续限制两个成员仅用于 x86_64。
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", default-features = false, backend = "log-avx2" }
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["log"], backend = "log-avx2" }
 ```
+
+### 4.2 Asio 与 Regex 后端选择
+
+需要 mcpp **2026.12.18.1** 或更新版本。`asio.backend` 与 `regex.backend` 互斥组由 `asio`、`regex` 特征激活，其他库通过 `implies` 传递启用时也生效。
+
+| 互斥组 | 默认成员 | 可选成员 | 依赖 |
+|---|---|---|---|
+| `asio.backend` | `backend-asio-none` | `backend-asio-openssl`、`backend-asio-wolfssl` | `compat.openssl` 3.5.10 或启用 `asio` 特征的 `compat.wolfssl` 5.9.4 |
+| `regex.backend` | `backend-regex-none` | `backend-regex-icu` | 选择 ICU 时引入 `compat.icu` 78.3 |
+
+Asio 默认无 TLS 依赖，显式选择 OpenSSL 或 wolfSSL 后才启用 TLS。两个 TLS 后端都通过 Asio 模块导出 `boost::asio::ssl`。ICU 后端额外通过 Regex 模块导出 `boost::u32regex`、`make_u32regex`、Unicode 匹配、搜索、替换和迭代器。`compat.icu` 使用消费者工具链静态构建 ICU，并内嵌 Unicode 数据。
+
+```toml
+[dependencies]
+mcpplibs.mwrap.boost = { version = "1.92.0", features = ["asio", "regex", "backend-asio-wolfssl", "backend-regex-icu"] }
+```
+
+单独选择一个后端时，也可写 `backend = "asio-wolfssl"` 或 `backend = "regex-icu"`。请求成员时须激活其父库特征。显式选择会替换默认成员及其依赖。不同依赖请求同组的不同成员时，mcpp 在解析阶段拒绝构建。根工程可以在依赖声明中使用 `override = true` 仲裁，也可以通过下列表直接裁定传递依赖的特征。
+
+```toml
+[decisions."mcpplibs.mwrap.boost"]
+features = ["backend-asio-openssl", "backend-regex-none"]
+```
+
+使用 `mcpp why features` 查看互斥组的选择及来源。`examples/mutex-groups/` 中的消费者工程覆盖了不同后端、传递激活、冲突拒绝与根工程仲裁。
 
 ## 5. 平台、ABI 与运行时
 
@@ -207,10 +222,10 @@ clang-msvc 上有两个影响模块的 clang 缺陷（llvm 22.1.8 与 23.1.3 均
 
 ## 8. 工具链固定与测试
 
-受测的构建工具固定在 `.xlings.json` 中（`mcpp 2026.11.27.1`）；CI 在每条组合上运行同一固定版本。生成（重新生成导出列表或审计头文件）还需要 `.xlings.json` 中固定的 clang++ 23.1.3，以及 `tools/` 下固定的 MinGW sysroot；普通消费者只使用已提交的生成文件。
+受测的构建工具固定在 `.xlings.json` 中（`mcpp 2026.12.18.1`）；CI 在每条组合上运行同一固定版本。生成（重新生成导出列表或审计头文件）还需要 `.xlings.json` 中固定的 clang++ 23.1.3，以及 `tools/` 下固定的 MinGW sysroot；普通消费者只使用已提交的生成文件。
 
 ```sh
-mcpp build                      # default feature closure
+mcpp build --features optional  # build the selected features
 mcpp test                       # every tests/*.cpp as its own program
 mcpp test optional              # one test by pattern
 mcpp test --features unit-test-framework   # compiled Boost.Test form

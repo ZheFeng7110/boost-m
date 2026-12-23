@@ -4,7 +4,7 @@ import std;
 import mcpplibs.mwrap.boost.align;
 
 int main() {
-    unsigned char buf[64];
+    alignas(8) unsigned char buf[64];
     void* p = buf + 3;
     std::size_t space = sizeof(buf) - 3;
     assert(!boost::alignment::is_aligned(p, 8));

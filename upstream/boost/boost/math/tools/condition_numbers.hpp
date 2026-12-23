@@ -116,7 +116,7 @@ Real evaluation_condition_number(F const & f, Real const & x)
             // Check if a left derivative exists:
             const Real eps = (std::numeric_limits<Real>::epsilon)();
             Real h = - 2 * sqrt(eps);
-            h = boost::math::differentiation::detail::make_xph_representable(x, h);
+            h = boost::math::differentiation::BOOST_MATH_DIFF_DETAIL_NS::make_xph_representable(x, h);
             Real yh = f(x + h);
             Real y0 = f(x);
             Real diff = yh - y0;

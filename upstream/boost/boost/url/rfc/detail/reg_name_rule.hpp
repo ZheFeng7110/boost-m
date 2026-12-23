@@ -46,7 +46,7 @@ namespace detail {
     @li <a href="https://www.rfc-editor.org/errata/eid4942"
         >Errata ID: 4942</a>
 */
-constexpr auto reg_name_rule =
+BOOST_INLINE_CONSTEXPR auto reg_name_rule =
     pct_encoded_rule(unreserved_chars + sub_delim_chars);
 
 } // detail

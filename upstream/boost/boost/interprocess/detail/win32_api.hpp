@@ -598,7 +598,7 @@ static const unsigned long lang_neutral         = (unsigned long)0x00;
 static const unsigned long sublang_default      = (unsigned long)0x01;
 static const unsigned long invalid_file_size    = (unsigned long)0xFFFFFFFF;
 static const unsigned long invalid_file_attributes =  ((unsigned long)-1);
-static       void * const  invalid_handle_value = ((void*)(long)(-1));
+inline       void * const  invalid_handle_value = ((void*)(long)(-1));
 
 static const unsigned long file_type_char    =  0x0002L;
 static const unsigned long file_type_disk    =  0x0001L;
@@ -625,8 +625,8 @@ const unsigned long max_record_buffer_size = 0x10000L;   // 64K
 const unsigned long max_path = 260;
 
 //Keys
-static const  hkey hkey_local_machine = (hkey)(unsigned long*)(long)(0x80000002);
-static unsigned long key_query_value    = 0x0001;
+inline const  hkey hkey_local_machine = (hkey)(unsigned long*)(long)(0x80000002);
+BOOST_INLINE_CONSTEXPR unsigned long key_query_value    = 0x0001;
 
 // Registry types
 #define reg_none                       ( 0 )   // No value type

@@ -2263,7 +2263,7 @@ class method<Id, ReturnType(Parameters...), Registry>
     //! @tparam Fn One or more functions to the overrider list
     template<auto... Fn>
     class override {
-        std::tuple<override_aux<Fn, decltype(Fn)>...> impl;
+        std::tuple<override_aux<Fn, std::decay_t<decltype(Fn)>>...> impl;
     };
 
   private:

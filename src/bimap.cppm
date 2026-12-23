@@ -31,6 +31,7 @@ export import mcpplibs.mwrap.boost.iterator;
 export import mcpplibs.mwrap.boost.lambda;
 export import mcpplibs.mwrap.boost.multi_index;
 export import mcpplibs.mwrap.boost.type_traits;
+export import mcpplibs.mwrap.boost.utility;
 
 #include "../generated/exports/bimap.inc"
 

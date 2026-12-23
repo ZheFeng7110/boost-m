@@ -31,5 +31,8 @@ int main() {
     }
     boost::variant<int> only(1);
     assert(boost::get<int>(only) == 1);
+    // variant's converting initializers are declared with call_traits, which
+    // the module gets from mcpplibs.mwrap.boost.utility.
+    static_assert(std::is_same_v<boost::call_traits<int>::param_type, int const>);
     return 0;
 }

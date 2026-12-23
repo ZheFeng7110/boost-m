@@ -1,0 +1,13 @@
+diff --git a/upstream/boost/boost/move/algo/detail/adaptive_sort_merge.hpp b/upstream/boost/boost/move/algo/detail/adaptive_sort_merge.hpp
+index 2b45407d..dd3fdc61 100644
+--- a/upstream/boost/boost/move/algo/detail/adaptive_sort_merge.hpp
++++ b/upstream/boost/boost/move/algo/detail/adaptive_sort_merge.hpp
+@@ -102,7 +102,7 @@ namespace boost {
+ namespace movelib {
+ namespace detail_adaptive {
+ 
+-static const std::size_t AdaptiveSortInsertionSortThreshold = 16;
++BOOST_INLINE_CONSTEXPR std::size_t AdaptiveSortInsertionSortThreshold = 16;
+ //static const std::size_t AdaptiveSortInsertionSortThreshold = 4;
+ BOOST_MOVE_STATIC_ASSERT((AdaptiveSortInsertionSortThreshold&(AdaptiveSortInsertionSortThreshold-1)) == 0);
+ 

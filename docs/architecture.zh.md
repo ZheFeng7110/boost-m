@@ -89,8 +89,8 @@ export import :closure;
 闭包，包根目录也保持只读。只有内容变化时才会写入该文件，所以 feature 集合没变
 就不会重建模块。
 
-`build.mcpp` 还会校验 profile feature：每条轴只能有一个 profile，按架构门控的
-profile 只能在其对应架构上使用。这两类失败都会在扫描模块图之前给出诊断。
+mcpp 在解析阶段处理门控后端互斥组并拒绝冲突请求。`build.mcpp` 在扫描模块图之前
+校验两个 Log dump 后端的 x86_64 架构限制。
 
 已知的聚合限制会如实报告而非隐藏：在 GCC 下闭包会排除
 `mcpplibs.mwrap.boost.sort`（聚合重新导出它时触发 BMI ICE）并给出警告；用
@@ -147,7 +147,10 @@ clang++ -std=c++23 --target=x86_64-w64-mingw32 --sysroot=<pinned MinGW> \
   friend 形式出现的声明、显式与偏特化（经由主模板可达）、推导指引以及类成员都
   不是候选。
 - **using 注入**：赋予实体公开拼写的命名空间作用域 `using X::y;` /
-  `using namespace X;`（ADL 屏障、`detail` 再导出）。
+  `using namespace X;`（ADL 屏障、`detail` 再导出）。`using namespace` 只在 ADL
+  屏障形态下跟随（目标嵌套在指令自身的命名空间内）；指向其他库命名空间的指令，
+  由策略声明后才跟随（见下文 `republish`）。库自身头文件中的其余指令必须声明为
+  `skip-directive` 并写明原因，否则生成失败，不会静默丢失任何写法。
 - **签名闭包**：候选签名中点名的实体（形参、返回值、基类、字段、typedef 目标——
   typedef 会被看穿），使 API 自身的类型随之导出。
 - **归属**：按依赖优先的顺序处理各库；第一个认领实体的库拥有它，之后的库在
@@ -167,13 +170,16 @@ clang++ -std=c++23 --target=x86_64-w64-mingw32 --sysroot=<pinned MinGW> \
 | `[[<lib>.guard]]` | 用上游头文件自身的条件包裹匹配的导出（`#if defined(_WIN32)` ...），可选 `#else` 行 |
 | `[[<lib>.drop]]` | 永不导出匹配的名字 / 命名空间 |
 | `[[<lib>.extra]]` | 原样声明（gcc `extern template` 虚表变通） |
+| `[[<lib>.republish]]` | 该命名空间中有指向另一个库命名空间的 `using namespace <target>;`：把那个库直接导出在 `<target>` 中的所有名字经由该命名空间再导出，可选 `if` 条件（`boost::dll::fs` 跟随 `boost::filesystem`） |
+| `[[unreachable]]` | 列出的模块的导入者曾经能写、现在写不出的名字（例如多个模块碰巧都导出过的 Boost.MPL 名字），附原因；见 §5.4 的 `check_reachable.py` |
 | `add` | 没有收集器能到达的名字（只在函数体或 ADL 中出现的引用） |
 | `gmf`、`defines`、`facade-includes` | bundle 的 include 集合与宏；仅门面使用的 include |
 | `inline-namespaces` | 经由父命名空间导出由宏选择的 inline 命名空间 |
+| `[[<lib>.skip-directive]]` | 该命名空间中的 `using namespace X;` 只是实现上的便利，不是公开写法（`namespace ublas { namespace detail { using namespace boost::numeric::ublas; } }`）：不跟随，并记录原因 |
 | `[<lib>.deps]` | 模块边修正；手写特殊模块的边 |
 
-`generated/meta/skipped.txt` 列出每条规则守卫、丢弃或添加的名字，边界可以在一个
-文件里审阅；`generated/meta/api-surface.json` 记录生成器身份（clang 版本、目标、
+`generated/meta/skipped.txt` 列出每条规则守卫、丢弃、添加或声明不可达的名字，以及每个
+`extra` / `republish` / `skip-directive` 命名空间，边界可以在一个文件里审阅；`generated/meta/api-surface.json` 记录生成器身份（clang 版本、目标、
 宏定义）以及每个库的 GMF、导出数和边。因此编译器升级后的差异会显示为生成器
 变化，而不是无法解释的 API 变化。
 
@@ -182,6 +188,12 @@ clang++ -std=c++23 --target=x86_64-w64-mingw32 --sysroot=<pinned MinGW> \
 - `gen_exports.py --check` 在临时副本中重新生成，逐字节比较每个生成文件，再对照
   bundle 校验每个门面的 GMF；它从不写代码树。CI 在 Linux、macOS、Windows 上
   运行它。
+- `tools/ci/check_reachable.py` 逐模块比较导入者可达的名字（模块自己的列表加上它
+  `export import` 的一切）与一个固定的基线版本，在 CI 中还与本次改动的基准比较。
+  少掉的名字必须由丢掉它的那个模块在 `skipped.txt` 中说明：`drop`、
+  `unreachable`，或目标命名空间中仍有该名字的 `skip-directive`。模块实际可达的
+  名字若有 `unreachable` 条目则报错。逐字节一致（`--check`）不能说明这一点：
+  生成器能精确复现的改动同样可能丢掉名字。
 - `import_boost.py` 是唯一的上游导入入口：URL、压缩包 SHA-256、保留的条目、
   裁剪掉的目录/文件以及做过 CRLF 规范化的文件，全部记录在
   `upstream/boost/SOURCE.md` 中。发行版自带的 `README.md` 和
@@ -191,7 +203,7 @@ clang++ -std=c++23 --target=x86_64-w64-mingw32 --sysroot=<pinned MinGW> \
   幂等，没有 Git 时回退到 `patch -p1`），见 [patches/README.md](../patches/README.md)；
   它从不触碰生成文件或门面。
 - `gen_features.py` 拼接 `mcpp.toml` 中两个带标记的块，并写出
-  `generated/meta/{libs.json,features.lst,modules.lst,profiles.lst}`。它在字节和
+  `generated/meta/{libs.json,features.lst,modules.lst}`。它在字节和
   mtime 上都是幂等的。feature 名使用 kebab-case；`implies` 列出的是 feature
   名（绝不是内部键），由各接口的 `export import` 行加上生成的函数体边推导而来。
   `modules.lst` 是 `build.mcpp` 读取的 feature → 模块映射；`all-modules` 展开为
@@ -267,8 +279,10 @@ feature（两种 Boost.Test 形态绝不能链接在一起）。
   排除。它们是根工作区的成员，CI 在根目录以 `mcpp test -p <成员>` 和根工程
   的 feature 集合运行，从而复用根工程 `mcpp build` 的目标文件与 BMI。
 - `tools/ci/verify_generated.py`：在三种宿主平台的干净代码树上跑补丁重放、
-  `gen_exports.py --check`、`gen_features.py --check` 和审计，最后 `git status`
-  必须干净；在同一配置上再做一次构建，记录增量 TU 数量和 mtime。
+  `gen_exports.py --check`、`check_reachable.py`、`gen_features.py --check` 和审计，
+  最后 `git status`
+  必须干净。Linux 腿还会先重新导入固定的 Boost 发布包（`--import-boost`）并重放
+  补丁，结果必须与提交的 `upstream/boost/` 一致。在同一配置上再做一次构建，记录增量 TU 数量和 mtime。
 - `tools/check_mwrap_release.py`：校验标识、版本方案、tag、许可证拆分以及保留
   文档的字节。
 - `tools/ci/test_template.py`：安装隔离的 `MCPP_HOME` 测试环境，执行真实的

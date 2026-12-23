@@ -20,3 +20,25 @@ index a11cc056..eb0c203b 100644
  
  } // detail
  } // namespace json
+diff --git a/upstream/boost/boost/json/detail/literals.hpp b/upstream/boost/boost/json/detail/literals.hpp
+index 215461e7..76f8e5a9 100644
+--- a/upstream/boost/boost/json/detail/literals.hpp
++++ b/upstream/boost/boost/json/detail/literals.hpp
+@@ -28,7 +28,7 @@ enum class literals
+     resume,
+ };
+ 
+-constexpr char const* literal_strings[] = {
++BOOST_INLINE_CONSTEXPR char const* literal_strings[] = {
+     "null",
+     "true",
+     "false",
+@@ -38,7 +38,7 @@ constexpr char const* literal_strings[] = {
+     "",
+ };
+ 
+-constexpr std::size_t literal_sizes[] = {
++BOOST_INLINE_CONSTEXPR std::size_t literal_sizes[] = {
+     4,
+     4,
+     5,

@@ -820,7 +820,11 @@ export namespace boost { namespace units { namespace si {
   using boost::units::si::newtons_per_meter;
   using boost::units::si::ohm;
   using boost::units::si::ohms;
+#if !defined(BOOST_UNITS_NO_PASCAL)
+  // boost/units/systems/si/pressure.hpp defines BOOST_UNITS_NO_PASCAL under
+  // BOOST_MSVC and omits boost::units::si::pascal.
   using boost::units::si::pascal;
+#endif
   using boost::units::si::pascals;
   using boost::units::si::permeability;
   using boost::units::si::permittivity;

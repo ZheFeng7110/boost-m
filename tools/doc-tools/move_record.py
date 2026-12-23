@@ -42,7 +42,9 @@ def main(argv=None):
         print(f"moved {old} -> {new}")
     for rel in changed:
         print(f"rewrote references in {rel}")
-    if any(str(p).startswith(rc.RECORDS + "/") for p in list(moves) + list(moves.values())):
+    if any(
+        str(p).startswith(rc.RECORDS + "/") for p in list(moves) + list(moves.values())
+    ):
         gen_index.main(["--root", str(args.root)])
     return 0
 

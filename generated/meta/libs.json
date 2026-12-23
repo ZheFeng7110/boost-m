@@ -817,6 +817,7 @@
   "boost/compat/type_traits.hpp"
  ],
  "concept_check": [
+  "boost/concept_archetype.hpp",
   "boost/concept_check.hpp",
   "boost/concept_check/borland.hpp",
   "boost/concept_check/general.hpp"
@@ -5653,6 +5654,7 @@
   "boost/url/variant.hpp"
  ],
  "utility": [
+  "boost/call_traits.hpp",
   "boost/compressed_pair.hpp",
   "boost/utility.hpp",
   "boost/utility/addressof.hpp",

@@ -37,5 +37,12 @@ int main() {
     delete p;
     auto sp = boost::factory<std::shared_ptr<int>>()(7);
     assert(*sp == 7);
+    // overloaded_function takes its targets as boost::function, so the module
+    // brings that name too.
+    boost::function<int(int)> inc = [](int i) { return i + 1; };
+    boost::function<int(char const*, int)> first = [](char const* s, int i) { return s[0] + i; };
+    boost::overloaded_function<int(int), int(char const*, int)> both(inc, first);
+    assert(both(41) == 42);
+    assert(both("A", 1) == 'B');
     return 0;
 }

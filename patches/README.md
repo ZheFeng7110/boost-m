@@ -106,8 +106,9 @@ in every build, now only under `BOOST_SERIALIZATION_DYN_LINK` /
 `BOOST_ALL_DYN_LINK`; and `BOOST_DLLEXPORT` in
 `boost/serialization/force_include.hpp`, which keeps registration code from
 being dropped. On clang for Windows it is now empty and `BOOST_USED` is
-`__attribute__((used))`, which is what ELF builds already use. cl keeps
-`dllexport`.
+`__attribute__((used))`, which is what ELF builds already use; cl also leaves
+it empty unless `BOOST_SERIALIZATION_DYN_LINK` / `BOOST_ALL_DYN_LINK` is
+defined.
 
 Every patch is reviewed against the 1.92.0 tag it was written for;
 `upstream/boost/SOURCE.md` records the archive and checksum the tree comes
@@ -119,3 +120,61 @@ from. A patch that neither applies nor is already applied fails the replay.
 defines it): namespace-scope `const int` objects are TU-local, so the config
 module could not export them, and the Boost.Math examples return them from
 `main`.
+
+`type_erasure.patch` disables `BOOST_TYPE_ERASURE_SFINAE_FRIENDLY_CONSTRUCTORS`
+under `BOOST_MSVC` in `boost/type_erasure/detail/access.hpp`. When enabled,
+`boost::type_erasure::any<Concept, T>` inherits from
+`any_constructor_control<any_constructor_impl<Concept, T>>`, whose base
+`compute_bases<any<Concept, T>, Concept, T>::type` forms a mutual CRTP cycle
+that triggers a native MSVC C++20 modules IFC serializer ICE (`fatal error
+C1001`, `msc1.cpp:1678`). Disabling the macro on `BOOST_MSVC` selects
+upstream's direct-CRTP fallback without affecting GCC or Clang (`clang-cl`
+does not define `BOOST_MSVC`); the 13 helper symbols declared only under that
+macro are guarded in `tools/export_policy.toml`.
+
+`bloom.patch`, `charconv.patch`, `decimal.patch`, `histogram.patch`,
+`move.patch`, `sort.patch`, `unordered.patch`, `winapi.patch`, and the
+MSVC-module additions to `accumulators.patch`, `interprocess.patch`,
+`json.patch`, `math.patch`, `mqtt5.patch`, `serialization.patch`,
+`system.patch`, and `url.patch` promote internal-linkage `static inline`
+functions (`mm_testc_si128`, `nbits32`, `nbits64`, `get_singleton_module`),
+internal-linkage namespace-scope `constexpr`/`static const` tables and tags
+(`default_bucket_count`, `default_map_options`, `default_location`,
+`INVALID_HANDLE_VALUE_`, `invalid_handle_value`, `hkey_local_machine`,
+`key_query_value`, `AdaptiveSortInsertionSortThreshold`, `tmsb`,
+`literal_strings`/`literal_sizes`, `lambert_w_lookup::*`, `charconv` /
+`decimal` / `int128` lookup tables, `histogram::axis::option::*`, `mqtt5`
+reason codes / encoder defs, and `url` detail charsets / rules), and
+`BOOST_MSVC`-guarded anonymous-namespace references in
+`boost/accumulators/numeric/functional*.hpp` to `inline` /
+`BOOST_INLINE_CONSTEXPR` so native MSVC C++20 modules can emit, initialize, and
+link them from imported templates (`C2129` / `C7631` / `C2039` / `C2065` /
+`LNK2001`).
+
+`openmethod.patch` passes `std::decay_t<decltype(Fn)>` to `override_aux` in
+`boost/openmethod/core.hpp` so MSVC 14.52 matches the function-pointer partial
+specialization.
+
+`asio.patch` also selects `<wolfssl/openssl/...>` directly when
+`BOOST_ASIO_USE_WOLFSSL` is defined. The native wolfSSL include root is already
+public; the additional OpenSSL compatibility include root needs to be exposed
+only by `compat.wolfssl[asio]`. Remove the SSL-header hunk once
+[mcpp#1106](https://github.com/mcpp-community/mcpp/issues/1106) is implemented
+and the index descriptor uses feature-gated `include_dirs`.
+The SSL verification-mode constants use Asio's inline-variable macro so
+the module can export them on C++23.
+
+`asio.patch` and `url.patch` also work around native MSVC 14.52 C++20 module
+IFC bugs: `friend` declarations on GMF classes are not preserved across IFC
+import (breaking `private:` `query`/`require` on Asio executors and `private:`
+constructors/destructors on `url_view_base`/`url_base`/`static_url_base`, so
+the former stay `public:` under `BOOST_ASIO_MSVC` and the latter become
+`protected:`), Asio's `proxy`/`static_proxy` SFINAE wrappers in `require.hpp`,
+`query.hpp`, `prefer.hpp`, `require_concept.hpp`, and `execution/*.hpp` fail
+expression SFINAE after IFC import (so `BOOST_ASIO_MSVC` takes upstream's
+`typedef T type;` fallback), `url_view_base::shared_impl` inheriting from
+`url_view` causes a circular IFC deserialization (`C2504`, resolved by moving
+it to `detail::url_view_shared_impl`), and MSVC's IFC serializer drops `const`
+from `char const*&` in `boost::urls::grammar::Rule` and `RangeRule` `requires`
+parameter lists (delegated to `is_rule<T>::value` / `is_range_rule<T>::value`
+under `BOOST_MSVC`).

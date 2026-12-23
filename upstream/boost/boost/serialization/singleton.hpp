@@ -118,7 +118,7 @@ public:
     }
 };
 
-static inline singleton_module & get_singleton_module(){
+inline singleton_module & get_singleton_module(){
     static singleton_module m;
     return m;
 }

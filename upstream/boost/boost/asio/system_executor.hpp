@@ -46,11 +46,11 @@ public:
   {
   }
 
-#if !defined(GENERATING_DOCUMENTATION)
+#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
 private:
   friend struct BOOST_ASIO_VERSIONED_NAME(require_fn)::impl;
   friend struct BOOST_ASIO_VERSIONED_NAME(prefer_fn)::impl;
-#endif // !defined(GENERATING_DOCUMENTATION)
+#endif // !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
 
   /// Obtain an executor with the @c blocking.possibly property.
   /**
@@ -177,7 +177,7 @@ private:
         Relationship, std::allocator<void>>();
   }
 
-#if !defined(GENERATING_DOCUMENTATION)
+#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
 private:
   friend struct BOOST_ASIO_VERSIONED_NAME(query_fn)::impl;
   friend struct boost::asio::execution::detail::blocking_t<0>;

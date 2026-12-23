@@ -13,7 +13,7 @@ description = "Tests of the compiled Boost.Test framework (unit-test-framework f
 license     = "Apache-2.0"
 
 [dependencies]
-mcpplibs.mwrap.boost = { path = "../../..", default-features = false, features = ["unit-test-framework"] }
+mcpplibs.mwrap.boost = { path = "../../..", features = ["unit-test-framework"] }
 
 [test]
 discover = ["*.cpp"]

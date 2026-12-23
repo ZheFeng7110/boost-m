@@ -98,9 +98,9 @@ with different features cannot overwrite each other's closure, and the package
 root stays read-only. The file is written only when its content changes, so an
 unchanged feature set does not rebuild the module.
 
-`build.mcpp` also validates the profile features: one profile per axis, and an
-arch-gated profile only on its architecture. Both failures are diagnosed before
-the module graph is scanned.
+mcpp resolves the gated backend mutex groups and rejects conflicting requests.
+`build.mcpp` validates the x86_64 architecture requirement of the two Log dump
+backends before the module graph is scanned.
 
 Known aggregate limits are reported, not hidden: under GCC the closure leaves out
 `mcpplibs.mwrap.boost.sort` (BMI ICE when an aggregate re-exports it) and warns;
@@ -167,6 +167,11 @@ libclang, no Python bindings, no LLVM release archive.
   deduction guides and class members are not candidates.
 - **Using-injections**: namespace-scope `using X::y;` / `using namespace X;`
   that give entities their public spelling (ADL barriers, `detail` re-exports).
+  A `using namespace` is followed only in the ADL-barrier shape (the target is
+  nested in the directive's own namespace); one that names another library's
+  namespace is followed when the policy declares it (`republish` below). Every
+  other directive in a library's own headers must be declared `skip-directive`
+  with its reason, or generation fails, so no spelling is dropped silently.
 - **Signature closure**: entities named by the candidates' signatures
   (parameters, results, bases, fields, typedef targets — with typedefs looked
   through), so the API's own types are exported with it.
@@ -190,13 +195,18 @@ written reason and applied by the generator, never patched into its output:
 | `[[<lib>.guard]]` | wrap the matching exports in the upstream header's own condition (`#if defined(_WIN32)` ...), optional `#else` lines |
 | `[[<lib>.drop]]` | never export the matching names / namespaces |
 | `[[<lib>.extra]]` | verbatim declarations (the gcc `extern template` vtable workarounds) |
+| `[[<lib>.republish]]` | the namespace holds `using namespace <target>;` for another library's namespace: every name that library exports directly in `<target>` is re-exported through it, optionally under `if` (`boost::dll::fs` follows `boost::filesystem`) |
+| `[[<lib>.skip-directive]]` | the namespace's `using namespace X;` is an implementation convenience, not a public spelling (`namespace ublas { namespace detail { using namespace boost::numeric::ublas; } }`): it is not followed, and the reason is recorded |
+| `[[unreachable]]` | names importers of the listed modules could once spell and no longer can (a Boost.MPL name several modules exported by accident), with the reason; see `check_reachable.py` in §5.4 |
 | `add` | names no collector reaches (body-only or ADL-only references) |
 | `gmf`, `defines`, `facade-includes` | the bundle's include set and macros; facade-only includes |
 | `inline-namespaces` | export a macro-selected inline namespace through its parent |
 | `[<lib>.deps]` | module edge corrections; edges of the hand-written special modules |
 
-`generated/meta/skipped.txt` lists every name a rule guards, drops or adds, so
-the boundary is reviewable in one file, and `generated/meta/api-surface.json`
+`generated/meta/skipped.txt` lists every name a rule guards, drops, adds or
+declares unreachable, and each `extra` / `republish` / `skip-directive`
+namespace, so the boundary is reviewable in one file,
+and `generated/meta/api-surface.json`
 records the generator identity (clang release, target, defines) and per-library
 GMF, export count and edges. A diff after a compiler update therefore shows as a
 generator change, not as an unexplained API change.
@@ -206,6 +216,14 @@ generator change, not as an unexplained API change.
 - `gen_exports.py --check` regenerates into a scratch copy and compares every
   generated file byte for byte, then verifies each facade's GMF against the
   bundle; it never writes the tree. CI runs it on Linux, macOS and Windows.
+- `tools/ci/check_reachable.py` compares, module by module, the names an importer
+  reaches (the module's own list plus everything it `export import`s) with a
+  pinned baseline revision and, in CI, with the base of the change. A name that
+  went must be explained in `skipped.txt` by the module it went from: a `drop`,
+  an `unreachable`, or a `skip-directive` whose target still has the name.
+  `unreachable` entries for a name the module does reach are rejected. Byte-identical
+  output (`--check`) says nothing about this: a name can be lost by a change the
+  generator reproduces exactly.
 - `import_boost.py` is the single upstream import: URL, archive SHA-256, kept
   entries, pruned directories/files and the CRLF-normalized files are recorded in
   `upstream/boost/SOURCE.md`. The release `README.md` and `LICENSE_1_0.txt` are
@@ -216,7 +234,7 @@ generator change, not as an unexplained API change.
   [patches/README.md](../patches/README.md). It never touches generated files or
   facades.
 - `gen_features.py` splices two marked blocks in `mcpp.toml` and writes
-  `generated/meta/{libs.json,features.lst,modules.lst,profiles.lst}`. It is
+  `generated/meta/{libs.json,features.lst,modules.lst}`. It is
   byte- and mtime-idempotent. Feature names are kebab-case; `implies` lists
   feature names (never internal keys), derived from each interface's
   `export import` lines plus the generated body edges. `modules.lst` is the
@@ -304,8 +322,10 @@ keeps byte-identical notices.
   them from the root with `mcpp test -p <member>` and the root's feature set,
   so they reuse the package objects and BMIs of the root `mcpp build`.
 - `tools/ci/verify_generated.py`: patch replay, `gen_exports.py --check`,
-  `gen_features.py --check` and the audits on a clean tree on all three host
-  platforms, then `git status` must be clean; a second build on the same
+  `check_reachable.py`, `gen_features.py --check` and the audits on a clean tree on all three host
+  platforms, then `git status` must be clean. The Linux leg first re-imports the
+  pinned Boost release (`--import-boost`) and replays the patches, which must
+  reproduce the committed `upstream/boost/`. A second build on the same
   configuration records the incremental TU count and mtimes.
 - `tools/check_mwrap_release.py`: identity, version scheme, tag, licence split and
   retained-document bytes.
