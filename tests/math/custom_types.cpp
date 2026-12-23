@@ -7,6 +7,12 @@
 // series / continued-fraction tools; a user distribution-like object with
 // find_location; and the traits rejecting unsuitable types.
 #include <doctest/doctest.h>
+#if defined(_MSC_VER) && !defined(__clang__)
+// Native MSVC 14.52 reports corecrt_math.h C2375 ('ceil'/'floor': redefinition;
+// different linkage) when merging UCRT _ACRTIMP math functions across `std` and
+// a Boost module IFC without a prior TU-local <cmath> include.
+#include <cmath>
+#endif
 import std;
 import mcpplibs.mwrap.boost.math;
 

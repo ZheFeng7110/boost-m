@@ -100,6 +100,22 @@ SIGSEGV。cdb 的栈与 `2026-11-18-windows-msvc-module-crashes-analysis.md` §3
 doc_numerics 采用在 `#ifdef _MSC_VER` 守卫下于导入前 `#include <future>`（与合入 `main` 的写法
 一致）：TU 先读到 ppltasks 的文本定义，且不影响 Linux/macOS。与改导入顺序一样，这是经验性的绕过。
 
+原生 MSVC（`msvc@system`，`cl.exe` 14.52）在 CI run `51277167121` 中另外暴露了两类由
+`DOCTEST_CONFIG_IMPLEMENT` 移除引发的编译错误（其余 18 项检查含 `windows-llvm-msvc` 全部通过）：
+
+- 23 个测试报 `xstring(604): error C2027`（`std::char_traits<char>` 未定义，指向
+  `doctest/doctest.h:528` 的前向声明），`geometry/custom_types` 报 `istream(33): error C2500`
+  （`std::basic_istream` 前向声明与 `import std;` 合并失败）。在根 `mcpp.toml` 与
+  `tests/dll/mcpp.toml` 的 `[target.'cfg(compiler = "msvc")'.build]` 中添加
+  `defines = ["DOCTEST_CONFIG_USE_STD_HEADERS"]`，让 doctest 改为包含 `<cstddef>`、`<ostream>`、
+  `<istream>`、`<type_traits>`（与 `mcpplibs.mtest.doctest` ABI 一致，且属包私有，不向消费方传播）。
+- `math/custom_types` 与 `math/doc_distributions` 在缺少 `<cmath>` 前置包含时，合并 `std` 与
+  `boost.math` 模块 IFC 的 UCRT `_ACRTIMP` 声明报 `corecrt_math.h(530/539): error C2375`
+  （`ceil`/`floor` 重定义链接属性不同）。在 `tests/math/{custom_types,doc_distributions}.cpp` 与
+  同样调用 `std::ceil` 的 `tests/unordered/api.cpp` 中显式添加
+  `#if defined(_MSC_VER) && !defined(__clang__)` `#include <cmath>`（同时 MSVC STL 的 `<ostream>`
+  也经 `<xlocnum>` 间接包含 `<cmath>`）。
+
 ## 3. GCC 16：`npos` 的强定义
 
 `asio/custom_types` 与 `geometry/api_reference` 链接时 `std::string::npos` 重复定义，另一方是
@@ -154,10 +170,12 @@ CI 的命令不变。对照：旧脚本读新的列表报 1791 处"程序未列�
 
 ## 6. 尚未验证
 
-- `windows-msvc`（`msvc@system`）与 `linux-llvm-arm64`（`llvm@23.1.3`）腿：合并 `main` 新增，
-  待本 PR 新一轮 CI 验证（含 `link.exe` 对非 doctest 程序协议标记与 `tests/dll` 子项目的处理）。
-- `mtest#32` 在 Windows 上使用 `_putenv_s` 清除 `MTEST_*` 的分支：上游 CI 未构建适配器的
-  Windows 目标，本 PR 的 `windows-msvc` 与 `windows-llvm-msvc` 腿将是首次实测。
+- `linux-llvm-arm64`、`linux-gcc`（x86_64/arm64）、`linux-llvm-x86_64`、`macos-llvm-arm64` 与
+  `windows-llvm-msvc`（含 `tests/dll`、`tests/test/utf` 与 `mtest#32` Windows `_putenv_s` 分支）
+  均已在 CI run `51277167121` 通过；`windows-msvc` 上通过编译的 110 个协议程序（1603 个用例）
+  及非 doctest 链接也已通过。
+- 待新一轮 CI 验证：`windows-msvc` 全量测试（含上述 26 个修复用例、`tests/dll`、`tests/test/utf`）
+  及下游 `examples` 任务通过。
 - `regen.py` 重新生成与已提交文件逐字节一致（§2，含删除 `ex_case_names` 后的 `helpers/asio.hpp`）。
 - CI 全部 7 条腿合并前后的实际编译耗时对比（#7 计划第 4 项）。
 

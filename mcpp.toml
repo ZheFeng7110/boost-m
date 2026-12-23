@@ -312,7 +312,14 @@ cxxflags = ["-Wno-invalid-specialization"]
 # Heavy template test TUs (geometry, math) exceed COFF's 65535-section limit
 # without /bigobj. link.exe takes foo.lib rather than -lfoo (it ignores -lfoo
 # from [target.windows.build] with LNK4044).
+# Without DOCTEST_CONFIG_IMPLEMENT, doctest 2.4.12 forward-declares
+# std::char_traits<char>, std::basic_istream, and std::basic_string in
+# namespace std; native MSVC 14.52 fails to merge those with `import std;`
+# (C2027 / C2500). DOCTEST_CONFIG_USE_STD_HEADERS includes <cstddef>,
+# <ostream>, <istream>, and <type_traits> instead (ABI-identical with
+# mcpplibs.mtest.doctest, package-private so consumers never see it).
 [target.'cfg(compiler = "msvc")'.build]
+defines = ["DOCTEST_CONFIG_USE_STD_HEADERS"]
 cxxflags = ["/Zc:__cplusplus", "/bigobj"]
 ldflags = ["ws2_32.lib", "ntdll.lib", "shell32.lib", "advapi32.lib", "secur32.lib", "user32.lib", "synchronization.lib"]
 
