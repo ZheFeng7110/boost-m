@@ -5,7 +5,7 @@ status: active
 
 # PR #5 第二轮评审的 [nit] 修复：覆盖率按测试程序列出的用例核对
 
-> 日期：2026-11-21 · mcpp 2026.11.20.1
+> 日期：2026-11-21（2026-12-24 更新） · 原验证版本 mcpp 2026.11.20.1
 >
 > 来源：[mcpplibs/boost-m#5](https://github.com/mcpplibs/boost-m/pull/5) 第二轮评审的 [nit] 意见及作者的回复；
 > [模块封装层测试加固](2026-11-09-module-test-hardening-design.md) 中 `coverage.toml` 的约定。
@@ -25,7 +25,7 @@ status: active
 | 评审意见 | 处理 |
 |---|---|
 | 默认特性集文档不准确 | `docs/usage.md`、`usage.zh.md` 中的闭包列表按 `mcpp.toml` 的 `default` 重写（补 `bind`、`conversion`、`function`）；“50 个库”改为 51（`mcpp.toml` 53 项，与原先口径一致不计 `version`、`macros`），README 三种语言同步。 |
-| `ex_peer_async` 遇 reset 无限空转 | 连接失败与“收到数据前被 reset”共用一个 300 次的重试计数，每次重试前 sleep 10 ms。辅助代码被逐字复制进 11 个生成的测试文件，直接对它们做了同一处文本替换（结果与 `regen.py` 输出一致；重跑 `regen.py` 需要发布包与 oracle 构建，没有必要）。 |
+| `ex_peer_async` 遇 reset 无限空转 | PR #5 限制连接和重置重试的总次数，每次重试前等 10 ms。PR #8 改为每个监听套接字只连接一次，见 §4。 |
 | `check` 把注释等处的 `TEST_CASE` 计为已覆盖 | 作者选择“让测试二进制列出用例后再比对”，见 §2。 |
 | `EXTRA_HEADERS` 注释称是唯一来源 | 作者选择改注释：头文件集合（GMF）的事实来源是人工维护的 `generated/meta/libs.json`，以 `config` 的 `boost/cstdlib.hpp` 为例说明只在 `libs.json` 中出现的头文件没有归属。 |
 | `test_template.py` 夹具 home 残留 | `install_fixture()` 移进 `try`，失败时 `finally` 也删除 `home_root`。 |
@@ -85,7 +85,7 @@ Boost.Test 解析 `--list_content`，把第二个 `--` 之后的内容留给程�
   空 stub（`int main() { return 0; }`），列不出用例。
 - `tests/dll` 只在 **组 A** 运行（“Test sub-projects” 一步），在那里列出。
 
-只放在 linux-gcc x86_64 上，因为各平台的用例集合相同，一条腿就够了。代价是组 B 把根工程的测试
+只在 linux-gcc x86_64 上核对清单。代价是组 B 把根工程的测试
 再运行一遍：doctest 程序只列出用例，其余程序照常执行（首轮 CI 约 10 秒）。
 
 ## 3. CI 首轮失败与修复
@@ -120,8 +120,10 @@ tests/test/included/doc_reference.cpp lists no test case 'decorator_description'
   通过 `ex_listening` 把实际端口传给测试线程。这样既避免释放端口再绑定，也不必用一次额外
   的 TCP 连接探测服务是否就绪。`daytime7` 分别传回 TCP 和 UDP 端口。Asio 组合操作示例
   为每个监听套接字启动自己的客户端。MQTT5 重连测试先绑定，延迟监听，始终持有同一套接字。
-- 其他平台不跑 listing 核对：用例集合与平台无关，平台特有的跳过通过 `coverage.toml` 的
-  `excluded` 表达，不需要逐平台核对。
+- 同一服务端的多个客户端按语句顺序运行，避免 MSVC 先求值加号右侧、导致 Beast
+  `advanced_server` 的 WebSocket 响应出现在 HTTP 响应之前。生成器对照程序和测试使用同一调用顺序。
+- 接入 mtest 后，doctest 用例名从协议的 `listed` 字段读取。Linux 和 Windows 启用的
+  Asio、Beast 用例有差异，各平台分别对照迁移前的数量。详见[验证记录](2026-11-21-mtest-doctest-adapter-design.md#52-ci-矩阵和测试构建耗时)。
 
 ## 5. [重要] cobalt 不提供 `main`、geometry 去掉 Fusion 适配器
 
