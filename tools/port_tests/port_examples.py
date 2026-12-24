@@ -664,6 +664,25 @@ def raw(s):
     return f'R"{d}({s}){d}"'
 
 
+def output_check(lib, stem, out):
+    # The example guards its last insertion with this condition. Keep the
+    # conditional outside CHECK and compare the full output on both paths.
+    if (lib, stem) == ("describe", "pm_to_string"):
+        last = "&ex_pm_to_string::pair<int, float>::second [float]\n"
+        if not out.endswith(last):
+            raise ValueError("pm_to_string: expected the pair member on the last line")
+        return (
+            "    const std::string_view expected =\n"
+            "#if !defined(_MSC_VER) || defined(__clang__)\n"
+            f"        {raw(out)};\n"
+            "#else\n"
+            f"        {raw(out.removesuffix(last))};\n"
+            "#endif\n"
+            "    CHECK(ex_out.str() == expected);\n"
+        )
+    return f"    CHECK(ex_out.str() == std::string_view({raw(out)}));\n"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lib", required=True)
@@ -843,7 +862,7 @@ def main():
         rc, out = exp if exp else (0, None)
         check = ""
         if out is not None:
-            check = f"    CHECK(ex_out.str() == std::string_view({raw(out)}));\n"
+            check = output_check(args.lib, p.stem, out)
             # every condition given for the example, the first outermost
             conds = [
                 v

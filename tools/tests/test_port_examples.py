@@ -12,6 +12,7 @@ from unittest.mock import patch
 with patch.dict(os.environ):
     from port_tests import port_examples as pe
     from port_tests.libs import beast
+    from port_tests.libs import test as boost_test
 
 
 class CHeaderTests(unittest.TestCase):
@@ -38,6 +39,52 @@ class CHeaderTests(unittest.TestCase):
             "ns::cos(j); std::signal(2, handler); obj.sin(i); ptr->signal();"
         )
         self.assertEqual(pe.c_headers_used(body, []), [])
+
+
+class GeneratedHelperTests(unittest.TestCase):
+    def test_loopback_helpers_match_the_committed_tests(self):
+        # No Boost archive or compiler needed to check the embedded helpers.
+        tests = pe.ROOT / "tests"
+        helpers = pe.common.HELPERS
+        copies = {
+            "asio.hpp": [
+                *tests.glob("asio/examples_cpp*.cpp"),
+                *tests.glob("asio/network_*.cpp"),
+                *tests.glob("beast/examples_*.cpp"),
+                tests / "cobalt/examples.cpp",
+                tests / "mqtt5/examples.cpp",
+            ],
+            "mqtt5.hpp": [tests / "mqtt5/examples.cpp", tests / "mqtt5/broker.hpp"],
+        }
+        for name, paths in copies.items():
+            helper = (helpers / name).read_bytes()
+            for path in paths:
+                with self.subTest(helper=name, path=path.relative_to(tests)):
+                    self.assertEqual(path.read_bytes().count(helper), 1)
+
+
+class PlatformOutputTests(unittest.TestCase):
+    def test_describe_pair_follows_the_example_guard(self):
+        common = "&ex_pm_to_string::X::m [int]\n"
+        pair = "&ex_pm_to_string::pair<int, float>::second [float]\n"
+        check = pe.output_check("describe", "pm_to_string", common + pair)
+        normal, msvc = check.split("#else\n")
+        self.assertIn("#if !defined(_MSC_VER) || defined(__clang__)", normal)
+        self.assertIn(pe.raw(common + pair), normal)
+        self.assertIn(pe.raw(common), msvc)
+        self.assertNotIn(pair, msvc)
+        self.assertIn("#endif\n    CHECK(ex_out.str() == expected);", msvc)
+        # A new last line must not be silently dropped on MSVC.
+        with self.assertRaisesRegex(ValueError, "pm_to_string"):
+            pe.output_check("describe", "pm_to_string", common + pair + "more\n")
+
+    def test_boost_test_mpl_spelling_is_specific_to_template_example(self):
+        template = boost_test.harness_for("test_case_template_example")
+        self.assertIn("boost__mpl__integral_c", template)
+        self.assertIn('std::regex_replace(s, mpl_ns, "mpl___integral_c")', template)
+        other = boost_test.harness_for("const_string_test")
+        self.assertNotIn("mpl_ns", other)
+        self.assertNotIn("MPL_NORMALIZATION", template + other)
 
 
 class ClientOrderTests(unittest.TestCase):
