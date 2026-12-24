@@ -275,6 +275,22 @@ def lookup(d, path, default=None):
     return d.get(path.stem, default)
 
 
+def example_run(main, main_args, clients):
+    """Emit the same invocation in the oracle and the doctest case."""
+    if not clients:
+        return f"    int rc = {main}({main_args});\n"
+    start = (
+        f"ex_serve_async([a = ex_args] {{ (void)ex_call_main(&{main}, a); }}, ex_port)"
+    )
+    if len(clients) == 1:
+        return f"    int rc = ({start}, ({clients[0]}));\n"
+    # Each client appends to ex_out. The operands of + may run in either
+    # order (MSVC ran WebSocket before HTTP), so use separate statements.
+    return f"    {start};\n    int rc = {clients[0]};\n" + "".join(
+        f"    rc += {client};\n" for client in clients[1:]
+    )
+
+
 def port_one(path, args):
     seen = set()  # one program: each of its headers is inlined once
     src = (
@@ -411,10 +427,7 @@ def port_one(path, args):
                 + body[m.end() :]
             )
     hoisted, body = hoist_namespaces(body)
-    call = f"{name_ns}::example_main({main_args})"
     serve = lookup(args.serve_map, path)
-    if serve:  # a server: it runs in the background, the harness client is the result
-        call = f"(ex_serve_async([a = ex_args] {{ (void)ex_call_main(&{name_ns}::example_main, a); }}, ex_port), ({serve}))"
     part = {"includes": all_includes, "hoisted": hoisted, "ns": name_ns, "body": body}
     ORACLE_PARTS[path.stem] = ORACLE_PARTS[relkey(path)] = part
 
@@ -440,7 +453,8 @@ def port_one(path, args):
             + setup_code
             + "    ex_argv_store.clear();\n    for (auto& a : ex_args) ex_argv_store.push_back(a.data());\n"
             "    ex_argv_store.push_back(nullptr);\n    ex_argv = ex_argv_store.data();\n    ex_argc = int(ex_args.size());\n"
-            "    return " + call + ";\n}\n"
+            + example_run(f"{name_ns}::example_main", main_args, serve)
+            + "    return rc;\n}\n"
         )
         exp, why = oracle(
             path, args.oracle_arg + per, stdin_text, text=text, main_call="ex_run()"
@@ -780,7 +794,7 @@ def main():
         "--serve",
         action="append",
         default=[],
-        help="KEY=EXPR: a server; it runs in the background (ex_serve_async on ex_port) and EXPR, a harness client, is the result",
+        help="KEY=EXPR: start the server in the background, then run each client EXPR in order and sum their return codes. Repeat for multiple clients.",
     )
     ap.add_argument("files", nargs="+")
     args = ap.parse_args()
@@ -792,7 +806,10 @@ def main():
     for kv in args.argv:
         k, _, v = kv.partition("=")
         args.argv_map[k] = [x for x in v.split(",,") if x]
-    args.serve_map = dict(kv.split("=", 1) for kv in args.serve)
+    args.serve_map = {}
+    for kv in args.serve:
+        k, v = kv.split("=", 1)
+        args.serve_map.setdefault(k, []).append(v)
     args.stdin_map = {}
     for kv in args.stdin:
         k, _, v = kv.partition("=")
@@ -867,7 +884,7 @@ def main():
                     if args.reset_locale
                     else ""
                 )
-                + "    ex_out = std::ostringstream();  // fresh state: no flags left by another example\n%s%s    int rc = %s;\n    CHECK(rc == %d);\n%s}\n}  // namespace ex_%s\n"
+                + "    ex_out = std::ostringstream();  // fresh state: no flags left by another example\n%s%s%s    CHECK(rc == %d);\n%s}\n}  // namespace ex_%s\n"
             )
             % (
                 rel,
@@ -888,9 +905,7 @@ def main():
                 )
                 if (main_args or setup_code or serve)
                 else "",
-                (f"example_main({main_args})")
-                if not serve
-                else f"(ex_serve_async([a = ex_args] {{ (void)ex_call_main(&example_main, a); }}, ex_port), ({serve}))",
+                example_run("example_main", main_args, serve),
                 rc,
                 check,
                 name,

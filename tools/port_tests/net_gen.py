@@ -78,7 +78,11 @@ class Gen:
         if "argv" in kw:
             self.opts += ["--argv", "{}={}".format(k, ",,".join(kw["argv"]))]
         if "serve" in kw:
-            self.opts += ["--serve", "{}={}".format(k, kw["serve"])]
+            clients = kw["serve"]
+            if isinstance(clients, str):
+                clients = [clients]
+            for client in clients:
+                self.opts += ["--serve", f"{k}={client}"]
         if "stdin" in kw:
             self.opts += ["--stdin", "{}={}".format(k, kw["stdin"])]
         for old, new in kw.get("re", []):

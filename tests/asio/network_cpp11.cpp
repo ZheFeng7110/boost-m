@@ -2650,7 +2650,9 @@ TEST_CASE("example: cpp11/tutorial/daytime7/server") {
     ex_argv_store.push_back(nullptr);
     ex_argv = ex_argv_store.data();
     ex_argc = int(ex_args.size());
-    int rc = (ex_serve_async([a = ex_args] { (void)ex_call_main(&example_main, a); }, ex_port), (ex_tcp_exchange(ex_port, "", 0, false) + ex_udp_exchange(ex_udp_port, "x", false)));
+    ex_serve_async([a = ex_args] { (void)ex_call_main(&example_main, a); }, ex_port);
+    int rc = ex_tcp_exchange(ex_port, "", 0, false);
+    rc += ex_udp_exchange(ex_udp_port, "x", false);
     CHECK(rc == 0);
     CHECK(ex_out.str() == std::string_view(R"ex(received: a line
 received: a line

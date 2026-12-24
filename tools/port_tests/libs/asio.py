@@ -388,7 +388,7 @@ def net_cpp11():
     g.add(
         "cpp11/tutorial/daytime7/server",
         setup=EPHEMERAL,
-        serve=TCP_TIME + ' + ex_udp_exchange(ex_udp_port, "x", false)',
+        serve=[TCP_TIME, 'ex_udp_exchange(ex_udp_port, "x", false)'],
         re=T13 + U13,
         sub=[
             (

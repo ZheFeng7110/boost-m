@@ -193,7 +193,7 @@ def websocket():
         "advanced/server/advanced_server",
         setup=EPHEMERAL + " " + DOC,
         argv=ADDR + ["ex_root", '"1"'],
-        serve=GET + " + " + WS,
+        serve=[GET, WS],
         sub=ASYNC,
     )
     g.add(
