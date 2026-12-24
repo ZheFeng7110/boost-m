@@ -2,7 +2,7 @@
 loopback in one process (examples_http.cpp, examples_websocket.cpp)."""
 
 import common as c
-from net_gen import Gen, ns, serve_main
+from net_gen import EPHEMERAL, Gen, ns, ready_after, serve_main
 
 GROUPS = ["http", "websocket"]
 
@@ -27,7 +27,11 @@ MACROS = (
     "boost/asio/async_result.hpp",
     "boost/throw_exception.hpp",
 )
-FREE = "ex_port = ex_free_port();"
+SYNC = ready_after("tcp::acceptor acceptor{ioc, {address, port}};", indent=8)
+ASYNC = ready_after(
+    'fail(ec, "listen");\n            return;\n        }', "acceptor_", 8
+)
+AWAITABLE = ready_after("auto acceptor = net::ip::tcp::acceptor{ executor, endpoint };")
 DOC = "static const std::string ex_root = ex_doc_root();"
 LOCAL = 'ex_port = ex_local_path("beast.sock");'
 GET = 'ex_http_get(ex_port, "/index.html")'
@@ -48,32 +52,33 @@ def http():
         oracle_args=SYS,
         includes=MACROS,
     )
-    for s, extra in [
-        ("sync/http_server_sync", []),
-        ("async/http_server_async", ['"1"']),
-        ("stackless/http_server_stackless", ['"1"']),
-        ("awaitable/http_server_awaitable", ['"1"']),
+    for s, extra, ready in [
+        ("sync/http_server_sync", [], SYNC),
+        ("async/http_server_async", ['"1"'], ASYNC),
+        ("stackless/http_server_stackless", ['"1"'], ASYNC),
+        ("awaitable/http_server_awaitable", ['"1"'], AWAITABLE),
     ]:
         g.add(
             "http/server/" + s,
-            setup=FREE + " " + DOC,
+            setup=EPHEMERAL + " " + DOC,
             argv=ADDR + ["ex_root"] + extra,
             serve=GET,
+            sub=ready,
         )
-    # fast: a worker serves one connection at a time and the listening probe stays
-    # open, so two workers
     g.add(
         "http/server/fast/http_server_fast",
-        setup=FREE + " " + DOC,
+        setup=EPHEMERAL + " " + DOC,
         argv=ADDR + ["ex_root", '"2"', '"block"'],
         serve=GET,
+        sub=SYNC,
     )
     # small: a fixed page per request, no document root
     g.add(
         "http/server/small/http_server_small",
-        setup=FREE,
+        setup=EPHEMERAL,
         argv=ADDR,
         serve='ex_http_get(ex_port, "/count")',
+        sub=SYNC,
     )
     g.add(
         "http/server/async-local/http_server_async_local",
@@ -92,7 +97,7 @@ def http():
         g.add(
             "http/client/" + client,
             with_=[srv],
-            setup=FREE
+            setup=EPHEMERAL
             + " "
             + DOC
             + " "
@@ -124,14 +129,24 @@ def websocket():
         includes=MACROS,
     )
     g.add(
-        "websocket/server/sync/websocket_server_sync", setup=FREE, argv=ADDR, serve=WS
+        "websocket/server/sync/websocket_server_sync",
+        setup=EPHEMERAL,
+        argv=ADDR,
+        serve=WS,
+        sub=SYNC,
     )
-    for s in [
-        "async/websocket_server_async",
-        "stackless/websocket_server_stackless",
-        "awaitable/websocket_server_awaitable",
+    for s, ready in [
+        ("async/websocket_server_async", ASYNC),
+        ("stackless/websocket_server_stackless", ASYNC),
+        ("awaitable/websocket_server_awaitable", AWAITABLE),
     ]:
-        g.add("websocket/server/" + s, setup=FREE, argv=ADDR + ['"1"'], serve=WS)
+        g.add(
+            "websocket/server/" + s,
+            setup=EPHEMERAL,
+            argv=ADDR + ['"1"'],
+            serve=WS,
+            sub=ready,
+        )
     g.add(
         "websocket/server/async-local/websocket_server_async_local",
         setup=LOCAL,
@@ -149,7 +164,7 @@ def websocket():
         g.add(
             "websocket/client/" + client,
             with_=[srv],
-            setup=FREE + " " + serve_main(ns(srv), ['"127.0.0.1"', "p"]),
+            setup=EPHEMERAL + " " + serve_main(ns(srv), ['"127.0.0.1"', "p"]),
             argv=ADDR + ['"hello beast"'],
         )
     srv = "websocket/server/async-local/websocket_server_async_local"
@@ -163,9 +178,10 @@ def websocket():
     )
     g.add(
         "websocket/server/chat-multi/main",
-        setup=FREE + " " + DOC,
+        setup=EPHEMERAL + " " + DOC,
         argv=ADDR + ["ex_root", '"1"'],
         serve=WS,
+        sub=ready_after('fail(ec, "listen");\n        return;\n    }', "acceptor_"),
         merge=[
             "http_session.cpp",
             "listener.cpp",
@@ -175,14 +191,15 @@ def websocket():
     )
     g.add(
         "advanced/server/advanced_server",
-        setup=FREE + " " + DOC,
+        setup=EPHEMERAL + " " + DOC,
         argv=ADDR + ["ex_root", '"1"'],
         serve=GET + " + " + WS,
+        sub=ASYNC,
     )
-    # echo-op accepts one connection, echoes one line and exits: not probed
     g.add(
         "echo-op/echo_op",
-        setup=FREE + " ex_no_probe = true;",
+        setup=EPHEMERAL,
+        sub=ready_after("acceptor.listen();"),
         argv=ADDR,
         serve='ex_tcp_exchange(ex_port, "hello op\\n", 0)',
     )

@@ -8,7 +8,7 @@ from itertools import chain
 from pathlib import Path
 
 import common as c
-from net_gen import Gen, ns, serve_main
+from net_gen import EPHEMERAL, Gen, ns, ready_after, serve_main
 
 GROUPS = [
     "cpp11",
@@ -61,7 +61,7 @@ HEADER = """\
 // that run without a network peer, ported mechanically: each program runs as a
 // case and its output must equal what the same code printed when built from
 // upstream/boost headers alone. The operations/ examples accept three
-// connections on a fixed port: here the port is a free one and a background
+// connections on a fixed port: here each binds port 0 and a background
 // peer (the loopback harness below) connects and drains, so they run in one
 // process; their 1 s delay between repeated messages is 10 ms here (the
 // output does not depend on it). Outputs not compared: parallel_sort (completion order), the
@@ -113,6 +113,8 @@ def examples(v):
         "--oracle-arg=-lpthread",
         "--oracle-arg=-include",
         "--oracle-arg=thread",
+        "--oracle-arg=-include",
+        "--oracle-arg=future",
         "--oracle-arg=-include",
         "--oracle-arg=functional",
         "--oracle-arg=-include",
@@ -216,10 +218,10 @@ def examples(v):
             cmd += ["--post-re", stem + r":\bec\.message\(\)=>ex_message(ec)"]
         if "/operations/" in f and "composed" in stem:
             cmd += [
-                "--setup",
-                stem + "=ex_port = ex_free_port(); ex_peer_async(ex_port, 3);",
-                "--post-re",
-                stem + r":\b55555\b=>ex_port_number()",
+                "--post-sub",
+                stem + ":tcp::acceptor acceptor(io_context, {tcp::v4(), 55555});"
+                "=>tcp::acceptor acceptor(io_context, {tcp::v4(), 0});\n"
+                "  ex_peer_async(acceptor.local_endpoint().port());",
                 "--post-re",
                 stem + r":std::chrono::seconds\(1\)=>std::chrono::milliseconds(10)",
             ]
@@ -247,24 +249,49 @@ UDP_ECHO = 'ex_udp_exchange(ex_port, "hello")'
 TCP_TIME = 'ex_tcp_exchange(ex_port, "", 0, false)'
 UDP_TIME = 'ex_udp_exchange(ex_port, "x", false)'
 P = ["ex_port"]
-FREE = "ex_port = ex_free_port();"
-FREE_UDP = "ex_port = ex_free_udp_port();"
 LOCAL = 'ex_port = ex_local_path("stream.sock");'
 # The fd-passing pair calls sendmsg/recvmsg; Windows has AF_UNIX stream sockets
 # but binding one fails there (WSAEOPNOTSUPP on the CI hosts).
 POSIX = "!defined(BOOST_ASIO_WINDOWS)"
 
 
+ASYNC_TCP = ready_after("  {\n    do_accept();", "acceptor_")
+
+
 def echo_family(g, v):
     for s in ["echo/async_tcp_echo_server", "echo/blocking_tcp_echo_server"]:
-        g.add(v + "/" + s, setup=FREE, argv=P, serve=ECHO)
+        g.add(
+            v + "/" + s,
+            setup=EPHEMERAL,
+            argv=P,
+            serve=ECHO,
+            sub=ASYNC_TCP
+            if "async" in s
+            else ready_after(
+                "tcp::acceptor a(io_context, tcp::endpoint(tcp::v4(), port));", "a", 2
+            ),
+        )
     for s in ["echo/async_udp_echo_server", "echo/blocking_udp_echo_server"]:
-        g.add(v + "/" + s, setup=FREE_UDP, argv=P, serve=UDP_ECHO)
+        g.add(
+            v + "/" + s,
+            setup=EPHEMERAL,
+            argv=P,
+            serve=UDP_ECHO,
+            sub=ready_after(
+                "socket_(io_context, udp::endpoint(udp::v4(), port))\n  {", "socket_"
+            )
+            if "async" in s
+            else ready_after(
+                "udp::socket sock(io_context, udp::endpoint(udp::v4(), port));",
+                "sock",
+                2,
+            ),
+        )
     srv = v + "/echo/blocking_tcp_echo_server"
     g.add(
         v + "/echo/blocking_tcp_echo_client",
         with_=[srv],
-        setup=FREE + " " + serve_main(ns(srv), ["p"]),
+        setup=EPHEMERAL + " " + serve_main(ns(srv), ["p"]),
         argv=['"127.0.0.1"', "ex_port"],
         stdin="hello world\\n",
     )
@@ -272,7 +299,7 @@ def echo_family(g, v):
     g.add(
         v + "/echo/blocking_udp_echo_client",
         with_=[srv],
-        setup=FREE_UDP + " " + serve_main(ns(srv), ["p"]),
+        setup=EPHEMERAL + " " + serve_main(ns(srv), ["p"]),
         argv=['"127.0.0.1"', "ex_port"],
         stdin="hello world\\n",
     )
@@ -296,42 +323,100 @@ def net_cpp11():
         "allocation/server",
         "nonblocking/third_party_lib",
     ]:
-        g.add("cpp11/" + s, setup=FREE, argv=P, serve=ECHO)
-    g.add("cpp11/buffers/reference_counted", setup=FREE, argv=P, serve=TCP_TIME)
+        g.add("cpp11/" + s, setup=EPHEMERAL, argv=P, serve=ECHO, sub=ASYNC_TCP)
+    g.add(
+        "cpp11/buffers/reference_counted",
+        setup=EPHEMERAL,
+        argv=P,
+        serve=TCP_TIME,
+        sub=ASYNC_TCP,
+    )
     g.add(
         "cpp11/chat/chat_server",
-        setup=FREE,
+        setup=EPHEMERAL,
         argv=P,
         serve='ex_tcp_exchange(ex_port, "   5hello", 9)',
+        sub=ASYNC_TCP,
     )
     srv = "cpp11/chat/chat_server"
     g.add(
         "cpp11/chat/chat_client",
         with_=[srv],
-        setup=FREE + " " + serve_main(ns(srv), ["p"]),
+        setup=EPHEMERAL + " " + serve_main(ns(srv), ["p"]),
         argv=['"127.0.0.1"', "ex_port"],
         stdin="hello chat\\n",
         nocheck="1",
     )
-    T13 = [(r"tcp::v4\(\), 13\)", "tcp::v4(), ex_port_number())")]
-    U13 = [(r"udp::v4\(\), 13\)", "udp::v4(), ex_port_number())")]
+    T13 = [(r"tcp::v4\(\), 13\)", "tcp::v4(), 0)")]
+    U13 = [(r"udp::v4\(\), 13\)", "udp::v4(), 0)")]
     DAYTIME = [(r'"daytime"', "ex_port")]
-    for s in ["tutorial/daytime2/server", "tutorial/daytime3/server"]:
-        g.add("cpp11/" + s, setup=FREE, serve=TCP_TIME, re=T13)
-    for s in ["tutorial/daytime5/server", "tutorial/daytime6/server"]:
-        g.add("cpp11/" + s, setup=FREE_UDP, serve=UDP_TIME, re=U13)
+    tcp_init = "acceptor_(io_context, tcp::endpoint(tcp::v4(), 0))\n  {"
+    udp_init = "socket_(io_context, udp::endpoint(udp::v4(), 0))\n  {"
+    g.add(
+        "cpp11/tutorial/daytime2/server",
+        setup=EPHEMERAL,
+        serve=TCP_TIME,
+        re=T13,
+        sub=ready_after(
+            "tcp::acceptor acceptor(io_context, tcp::endpoint(tcp::v4(), 0));"
+        ),
+    )
+    g.add(
+        "cpp11/tutorial/daytime3/server",
+        setup=EPHEMERAL,
+        serve=TCP_TIME,
+        re=T13,
+        sub=ready_after(tcp_init, "acceptor_"),
+    )
+    g.add(
+        "cpp11/tutorial/daytime5/server",
+        setup=EPHEMERAL,
+        serve=UDP_TIME,
+        re=U13,
+        sub=ready_after(
+            "udp::socket socket(io_context, udp::endpoint(udp::v4(), 0));", "socket"
+        ),
+    )
+    g.add(
+        "cpp11/tutorial/daytime6/server",
+        setup=EPHEMERAL,
+        serve=UDP_TIME,
+        re=U13,
+        sub=ready_after(udp_init, "socket_"),
+    )
+    # TCP and UDP get independent ephemeral ports. Publish both after both binds.
     g.add(
         "cpp11/tutorial/daytime7/server",
-        setup=FREE,
-        serve=TCP_TIME + " + " + UDP_TIME,
+        setup=EPHEMERAL,
+        serve=TCP_TIME + ' + ex_udp_exchange(ex_udp_port, "x", false)',
         re=T13 + U13,
+        sub=[
+            (
+                "tcp_server(boost::asio::io_context&",
+                "unsigned short port() { return acceptor_.local_endpoint().port(); }\n  tcp_server(boost::asio::io_context&",
+            ),
+            (
+                "udp_server(boost::asio::io_context&",
+                "unsigned short port() { return socket_.local_endpoint().port(); }\n  udp_server(boost::asio::io_context&",
+            ),
+            (
+                "udp_server server2(io_context);",
+                "udp_server server2(io_context);\n    ex_listening(server1.port(), server2.port());",
+            ),
+        ],
     )
-    g.add("cpp11/iostreams/daytime_server", setup=FREE, serve=TCP_TIME, re=T13)
+    g.add(
+        "cpp11/iostreams/daytime_server",
+        setup=EPHEMERAL,
+        serve=TCP_TIME,
+        re=T13,
+        sub=ready_after("tcp::acceptor acceptor(io_context, endpoint);"),
+    )
     srv = "cpp11/tutorial/daytime2/server"
     g.add(
         "cpp11/tutorial/daytime1/client",
         with_=[srv],
-        setup=FREE + " " + serve_main(ns(srv), []),
+        setup=EPHEMERAL + " " + serve_main(ns(srv), []),
         argv=['"127.0.0.1"'],
         re=DAYTIME,
         nocheck="1",
@@ -339,7 +424,7 @@ def net_cpp11():
     g.add(
         "cpp11/services/daytime_client",
         with_=[srv],
-        setup=FREE + " " + serve_main(ns(srv), []),
+        setup=EPHEMERAL + " " + serve_main(ns(srv), []),
         argv=['"127.0.0.1"'],
         re=DAYTIME,
         merge=["logger_service.cpp"],
@@ -352,7 +437,7 @@ def net_cpp11():
     g.add(
         "cpp11/tutorial/daytime4/client",
         with_=[srv],
-        setup=FREE_UDP + " " + serve_main(ns(srv), []),
+        setup=EPHEMERAL + " " + serve_main(ns(srv), []),
         argv=['"127.0.0.1"'],
         re=DAYTIME,
         nocheck="1",
@@ -360,7 +445,7 @@ def net_cpp11():
     g.add(
         "cpp11/futures/daytime_client",
         with_=[srv],
-        setup=FREE_UDP + " " + serve_main(ns(srv), []),
+        setup=EPHEMERAL + " " + serve_main(ns(srv), []),
         argv=['"127.0.0.1"'],
         re=DAYTIME,
         nocheck="1",
@@ -369,7 +454,7 @@ def net_cpp11():
     g.add(
         "cpp11/iostreams/daytime_client",
         with_=[srv],
-        setup=FREE + " " + serve_main(ns(srv), []),
+        setup=EPHEMERAL + " " + serve_main(ns(srv), []),
         argv=['"127.0.0.1"'],
         re=DAYTIME,
         nocheck="1",
@@ -378,7 +463,7 @@ def net_cpp11():
     g.add(
         "cpp11/timeouts/blocking_tcp_client",
         with_=[srv],
-        setup=FREE + " " + serve_main(ns(srv), ["p"]),
+        setup=EPHEMERAL + " " + serve_main(ns(srv), ["p"]),
         argv=['"127.0.0.1"', "ex_port", '"hello"'],
         nocheck="1",
     )  # prints the round-trip time
@@ -388,7 +473,7 @@ def net_cpp11():
     g.add(
         "cpp11/timeouts/blocking_token_tcp_client",
         with_=[srv],
-        setup=FREE + " " + serve_main(ns(srv), ["p"]),
+        setup=EPHEMERAL + " " + serve_main(ns(srv), ["p"]),
         argv=['"127.0.0.1"', "ex_port", '"hello"'],
         re=[
             (
@@ -472,16 +557,20 @@ def net_serialization():
     )
     g.add(
         "cpp11/serialization/server",
-        setup=FREE,
+        setup=EPHEMERAL,
         argv=P,
         serve=TCP_TIME,
+        sub=ready_after(
+            "boost::asio::ip::tcp::endpoint(boost::asio::ip::tcp::v4(), port))\n  {",
+            "acceptor_",
+        ),
         oracle=c.oracle_lib("boost_serialization"),
     )
     srv = "cpp11/serialization/server"
     g.add(
         "cpp11/serialization/client",
         with_=[srv],
-        setup=FREE + " " + serve_main(ns(srv), ["p"]),
+        setup=EPHEMERAL + " " + serve_main(ns(srv), ["p"]),
         argv=['"127.0.0.1"', "ex_port"],
         oracle=c.oracle_lib("boost_serialization"),
     )
@@ -509,31 +598,39 @@ def net_http():
     DOC = "static const std::string ex_root = ex_doc_root();"
     g.add(
         "cpp11/http/server/main",
-        setup=FREE + " " + DOC,
+        setup=EPHEMERAL + " " + DOC,
         argv=['"127.0.0.1"', "ex_port", "ex_root"],
         serve=HTTP_GET,
+        sub=ready_after("acceptor_.listen();", "acceptor_", 2),
         merge=SRC,
     )
     g.add(
         "cpp11/http/server2/main",
-        setup=FREE + " " + DOC,
+        setup=EPHEMERAL + " " + DOC,
         argv=['"127.0.0.1"', "ex_port", '"2"', "ex_root"],
         serve=HTTP_GET,
+        sub=ready_after("acceptor_.listen();", "acceptor_", 2),
         merge=[s for s in SRC if s != "connection_manager.cpp"]
         + ["io_context_pool.cpp"],
     )
     g.add(
         "cpp11/http/server3/main",
-        setup=FREE + " " + DOC,
+        setup=EPHEMERAL + " " + DOC,
         argv=['"127.0.0.1"', "ex_port", '"2"', "ex_root"],
         serve=HTTP_GET,
+        sub=ready_after("acceptor_.listen();", "acceptor_", 2),
         merge=[s for s in SRC if s != "connection_manager.cpp"],
     )
     g.add(
         "cpp11/http/server4/main",
-        setup=FREE + " " + DOC,
+        setup=EPHEMERAL + " " + DOC,
         argv=['"127.0.0.1"', "ex_port", "ex_root"],
         serve=HTTP_GET,
+        sub=ready_after(
+            "acceptor_.reset(new tcp::acceptor(io_context, endpoint));",
+            "(*acceptor_)",
+            2,
+        ),
         merge=[
             "file_handler.cpp",
             "mime_types.cpp",
@@ -553,7 +650,7 @@ def net_http():
         g.add(
             client,
             with_=[srv],
-            setup=FREE
+            setup=EPHEMERAL
             + " "
             + DOC
             + " "
@@ -573,7 +670,7 @@ def net_cpp14_cpp20():
         ),
     )
     echo_family(g, "cpp14")
-    P55 = [(r"\b55555\b", "ex_port_number()")]
+    P55 = [(r"\b55555\b", "0")]
     for v in ["cpp17/coroutines_ts", "cpp20/coroutines"]:
         for s in [
             "echo_server",
@@ -586,32 +683,44 @@ def net_cpp14_cpp20():
             if v.startswith("cpp20")
             else []
         ):
-            g.add(v + "/" + s, setup=FREE, serve=ECHO, re=P55)
+            g.add(
+                v + "/" + s,
+                setup=EPHEMERAL,
+                serve=ECHO,
+                re=P55,
+                sub=ready_after("acceptor(executor, {tcp::v4(), 0});", indent=2),
+            )
         g.add(
             v + "/chat_server",
-            setup=FREE,
+            setup=EPHEMERAL,
             argv=P,
             serve='ex_tcp_exchange(ex_port, "hello\\n", 6)',
+            sub=ready_after(
+                "awaitable<void> listener(tcp::acceptor acceptor)\n{", indent=2
+            ),
         )
     for s in ["timeout_cancel_after", "timeout_watchdog"]:
         g.add(
             "cpp20/coroutines/" + s,
-            setup=FREE,
+            setup=EPHEMERAL,
             serve=ECHO,
-            re=[(r"\b54321\b", "ex_port_number()")],
+            re=[(r"\b54321\b", "0")],
+            sub=ready_after("acceptor(ctx, {tcp::v4(), 0});", indent=2),
         )
     for s in ["mutual_exclusion_1", "mutual_exclusion_2"]:
         g.add(
             "cpp20/channels/" + s,
-            setup=FREE,
+            setup=EPHEMERAL,
             argv=['"127.0.0.1"', "ex_port"],
+            sub=ready_after("tcp::acceptor acceptor(ctx, listen_endpoint);"),
             serve='ex_tcp_exchange(ex_port, "hi\\n", 9)',
         )
     g.add(
         "cpp20/channels/throttling_proxy",
-        setup=FREE + " static const std::string ex_up = ex_harness_echo();",
+        setup=EPHEMERAL + " static const std::string ex_up = ex_harness_echo();",
         argv=['"127.0.0.1"', "ex_port", '"127.0.0.1"', "ex_up"],
         serve=ECHO,
+        sub=ready_after("tcp::acceptor acceptor(ctx, listen_endpoint);"),
     )
     return g.run()
 

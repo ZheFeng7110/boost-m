@@ -12,10 +12,9 @@ status: active
 
 ## 0. 结论
 
-第二轮评审有八条 [nit]。六条在本轮修复，对应的评审线程已标为已解决；另外两条（`ex_free_port`
-的端口竞争、看门狗线程在静态析构期间访问静态对象）按作者回复暂缓：
-[#7](https://github.com/mcpplibs/boost-m/issues/7) 打算用 mtest 取代这套 asio 测试辅助代码，上游
-mtest 已适配 doctest，到时这两处随之消失。[重要] 级的 cobalt `main` 一条见 §5。
+第二轮评审有八条 [nit]。其中六条在 PR #5 中修复。其余两条当时按作者回复暂缓，
+随后在 [PR #8](https://github.com/mcpplibs/boost-m/pull/8) 中分别处理，见 §4。
+[重要] 级的 cobalt `main` 一条见 §5。
 
 改动最大的是 `tools/ci/test_coverage.py check`：`coverage.toml` 中每个 `case` 不再用正则在源文件里
 找，而是与**构建出的测试程序**列出的用例比对（§2）。CI 首轮运行即发现解析器的一处错误（§3），
@@ -112,9 +111,15 @@ tests/test/included/doc_reference.cpp lists no test case 'decorator_description'
 这次失败说明新检查确实在核对真实程序，而不是在源文件里匹配文本：正则版本恰好能找到
 `decorator_description`，它的问题是 §2.2 列出的那些假阳性。
 
-## 4. 未做的事
+## 4. 后续处理
 
-- `ex_free_port` 端口竞争与看门狗线程：见 §0，随 #7 处理。
+- [看门狗线程](https://github.com/mcpplibs/boost-m/pull/5#discussion_r4642873886)随
+  [mtest 适配器](2026-11-21-mtest-doctest-adapter-design.md)接入而删除，退出时不再访问静态对象。
+- [端口竞争](https://github.com/mcpplibs/boost-m/pull/5#discussion_r4642873897)在回环测试辅助代码中单独修复。
+  Asio、Beast 和 Cobalt 示例由服务端直接绑定端口 0，TCP 开始监听或 UDP 完成绑定后，
+  通过 `ex_listening` 把实际端口传给测试线程。这样既避免释放端口再绑定，也不必用一次额外
+  的 TCP 连接探测服务是否就绪。`daytime7` 分别传回 TCP 和 UDP 端口。Asio 组合操作示例
+  为每个监听套接字启动自己的客户端。MQTT5 重连测试先绑定，延迟监听，始终持有同一套接字。
 - 其他平台不跑 listing 核对：用例集合与平台无关，平台特有的跳过通过 `coverage.toml` 的
   `excluded` 表达，不需要逐平台核对。
 

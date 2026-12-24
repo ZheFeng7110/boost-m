@@ -175,8 +175,7 @@ def oracle(src, extra_args, stdin_text=None, timeout=60, text=None, main_call=No
             ]
             return None, "oracle compile failed: " + (errs[0][-220:] if errs else "?")
         outs = []
-        tries = 0
-        while len(outs) < 2:
+        for _ in range(2):
             try:
                 # bytes, not text mode: the output keeps its \r\n
                 p = subprocess.run(
@@ -190,10 +189,6 @@ def oracle(src, extra_args, stdin_text=None, timeout=60, text=None, main_call=No
             except subprocess.TimeoutExpired:
                 return None, "oracle timeout"
             text_out = p.stdout.decode("utf-8", errors="replace")
-            # a free port taken by another process between probe and bind: run again
-            if "Address already in use" in text_out and tries < 5:
-                tries += 1
-                continue
             outs.append((p.returncode, text_out))
         if outs[0] != outs[1]:
             return outs[0], "nondeterministic output"

@@ -84,20 +84,15 @@ struct not_an_authenticator {
 };
 }  // namespace user
 
-namespace {
-std::uint16_t port_of(const std::string& p) { return static_cast<std::uint16_t>(std::stoi(p)); }
-}
-
 TEST_CASE("custom: stream layer") {
     static_assert(mqtt5::detail::has_next_layer<user::counting_stream>);
     static_assert(std::is_same_v<mqtt5::detail::lowest_layer_type<user::counting_stream>, asio::ip::tcp::socket>);
     static_assert(!mqtt5::detail::has_tls_layer<user::counting_stream>);
-    auto port = ex_free_port();
-    ex_mqtt_broker(port);
+    auto port = ex_mqtt_broker();
     user::bytes_read = user::bytes_written = user::shutdowns = 0;
     asio::io_context ioc;
     mqtt5::mqtt_client<user::counting_stream> client(ioc);
-    client.brokers("127.0.0.1", port_of(port)).async_run(asio::detached);
+    client.brokers("127.0.0.1", port).async_run(asio::detached);
     error_code result = asio::error::would_block;
     client.async_publish<mqtt5::qos_e::at_least_once>(
         "user/stream", "through the user layer", mqtt5::retain_e::no, mqtt5::publish_props{},
@@ -117,12 +112,11 @@ TEST_CASE("custom: logger") {
     static_assert(mqtt5::has_at_resolve<user::recording_logger>);
     static_assert(!mqtt5::has_at_connack<user::silent_logger>);
     static_assert(!mqtt5::has_at_transport_error<user::recording_logger>);
-    auto port = ex_free_port();
-    ex_mqtt_broker(port);
+    auto port = ex_mqtt_broker();
     asio::io_context ioc;
     user::recording_logger logger;
     mqtt5::mqtt_client<asio::ip::tcp::socket, std::monostate, user::recording_logger> client(ioc, {}, logger);
-    client.brokers("127.0.0.1", port_of(port)).async_run(asio::detached);
+    client.brokers("127.0.0.1", port).async_run(asio::detached);
     client.async_publish<mqtt5::qos_e::at_most_once>("user/log", "x", mqtt5::retain_e::no, mqtt5::publish_props{},
                                                     [&](error_code) { client.async_disconnect(asio::detached); });
     ioc.run();
@@ -135,12 +129,11 @@ TEST_CASE("custom: logger") {
 TEST_CASE("custom: authenticator") {
     static_assert(mqtt5::detail::is_authenticator<user::recording_authenticator>);
     static_assert(!mqtt5::detail::is_authenticator<user::not_an_authenticator>);
-    auto port = ex_free_port();
-    ex_mqtt_broker(port);
+    auto port = ex_mqtt_broker();
     asio::io_context ioc;
     user::recording_authenticator auth;
     mqtt5::mqtt_client<asio::ip::tcp::socket> client(ioc);
-    client.brokers("127.0.0.1", port_of(port)).authenticator(auth).async_run(asio::detached);
+    client.brokers("127.0.0.1", port).authenticator(auth).async_run(asio::detached);
     error_code result = asio::error::would_block;
     client.async_publish<mqtt5::qos_e::at_least_once>(
         "user/auth", "authenticated", mqtt5::retain_e::no, mqtt5::publish_props{},

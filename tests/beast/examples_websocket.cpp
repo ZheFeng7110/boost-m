@@ -51,76 +51,40 @@ inline int ex_puts(const char* s) {
     return 0;
 }
 
-// ---- loopback harness (boost-m tests): free ports, waiting for a listener,
-// and a background peer that drains or echoes, so server-side examples run in
-// one process. The fixed ports of the examples (55555, ...) are replaced by
-// ex_port_number(). ----
-// UDP servers cannot be probed: ex_free_udp_port() marks the case so the
-// harness waits briefly instead (and the UDP clients below retry).
-inline bool ex_udp = false;
-inline bool ex_local = false;  // ex_port is a local (UNIX domain) socket path
-inline bool ex_no_probe = false;  // the server accepts one connection only: do not probe it
-inline std::string ex_port;
-inline unsigned short ex_port_number() { return static_cast<unsigned short>(std::stoi(ex_port)); }
-inline std::string ex_free_port() {
-    ex_udp = ex_local = ex_no_probe = false;
-    boost::asio::io_context c;
-    boost::asio::ip::tcp::acceptor a(c, {boost::asio::ip::make_address("127.0.0.1"), 0});
-    return std::to_string(a.local_endpoint().port());
+// ---- loopback harness (boost-m tests) ----
+// Each IP server binds port 0 itself. Publish its actual port only once the
+// socket is listening (UDP: bound), without releasing it or consuming a
+// connection. The combined daytime server has a separate UDP socket.
+inline std::string ex_port, ex_udp_port;
+struct ex_bound_ports {
+    unsigned short port, udp;
+};
+inline thread_local std::promise<ex_bound_ports>* ex_ready = nullptr;
+inline void ex_listening(unsigned short port, unsigned short udp = 0) {
+    if (!ex_ready || !port)
+        throw std::logic_error("invalid loopback server port notification");
+    ex_ready->set_value({port, udp});
+    ex_ready = nullptr;
 }
 inline bool ex_try_connect(boost::asio::ip::tcp::socket& s, const std::string& port) {
     boost::system::error_code ec;
     s.connect({boost::asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(std::stoi(port))}, ec);
     return !ec;
 }
-// The probe connection stays open (a server would report it closing).
-inline void ex_wait_listening(const std::string& port) {
-    auto& c = *new boost::asio::io_context;
-    for (int i = 0; i < 500; ++i) {
-        auto* s = new boost::asio::ip::tcp::socket(c);
-        if (ex_try_connect(*s, port)) return;
-        delete s;
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-}
-// Connects `n` times (retrying while the example is not listening yet),
-// optionally sends `send`, and reads until the server closes. Failed connects
-// and resets before any data share one retry budget, each retry after a
-// pause, so a server that resets every connection cannot spin the peer.
-inline void ex_peer_async(std::string port, int n, std::string send = {}) {
-    std::thread([port, n, send] {
-        int tries = 0;
-        for (int k = 0; k < n; ++k) {
-            boost::asio::io_context c;
-            boost::asio::ip::tcp::socket s(c);
-            while (!ex_try_connect(s, port)) {
-                if (++tries > 300) return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                s = boost::asio::ip::tcp::socket(c);
-            }
-            boost::system::error_code ec;
-            if (!send.empty()) boost::asio::write(s, boost::asio::buffer(send), ec);
-            char buf[4096];
-            std::size_t got = 0;
-            while (!ec) got += s.read_some(boost::asio::buffer(buf), ec);
-            // reset before any data: the connection landed in the backlog of
-            // the previous server's acceptor as it closed; it does not count
-            if (got == 0 && ec == boost::asio::error::connection_reset) {
-                if (++tries > 300) return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                --k;
-            }
-        }
+// Each composed operation creates its own listener. Drain that exact
+// connection until the example closes it.
+inline void ex_peer_async(unsigned short port) {
+    // Connect before accept() so a failed connect fails the case directly.
+    static auto& c = *new boost::asio::io_context;
+    boost::asio::ip::tcp::socket peer(c);
+    peer.connect({boost::asio::ip::make_address("127.0.0.1"), port});
+    std::thread([s = std::move(peer)]() mutable {
+        boost::system::error_code ec;
+        char buf[4096];
+        while (!ec) s.read_some(boost::asio::buffer(buf), ec);
     }).detach();
 }
-inline std::string ex_free_udp_port() {
-    boost::asio::io_context c;
-    boost::asio::ip::udp::socket u(c, {boost::asio::ip::make_address("127.0.0.1"), 0});
-    ex_udp = true;
-    ex_local = false;
-    return std::to_string(u.local_endpoint().port());
-}
-// The probe stays open like the TCP one: on macOS a server's accept reports
+// The local probe stays open: on macOS a server's accept reports
 // a connection the peer already closed (EINVAL) and the beast servers stop.
 inline bool ex_try_connect_local(const std::string& path) {
 #if defined(BOOST_ASIO_HAS_LOCAL_SOCKETS)
@@ -136,18 +100,31 @@ inline bool ex_try_connect_local(const std::string& path) {
     return false;
 #endif
 }
-// Runs a server example in a detached thread (it serves until the process
-// exits) and waits until it accepts connections.
-inline void ex_serve_async(std::function<void()> server, std::string port) {
-    std::thread(std::move(server)).detach();
-    if (ex_udp || ex_no_probe) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    } else if (ex_local) {
+// A local socket uses a path. IP servers receive "0" as argv, then the
+// client gets the bound port via the server thread's one-shot promise.
+inline void ex_serve_async(std::function<void()> server, std::string& port) {
+    if (port != "0") {
+        std::thread(std::move(server)).detach();
         for (int i = 0; i < 500 && !ex_try_connect_local(port); ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    } else {
-        ex_wait_listening(port);
+        return;
     }
+    std::promise<ex_bound_ports> ready;
+    auto bound = ready.get_future();
+    std::thread([server = std::move(server), ready = std::move(ready)]() mutable {
+        ex_ready = &ready;
+        try {
+            server();
+        } catch (...) {
+            if (!ex_ready) throw;  // already serving
+            ready.set_exception(std::current_exception());
+        }
+    }).detach();
+    if (bound.wait_for(std::chrono::seconds(5)) != std::future_status::ready)
+        throw std::runtime_error("loopback server did not report its port");
+    auto ports = bound.get();  // broken promise if the server exited before binding
+    port = std::to_string(ports.port);
+    ex_udp_port = std::to_string(ports.udp);
 }
 // Calls a ported main with its own argv (kept alive: a server runs on).
 template <class F>
@@ -173,11 +150,7 @@ inline std::string ex_shape(const std::string& got, bool show) {
 inline int ex_tcp_exchange(const std::string& port, const std::string& send, std::size_t n, bool show = true) {
     auto& c = *new boost::asio::io_context;  // kept: see above
     auto& s = *new boost::asio::ip::tcp::socket(c);
-    for (int i = 0; !ex_try_connect(s, port); ++i) {  // (an unprobed server may not listen yet)
-        if (i == 300) { ex_out << "connect failed\n"; return 1; }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        s = boost::asio::ip::tcp::socket(c);
-    }
+    if (!ex_try_connect(s, port)) { ex_out << "connect failed\n"; return 1; }
     boost::system::error_code ec;
     if (!send.empty()) boost::asio::write(s, boost::asio::buffer(send), ec);
     std::string got;
@@ -241,8 +214,6 @@ inline std::string ex_temp_path(const std::string& name) {
     return p.string();
 }
 inline std::string ex_local_path(const std::string& name) {
-    ex_udp = false;
-    ex_local = true;
     return ex_temp_path(name);
 }
 // An HTTP document root holding index.html.
@@ -293,6 +264,18 @@ inline int ex_stdin_fd(const std::string& text) {
     w.close();
     return r.release();
 }
+#endif
+#if defined(DOCTEST_VERSION_MAJOR)  // (not in the oracle)
+#if defined(_MSC_VER)
+// clang on the MSVC ABI leaves the copy constructor out of the CatchableTypes it
+// emits for a throw that came from a named module, unless this TU checks a throw
+// of the type itself (clice-io/xclang#27, llvm/llvm-project#114075); the linker
+// may keep that copy, and the exception_ptr behind use_future then copies the
+// error bitwise and frees its message twice (0xC0000374). Never called.
+[[maybe_unused]] static void ex_msvc_catchable_types() {
+    throw boost::system::system_error(boost::system::error_code());
+}
+#endif
 #endif
 // ---- beast harness clients ----
 // HTTP/1.1 GET over TCP: prints the status line, the Content-Type and the
@@ -437,6 +420,7 @@ int example_main(int argc, char* argv[])
 
         // The acceptor receives incoming connections
         tcp::acceptor acceptor{ioc, {address, port}};
+        ex_listening(acceptor.local_endpoint().port());
         for(;;)
         {
             // This will receive the new connection
@@ -462,7 +446,7 @@ int example_main(int argc, char* argv[])
 TEST_CASE("example: websocket/server/sync/websocket_server_sync") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_argv_store.clear();
@@ -657,6 +641,7 @@ public:
             fail(ec, "listen");
             return;
         }
+        ex_listening(acceptor_.local_endpoint().port());
     }
 
     // Start accepting incoming connections
@@ -737,7 +722,7 @@ int example_main(int argc, char* argv[])
 TEST_CASE("example: websocket/server/async/websocket_server_async") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_args.push_back("1");
@@ -927,6 +912,7 @@ public:
             fail(ec, "listen");
             return;
         }
+        ex_listening(acceptor_.local_endpoint().port());
     }
 
     // Start accepting incoming connections
@@ -1013,7 +999,7 @@ int example_main(int argc, char* argv[])
 TEST_CASE("example: websocket/server/stackless/websocket_server_stackless") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_args.push_back("1");
@@ -1085,6 +1071,7 @@ do_listen(net::ip::tcp::endpoint endpoint)
 {
     auto executor = co_await net::this_coro::executor;
     auto acceptor = net::ip::tcp::acceptor{ executor, endpoint };
+    ex_listening(acceptor.local_endpoint().port());
 
     for(;;)
     {
@@ -1171,7 +1158,7 @@ int example_main(int, char*[])
 TEST_CASE("example: websocket/server/awaitable/websocket_server_awaitable") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_args.push_back("1");
@@ -1544,7 +1531,7 @@ int example_main(int argc, char** argv)
 TEST_CASE("example: websocket/client/sync/websocket_client_sync") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port(); ex_serve_async([p = ex_port] { (void)ex_call_main(&ex_websocket_server_sync_websocket_server_sync::example_main, std::vector<std::string>{"server", "127.0.0.1", p}); }, ex_port);
+    ex_port = "0"; ex_serve_async([p = ex_port] { (void)ex_call_main(&ex_websocket_server_sync_websocket_server_sync::example_main, std::vector<std::string>{"server", "127.0.0.1", p}); }, ex_port);
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_args.push_back("hello beast");
@@ -1766,7 +1753,7 @@ int example_main(int argc, char** argv)
 TEST_CASE("example: websocket/client/async/websocket_client_async") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port(); ex_serve_async([p = ex_port] { (void)ex_call_main(&ex_websocket_server_sync_websocket_server_sync::example_main, std::vector<std::string>{"server", "127.0.0.1", p}); }, ex_port);
+    ex_port = "0"; ex_serve_async([p = ex_port] { (void)ex_call_main(&ex_websocket_server_sync_websocket_server_sync::example_main, std::vector<std::string>{"server", "127.0.0.1", p}); }, ex_port);
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_args.push_back("hello beast");
@@ -1911,7 +1898,7 @@ int example_main(int, char*[])
 TEST_CASE("example: websocket/client/awaitable/websocket_client_awaitable") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port(); ex_serve_async([p = ex_port] { (void)ex_call_main(&ex_websocket_server_sync_websocket_server_sync::example_main, std::vector<std::string>{"server", "127.0.0.1", p}); }, ex_port);
+    ex_port = "0"; ex_serve_async([p = ex_port] { (void)ex_call_main(&ex_websocket_server_sync_websocket_server_sync::example_main, std::vector<std::string>{"server", "127.0.0.1", p}); }, ex_port);
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_args.push_back("hello beast");
@@ -2805,6 +2792,7 @@ listener(
         fail(ec, "listen");
         return;
     }
+    ex_listening(acceptor_.local_endpoint().port());
 }
 
 void
@@ -3046,7 +3034,7 @@ on_write(beast::error_code ec, std::size_t)
 TEST_CASE("example: websocket/server/chat-multi/main") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port(); static const std::string ex_root = ex_doc_root();
+    ex_port = "0"; static const std::string ex_root = ex_doc_root();
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_args.push_back(ex_root);
@@ -3568,6 +3556,7 @@ public:
             fail(ec, "listen");
             return;
         }
+        ex_listening(acceptor_.local_endpoint().port());
     }
 
     // Start accepting incoming connections
@@ -3679,7 +3668,7 @@ int example_main(int argc, char* argv[])
 TEST_CASE("example: advanced/server/advanced_server") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port(); static const std::string ex_root = ex_doc_root();
+    ex_port = "0"; static const std::string ex_root = ex_doc_root();
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_args.push_back(ex_root);
@@ -3689,9 +3678,7 @@ TEST_CASE("example: advanced/server/advanced_server") {
     ex_argv_store.push_back(nullptr);
     ex_argv = ex_argv_store.data();
     ex_argc = int(ex_args.size());
-    ex_serve_async([a = ex_args] { (void)ex_call_main(&example_main, a); }, ex_port);
-    int rc = ex_http_get(ex_port, "/index.html");
-    rc += ex_ws_exchange(ex_port, "hello beast");
+    int rc = (ex_serve_async([a = ex_args] { (void)ex_call_main(&example_main, a); }, ex_port), (ex_http_get(ex_port, "/index.html") + ex_ws_exchange(ex_port, "hello beast")));
     CHECK(rc == 0);
     CHECK(ex_out.str() == std::string_view(R"ex(received: 200 OK
 Content-Type: text/html
@@ -4058,6 +4045,7 @@ int example_main(int argc, char** argv)
     acceptor.set_option(net::socket_base::reuse_address(true));
     acceptor.bind(ep);
     acceptor.listen();
+    ex_listening(acceptor.local_endpoint().port());
     auto sock = acceptor.accept();
     beast::flat_buffer buffer;
     async_echo(sock, buffer, move_only_handler{});
@@ -4069,7 +4057,7 @@ int example_main(int argc, char** argv)
 TEST_CASE("example: echo-op/echo_op") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port(); ex_no_probe = true;
+    ex_port = "0";
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_argv_store.clear();

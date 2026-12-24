@@ -46,76 +46,40 @@ inline int ex_puts(const char* s) {
     return 0;
 }
 
-// ---- loopback harness (boost-m tests): free ports, waiting for a listener,
-// and a background peer that drains or echoes, so server-side examples run in
-// one process. The fixed ports of the examples (55555, ...) are replaced by
-// ex_port_number(). ----
-// UDP servers cannot be probed: ex_free_udp_port() marks the case so the
-// harness waits briefly instead (and the UDP clients below retry).
-inline bool ex_udp = false;
-inline bool ex_local = false;  // ex_port is a local (UNIX domain) socket path
-inline bool ex_no_probe = false;  // the server accepts one connection only: do not probe it
-inline std::string ex_port;
-inline unsigned short ex_port_number() { return static_cast<unsigned short>(std::stoi(ex_port)); }
-inline std::string ex_free_port() {
-    ex_udp = ex_local = ex_no_probe = false;
-    boost::asio::io_context c;
-    boost::asio::ip::tcp::acceptor a(c, {boost::asio::ip::make_address("127.0.0.1"), 0});
-    return std::to_string(a.local_endpoint().port());
+// ---- loopback harness (boost-m tests) ----
+// Each IP server binds port 0 itself. Publish its actual port only once the
+// socket is listening (UDP: bound), without releasing it or consuming a
+// connection. The combined daytime server has a separate UDP socket.
+inline std::string ex_port, ex_udp_port;
+struct ex_bound_ports {
+    unsigned short port, udp;
+};
+inline thread_local std::promise<ex_bound_ports>* ex_ready = nullptr;
+inline void ex_listening(unsigned short port, unsigned short udp = 0) {
+    if (!ex_ready || !port)
+        throw std::logic_error("invalid loopback server port notification");
+    ex_ready->set_value({port, udp});
+    ex_ready = nullptr;
 }
 inline bool ex_try_connect(boost::asio::ip::tcp::socket& s, const std::string& port) {
     boost::system::error_code ec;
     s.connect({boost::asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(std::stoi(port))}, ec);
     return !ec;
 }
-// The probe connection stays open (a server would report it closing).
-inline void ex_wait_listening(const std::string& port) {
-    auto& c = *new boost::asio::io_context;
-    for (int i = 0; i < 500; ++i) {
-        auto* s = new boost::asio::ip::tcp::socket(c);
-        if (ex_try_connect(*s, port)) return;
-        delete s;
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-}
-// Connects `n` times (retrying while the example is not listening yet),
-// optionally sends `send`, and reads until the server closes. Failed connects
-// and resets before any data share one retry budget, each retry after a
-// pause, so a server that resets every connection cannot spin the peer.
-inline void ex_peer_async(std::string port, int n, std::string send = {}) {
-    std::thread([port, n, send] {
-        int tries = 0;
-        for (int k = 0; k < n; ++k) {
-            boost::asio::io_context c;
-            boost::asio::ip::tcp::socket s(c);
-            while (!ex_try_connect(s, port)) {
-                if (++tries > 300) return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                s = boost::asio::ip::tcp::socket(c);
-            }
-            boost::system::error_code ec;
-            if (!send.empty()) boost::asio::write(s, boost::asio::buffer(send), ec);
-            char buf[4096];
-            std::size_t got = 0;
-            while (!ec) got += s.read_some(boost::asio::buffer(buf), ec);
-            // reset before any data: the connection landed in the backlog of
-            // the previous server's acceptor as it closed; it does not count
-            if (got == 0 && ec == boost::asio::error::connection_reset) {
-                if (++tries > 300) return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                --k;
-            }
-        }
+// Each composed operation creates its own listener. Drain that exact
+// connection until the example closes it.
+inline void ex_peer_async(unsigned short port) {
+    // Connect before accept() so a failed connect fails the case directly.
+    static auto& c = *new boost::asio::io_context;
+    boost::asio::ip::tcp::socket peer(c);
+    peer.connect({boost::asio::ip::make_address("127.0.0.1"), port});
+    std::thread([s = std::move(peer)]() mutable {
+        boost::system::error_code ec;
+        char buf[4096];
+        while (!ec) s.read_some(boost::asio::buffer(buf), ec);
     }).detach();
 }
-inline std::string ex_free_udp_port() {
-    boost::asio::io_context c;
-    boost::asio::ip::udp::socket u(c, {boost::asio::ip::make_address("127.0.0.1"), 0});
-    ex_udp = true;
-    ex_local = false;
-    return std::to_string(u.local_endpoint().port());
-}
-// The probe stays open like the TCP one: on macOS a server's accept reports
+// The local probe stays open: on macOS a server's accept reports
 // a connection the peer already closed (EINVAL) and the beast servers stop.
 inline bool ex_try_connect_local(const std::string& path) {
 #if defined(BOOST_ASIO_HAS_LOCAL_SOCKETS)
@@ -131,18 +95,31 @@ inline bool ex_try_connect_local(const std::string& path) {
     return false;
 #endif
 }
-// Runs a server example in a detached thread (it serves until the process
-// exits) and waits until it accepts connections.
-inline void ex_serve_async(std::function<void()> server, std::string port) {
-    std::thread(std::move(server)).detach();
-    if (ex_udp || ex_no_probe) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    } else if (ex_local) {
+// A local socket uses a path. IP servers receive "0" as argv, then the
+// client gets the bound port via the server thread's one-shot promise.
+inline void ex_serve_async(std::function<void()> server, std::string& port) {
+    if (port != "0") {
+        std::thread(std::move(server)).detach();
         for (int i = 0; i < 500 && !ex_try_connect_local(port); ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    } else {
-        ex_wait_listening(port);
+        return;
     }
+    std::promise<ex_bound_ports> ready;
+    auto bound = ready.get_future();
+    std::thread([server = std::move(server), ready = std::move(ready)]() mutable {
+        ex_ready = &ready;
+        try {
+            server();
+        } catch (...) {
+            if (!ex_ready) throw;  // already serving
+            ready.set_exception(std::current_exception());
+        }
+    }).detach();
+    if (bound.wait_for(std::chrono::seconds(5)) != std::future_status::ready)
+        throw std::runtime_error("loopback server did not report its port");
+    auto ports = bound.get();  // broken promise if the server exited before binding
+    port = std::to_string(ports.port);
+    ex_udp_port = std::to_string(ports.udp);
 }
 // Calls a ported main with its own argv (kept alive: a server runs on).
 template <class F>
@@ -168,11 +145,7 @@ inline std::string ex_shape(const std::string& got, bool show) {
 inline int ex_tcp_exchange(const std::string& port, const std::string& send, std::size_t n, bool show = true) {
     auto& c = *new boost::asio::io_context;  // kept: see above
     auto& s = *new boost::asio::ip::tcp::socket(c);
-    for (int i = 0; !ex_try_connect(s, port); ++i) {  // (an unprobed server may not listen yet)
-        if (i == 300) { ex_out << "connect failed\n"; return 1; }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        s = boost::asio::ip::tcp::socket(c);
-    }
+    if (!ex_try_connect(s, port)) { ex_out << "connect failed\n"; return 1; }
     boost::system::error_code ec;
     if (!send.empty()) boost::asio::write(s, boost::asio::buffer(send), ec);
     std::string got;
@@ -236,8 +209,6 @@ inline std::string ex_temp_path(const std::string& name) {
     return p.string();
 }
 inline std::string ex_local_path(const std::string& name) {
-    ex_udp = false;
-    ex_local = true;
     return ex_temp_path(name);
 }
 // An HTTP document root holding index.html.
@@ -360,6 +331,7 @@ public:
       socket_(io_context)
   {
     do_accept();
+    ex_listening(acceptor_.local_endpoint().port());
   }
 
 private:
@@ -409,7 +381,7 @@ int example_main(int argc, char* argv[])
 TEST_CASE("example: cpp14/echo/async_tcp_echo_server") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_args.push_back(ex_port);
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
@@ -455,6 +427,7 @@ void session(tcp::socket sock)
 void server(boost::asio::io_context& io_context, unsigned short port)
 {
   tcp::acceptor a(io_context, tcp::endpoint(tcp::v4(), port));
+  ex_listening(a.local_endpoint().port());
   for (;;)
   {
     tcp::socket sock(io_context);
@@ -489,7 +462,7 @@ int example_main(int argc, char* argv[])
 TEST_CASE("example: cpp14/echo/blocking_tcp_echo_server") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_args.push_back(ex_port);
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
@@ -512,6 +485,7 @@ public:
   server(boost::asio::io_context& io_context, short port)
     : socket_(io_context, udp::endpoint(udp::v4(), port))
   {
+    ex_listening(socket_.local_endpoint().port());
     do_receive();
   }
 
@@ -577,7 +551,7 @@ int example_main(int argc, char* argv[])
 TEST_CASE("example: cpp14/echo/async_udp_echo_server") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_udp_port();
+    ex_port = "0";
     ex_args.push_back(ex_port);
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
@@ -599,6 +573,7 @@ enum { max_length = 1024 };
 void server(boost::asio::io_context& io_context, unsigned short port)
 {
   udp::socket sock(io_context, udp::endpoint(udp::v4(), port));
+  ex_listening(sock.local_endpoint().port());
   for (;;)
   {
     char data[max_length];
@@ -635,7 +610,7 @@ int example_main(int argc, char* argv[])
 TEST_CASE("example: cpp14/echo/blocking_udp_echo_server") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_udp_port();
+    ex_port = "0";
     ex_args.push_back(ex_port);
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
@@ -698,7 +673,7 @@ TEST_CASE("example: cpp14/echo/blocking_tcp_echo_client") {
     ex_in.str(R"ex(hello world
 )ex");  // the program's stdin
     ex_args = {"example"};
-    ex_port = ex_free_port(); ex_serve_async([p = ex_port] { (void)ex_call_main(&ex_cpp14_echo_blocking_tcp_echo_server::example_main, std::vector<std::string>{"server", p}); }, ex_port);
+    ex_port = "0"; ex_serve_async([p = ex_port] { (void)ex_call_main(&ex_cpp14_echo_blocking_tcp_echo_server::example_main, std::vector<std::string>{"server", p}); }, ex_port);
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_argv_store.clear();
@@ -766,7 +741,7 @@ TEST_CASE("example: cpp14/echo/blocking_udp_echo_client") {
     ex_in.str(R"ex(hello world
 )ex");  // the program's stdin
     ex_args = {"example"};
-    ex_port = ex_free_udp_port(); ex_serve_async([p = ex_port] { (void)ex_call_main(&ex_cpp14_echo_blocking_udp_echo_server::example_main, std::vector<std::string>{"server", p}); }, ex_port);
+    ex_port = "0"; ex_serve_async([p = ex_port] { (void)ex_call_main(&ex_cpp14_echo_blocking_udp_echo_server::example_main, std::vector<std::string>{"server", p}); }, ex_port);
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_argv_store.clear();
@@ -815,7 +790,8 @@ awaitable<void> echo(tcp::socket socket)
 awaitable<void> listener()
 {
   auto executor = co_await this_coro::executor;
-  tcp::acceptor acceptor(executor, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(executor, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   for (;;)
   {
     tcp::socket socket = co_await acceptor.async_accept(use_awaitable);
@@ -846,7 +822,7 @@ int example_main()
 TEST_CASE("example: cpp17/coroutines_ts/echo_server") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -886,7 +862,8 @@ awaitable<void> echo(tcp_socket socket)
 awaitable<void> listener()
 {
   auto executor = co_await this_coro::executor;
-  tcp_acceptor acceptor(executor, {tcp::v4(), ex_port_number()});
+  tcp_acceptor acceptor(executor, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   for (;;)
   {
     if (auto [e, socket] = co_await acceptor.async_accept(); socket.is_open())
@@ -917,7 +894,7 @@ int example_main()
 TEST_CASE("example: cpp17/coroutines_ts/echo_server_with_as_single_default") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -957,7 +934,8 @@ awaitable<void> echo(tcp_socket socket)
 awaitable<void> listener()
 {
   auto executor = co_await this_coro::executor;
-  tcp_acceptor acceptor(executor, {tcp::v4(), ex_port_number()});
+  tcp_acceptor acceptor(executor, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   for (;;)
   {
     if (auto [e, socket] = co_await acceptor.async_accept(); socket.is_open())
@@ -988,7 +966,7 @@ int example_main()
 TEST_CASE("example: cpp17/coroutines_ts/echo_server_with_as_tuple_default") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -1031,7 +1009,8 @@ awaitable<void> echo(tcp_socket socket)
 awaitable<void> listener()
 {
   auto executor = co_await this_coro::executor;
-  tcp_acceptor acceptor(executor, {tcp::v4(), ex_port_number()});
+  tcp_acceptor acceptor(executor, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   for (;;)
   {
     auto socket = co_await acceptor.async_accept();
@@ -1062,7 +1041,7 @@ int example_main()
 TEST_CASE("example: cpp17/coroutines_ts/echo_server_with_default") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -1112,7 +1091,8 @@ awaitable<void> echo(tcp::socket socket)
 awaitable<void> listener()
 {
   auto executor = co_await this_coro::executor;
-  tcp::acceptor acceptor(executor, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(executor, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   for (;;)
   {
     tcp::socket socket = co_await acceptor.async_accept(use_awaitable);
@@ -1143,7 +1123,7 @@ int example_main()
 TEST_CASE("example: cpp17/coroutines_ts/refactored_echo_server") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -1304,6 +1284,7 @@ private:
 
 awaitable<void> listener(tcp::acceptor acceptor)
 {
+  ex_listening(acceptor.local_endpoint().port());
   chat_room room;
 
   for (;;)
@@ -1354,7 +1335,7 @@ int example_main(int argc, char* argv[])
 TEST_CASE("example: cpp17/coroutines_ts/chat_server") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_args.push_back(ex_port);
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
@@ -1402,7 +1383,8 @@ awaitable<void> echo(tcp::socket socket)
 awaitable<void> listener()
 {
   auto executor = co_await this_coro::executor;
-  tcp::acceptor acceptor(executor, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(executor, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   for (;;)
   {
     tcp::socket socket = co_await acceptor.async_accept(use_awaitable);
@@ -1433,7 +1415,7 @@ int example_main()
 TEST_CASE("example: cpp20/coroutines/echo_server") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -1473,7 +1455,8 @@ awaitable<void> echo(tcp_socket socket)
 awaitable<void> listener()
 {
   auto executor = co_await this_coro::executor;
-  tcp_acceptor acceptor(executor, {tcp::v4(), ex_port_number()});
+  tcp_acceptor acceptor(executor, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   for (;;)
   {
     if (auto [e, socket] = co_await acceptor.async_accept(); socket.is_open())
@@ -1504,7 +1487,7 @@ int example_main()
 TEST_CASE("example: cpp20/coroutines/echo_server_with_as_single_default") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -1544,7 +1527,8 @@ awaitable<void> echo(tcp_socket socket)
 awaitable<void> listener()
 {
   auto executor = co_await this_coro::executor;
-  tcp_acceptor acceptor(executor, {tcp::v4(), ex_port_number()});
+  tcp_acceptor acceptor(executor, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   for (;;)
   {
     if (auto [e, socket] = co_await acceptor.async_accept(); socket.is_open())
@@ -1575,7 +1559,7 @@ int example_main()
 TEST_CASE("example: cpp20/coroutines/echo_server_with_as_tuple_default") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -1618,7 +1602,8 @@ awaitable<void> echo(tcp_socket socket)
 awaitable<void> listener()
 {
   auto executor = co_await this_coro::executor;
-  tcp_acceptor acceptor(executor, {tcp::v4(), ex_port_number()});
+  tcp_acceptor acceptor(executor, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   for (;;)
   {
     auto socket = co_await acceptor.async_accept();
@@ -1649,7 +1634,7 @@ int example_main()
 TEST_CASE("example: cpp20/coroutines/echo_server_with_default") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -1699,7 +1684,8 @@ awaitable<void> echo(tcp::socket socket)
 awaitable<void> listener()
 {
   auto executor = co_await this_coro::executor;
-  tcp::acceptor acceptor(executor, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(executor, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   for (;;)
   {
     tcp::socket socket = co_await acceptor.async_accept(use_awaitable);
@@ -1730,7 +1716,7 @@ int example_main()
 TEST_CASE("example: cpp20/coroutines/refactored_echo_server") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -1771,7 +1757,8 @@ awaitable<void> echo(tcp::socket socket)
 awaitable<void> listener()
 {
   auto executor = co_await this_coro::executor;
-  tcp::acceptor acceptor(executor, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(executor, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   for (;;)
   {
     tcp::socket socket = co_await acceptor.async_accept(deferred);
@@ -1802,7 +1789,7 @@ int example_main()
 TEST_CASE("example: cpp20/coroutines/echo_server_with_deferred") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -1842,7 +1829,8 @@ awaitable<void> echo(tcp::socket socket)
 awaitable<void> listener()
 {
   auto executor = co_await this_coro::executor;
-  tcp::acceptor acceptor(executor, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(executor, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   for (;;)
   {
     tcp::socket socket = co_await acceptor.async_accept();
@@ -1873,7 +1861,7 @@ int example_main()
 TEST_CASE("example: cpp20/coroutines/echo_server_with_deferred_default") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -2034,6 +2022,7 @@ private:
 
 awaitable<void> listener(tcp::acceptor acceptor)
 {
+  ex_listening(acceptor.local_endpoint().port());
   chat_room room;
 
   for (;;)
@@ -2084,7 +2073,7 @@ int example_main(int argc, char* argv[])
 TEST_CASE("example: cpp20/coroutines/chat_server") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_args.push_back(ex_port);
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
@@ -2128,7 +2117,8 @@ awaitable<void> listen(tcp::acceptor& acceptor)
 int example_main()
 {
   io_context ctx;
-  tcp::acceptor acceptor(ctx, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(ctx, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   co_spawn(ctx, listen(acceptor), detached);
   ctx.run();
     return 0;  // main's implicit return
@@ -2137,7 +2127,7 @@ int example_main()
 TEST_CASE("example: cpp20/coroutines/timeout_cancel_after") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -2200,7 +2190,8 @@ awaitable<void> listen(tcp::acceptor& acceptor)
 int example_main()
 {
   io_context ctx;
-  tcp::acceptor acceptor(ctx, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(ctx, {tcp::v4(), 0});
+  ex_listening(acceptor.local_endpoint().port());
   co_spawn(ctx, listen(acceptor), detached);
   ctx.run();
     return 0;  // main's implicit return
@@ -2209,7 +2200,7 @@ int example_main()
 TEST_CASE("example: cpp20/coroutines/timeout_watchdog") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_argv_store.clear();
     for (auto& a : ex_args) ex_argv_store.push_back(a.data());
     ex_argv_store.push_back(nullptr);
@@ -2381,6 +2372,7 @@ int example_main(int argc, char* argv[])
           tcp::resolver::passive).begin();
 
     tcp::acceptor acceptor(ctx, listen_endpoint);
+    ex_listening(acceptor.local_endpoint().port());
     co_spawn(ctx, listen(acceptor), detached);
     ctx.run();
   }
@@ -2394,7 +2386,7 @@ int example_main(int argc, char* argv[])
 TEST_CASE("example: cpp20/channels/mutual_exclusion_1") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_argv_store.clear();
@@ -2579,6 +2571,7 @@ int example_main(int argc, char* argv[])
           tcp::resolver::passive).begin();
 
     tcp::acceptor acceptor(ctx, listen_endpoint);
+    ex_listening(acceptor.local_endpoint().port());
     co_spawn(ctx, listen(acceptor), detached);
     ctx.run();
   }
@@ -2592,7 +2585,7 @@ int example_main(int argc, char* argv[])
 TEST_CASE("example: cpp20/channels/mutual_exclusion_2") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port();
+    ex_port = "0";
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_argv_store.clear();
@@ -2718,6 +2711,7 @@ int example_main(int argc, char* argv[])
       *tcp::resolver(ctx).resolve(argv[3], argv[4]).begin();
 
     tcp::acceptor acceptor(ctx, listen_endpoint);
+    ex_listening(acceptor.local_endpoint().port());
     co_spawn(ctx, listen(acceptor, target_endpoint), detached);
     ctx.run();
   }
@@ -2731,7 +2725,7 @@ int example_main(int argc, char* argv[])
 TEST_CASE("example: cpp20/channels/throttling_proxy") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
     ex_args = {"example"};
-    ex_port = ex_free_port(); static const std::string ex_up = ex_harness_echo();
+    ex_port = "0"; static const std::string ex_up = ex_harness_echo();
     ex_args.push_back("127.0.0.1");
     ex_args.push_back(ex_port);
     ex_args.push_back("127.0.0.1");

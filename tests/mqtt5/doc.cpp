@@ -12,22 +12,16 @@ import mcpplibs.mwrap.boost.mqtt5;
 #include "broker.hpp"
 
 namespace {
-std::string broker() {
-    auto port = ex_free_port();
-    ex_mqtt_broker(port);
-    return port;
-}
-std::uint16_t port_of(const std::string& p) { return static_cast<std::uint16_t>(std::stoi(p)); }
 // The text of no error is the C library's; the pages print ec.message().
 std::string msg(boost::mqtt5::error_code ec) { return ec ? ec.message() : "Success"; }
 }  // namespace
 
 TEST_CASE("doc: intro") {
-    auto port = broker();
+    auto port = ex_mqtt_broker();
     std::string out;
     boost::asio::io_context ioc;
     boost::mqtt5::mqtt_client<boost::asio::ip::tcp::socket> c(ioc);
-    c.brokers("127.0.0.1", port_of(port))
+    c.brokers("127.0.0.1", port)
         .credentials("<your-client-id>", "<client-username>", "<client-pwd>")
         .async_run(boost::asio::detached);
     c.async_publish<boost::mqtt5::qos_e::at_most_once>(
@@ -53,10 +47,19 @@ TEST_CASE("doc: transport_protocol") {
 TEST_CASE("doc: auto_reconnect") {
     // The client is started before the broker listens: the publish is buffered
     // and sent after the reconnect, and its handler runs once, with the PUBACK.
-    auto port = ex_free_port();
+    auto listener = std::make_shared<ex_mqtt_listener>();
+    auto port = listener->port();
     boost::asio::io_context ioc;
+    // A competing server cannot take the port during the delay before listen().
+    {
+        using tcp = boost::asio::ip::tcp;
+        tcp::acceptor other(ioc, tcp::v4());
+        boost::system::error_code ec;
+        other.bind({boost::asio::ip::make_address("127.0.0.1"), port}, ec);
+        REQUIRE(ec == boost::asio::error::address_in_use);
+    }
     boost::mqtt5::mqtt_client<boost::asio::ip::tcp::socket> client(ioc);
-    client.brokers("127.0.0.1", port_of(port)).async_run(boost::asio::detached);
+    client.brokers("127.0.0.1", port).async_run(boost::asio::detached);
     int calls = 0;
     boost::mqtt5::reason_code result;
     client.async_publish<boost::mqtt5::qos_e::at_least_once>(
@@ -68,20 +71,23 @@ TEST_CASE("doc: auto_reconnect") {
             client.async_disconnect(boost::asio::detached);
         });
     boost::asio::steady_timer later(ioc, std::chrono::milliseconds(300));
-    later.async_wait([&](boost::mqtt5::error_code) { ex_mqtt_broker(port); });
+    later.async_wait([&](boost::mqtt5::error_code) {
+        auto bound = ex_mqtt_broker(false, {}, listener);
+        CHECK(bound == port);
+    });
     ioc.run();
     CHECK(calls == 1);
     CHECK_FALSE(result);  // success
 }
 
 TEST_CASE("doc: disconnecting_the_client") {
-    auto port = broker();
+    auto port = ex_mqtt_broker();
     std::string out;
     // async_disconnect right after the publish: the publish may not be sent
     {
         boost::asio::io_context ioc;
         boost::mqtt5::mqtt_client<boost::asio::ip::tcp::socket> client(ioc);
-        client.brokers("127.0.0.1", port_of(port)).async_run(boost::asio::detached);
+        client.brokers("127.0.0.1", port).async_run(boost::asio::detached);
         client.async_publish<boost::mqtt5::qos_e::at_most_once>(
             "<topic>", "Hello world!", boost::mqtt5::retain_e::no, boost::mqtt5::publish_props{},
             [&out](boost::mqtt5::error_code ec) { out += (ec ? "aborted" : "sent") + std::string("\n"); });
@@ -94,7 +100,7 @@ TEST_CASE("doc: disconnecting_the_client") {
     {
         boost::asio::io_context ioc;
         boost::mqtt5::mqtt_client<boost::asio::ip::tcp::socket> client(ioc);
-        client.brokers("127.0.0.1", port_of(port)).async_run(boost::asio::detached);
+        client.brokers("127.0.0.1", port).async_run(boost::asio::detached);
         client.async_publish<boost::mqtt5::qos_e::at_most_once>(
             "<topic>", "Hello world!", boost::mqtt5::retain_e::no, boost::mqtt5::publish_props{},
             [&client, &out](boost::mqtt5::error_code ec) {
@@ -107,10 +113,10 @@ TEST_CASE("doc: disconnecting_the_client") {
 }
 
 TEST_CASE("doc: reusing_the_client") {
-    auto port = broker();
+    auto port = ex_mqtt_broker();
     boost::asio::io_context ioc;
     boost::mqtt5::mqtt_client<boost::asio::ip::tcp::socket> client(ioc);
-    client.brokers("127.0.0.1", port_of(port)).async_run(boost::asio::detached);
+    client.brokers("127.0.0.1", port).async_run(boost::asio::detached);
     client.async_disconnect(boost::asio::detached);
     // reconfigured and restarted
     client.connect_property(boost::mqtt5::prop::session_expiry_interval, 120)
@@ -129,10 +135,11 @@ TEST_CASE("doc: reusing_the_client") {
 
 TEST_CASE("doc: per_op_cancellation") {
     // No broker: the publish waits, and the terminal cancellation completes it.
-    auto port = ex_free_port();
+    ex_mqtt_listener reserved;
+    auto port = reserved.port();
     boost::asio::io_context ioc;
     boost::mqtt5::mqtt_client<boost::asio::ip::tcp::socket> client(ioc);
-    client.brokers("127.0.0.1", port_of(port)).async_run(boost::asio::detached);
+    client.brokers("127.0.0.1", port).async_run(boost::asio::detached);
     boost::asio::cancellation_signal signal;
     std::string out;
     client.async_publish<boost::mqtt5::qos_e::at_least_once>(
@@ -149,11 +156,11 @@ TEST_CASE("doc: per_op_cancellation") {
 }
 
 TEST_CASE("doc: executors") {
-    auto port = broker();
+    auto port = ex_mqtt_broker();
     boost::asio::io_context ioc;
     auto strand = boost::asio::make_strand(ioc.get_executor());
     boost::mqtt5::mqtt_client<boost::asio::ip::tcp::socket> client(strand);
-    client.brokers("127.0.0.1", port_of(port)).async_run(boost::asio::detached);
+    client.brokers("127.0.0.1", port).async_run(boost::asio::detached);
     bool on_strand = false;
     client.async_publish<boost::mqtt5::qos_e::at_most_once>(
         "<topic>", "Hello world!", boost::mqtt5::retain_e::no, boost::mqtt5::publish_props{},

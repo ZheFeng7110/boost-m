@@ -3,11 +3,27 @@
 A Gen collects examples of one output file with their per-example options and
 runs port_examples.py once for all of them. Servers run in a background thread
 on a free port (`serve`), clients are ported together with the server they
-belong with (`with_`); the harness of helpers/asio.hpp provides the ports, the
-probes and the harness clients.
+belong with (`with_`). helpers/asio.hpp handles port assignment and provides
+the harness clients.
 """
 
 import common as c
+
+# Pass port zero to the example. The actual listener chooses the port.
+EPHEMERAL = 'ex_port = "0";'
+
+
+def ready_after(statement, listener="acceptor", indent=4):
+    """Insert the notification at a checked location in a ported server."""
+    return [
+        (
+            statement,
+            statement
+            + "\n"
+            + " " * indent
+            + f"ex_listening({listener}.local_endpoint().port());",
+        )
+    ]
 
 
 def serve_main(ns, args):
@@ -100,7 +116,9 @@ class Gen:
             "boost/asio/coroutine.hpp",
             "--oracle-arg=-lpthread",
         ] + ["--oracle-arg=" + a for a in self.oracle_args]
-        for h in ("thread", "functional", "random") + tuple(self.oracle_includes):
+        for h in ("thread", "functional", "random", "future") + tuple(
+            self.oracle_includes
+        ):
             cmd += ["--oracle-arg=-include", "--oracle-arg=" + h]
         cmd += ["--out", self.out, "--header", self.header + self.pre] + self.opts
         for h in self.includes:
