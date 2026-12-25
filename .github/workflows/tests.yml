@@ -12,34 +12,37 @@
 #   ubuntu-24.04-arm  arm64   llvm@23.1.3
 #   macos-latest      arm64   llvm@23.1.3
 #
-# Every host is built twice, once per feature group, because a single clang
-# aggregate closure of the whole package can exhaust the source-location space:
+# Every host runs two legs (A and B) because a single clang aggregate closure
+# of the whole package can exhaust the source-location space:
 #
-#   A — the 105 library features of the original group A (103 module-bearing
-#       libraries plus the two compiled include-only features `log` and
-#       `unit-test-framework`), plus `conversion` (six function templates,
-#       added by the module test hardening);
-#   B — the twelve heavy libraries (asio, beast, geometry, ...) plus the two
-#       wrapper-only modules the mwrap migration added (`version`, `macros`),
-#       so group A's aggregate closure stays at the module count whose limit was
-#       validated.
+#   A — builds the 106-feature group A umbrella closure (104 module-bearing
+#       libraries plus `log` and `unit-test-framework`), runs the two
+#       sub-projects (`tests/dll`, `tests/test/utf`), and runs root test
+#       shard 1/2 under group B (without `unit-test-framework`, so the
+#       tests/test/included programs are not stubbed out);
+#   B — builds the twelve heavy libraries plus `version` and `macros`
+#       umbrella closure, and runs root test shard 2/2 under group B.
 #
-# `mcpp build` compiles only the sources of the active features; `mcpp test`
-# compiles the base `[build].sources` union, so each leg runs every test program
-# and both groups together still re-export every library through the umbrella
-# module exactly once. `tools/gen_features.py` regenerates `mcpp.toml`; the
-# "Validate feature-group coverage" step refuses a run whose two groups do not
-# partition every library feature, so a new library cannot silently go untested.
+# `tools/ci/shard_tests.py` partitions all root tests into two disjoint,
+# complete compile-time shards using substring-connected components so each
+# leg compiles only its assigned half of the test suite. `tools/gen_features.py`
+# regenerates `mcpp.toml`; the "Validate feature-group coverage" step refuses a
+# run whose two groups do not partition every library feature, so a new library
+# cannot silently go untested.
+#
+# On `linux-gcc-x86_64`, both legs capture coverage listings for their shard
+# (plus `tests/dll` on group A), and `coverage-verify` merges them after `test`
+# finishes to verify every `coverage.toml` entry.
 #
 # The examples, the template smoke test and the release-page check run in the
-# `examples` job, which `needs: [test]`: they start only after both groups have
-# passed on all seven hosts.
+# `examples` job in parallel with `test` (gated only on `coverage`).
 #
 # mcpp comes from the repository's own pin: xlings installs `mcpp 2026.12.18.1`
 # (only that entry of `.xlings.json`; its `llvm` pin is the generator's), and
 # the job asserts that CI's MCPP_VERSION and the manifest pin are the same
-# build. Toolchains are then installed by mcpp into its sandbox (`~/.mcpp`),
-# which actions/cache keeps warm per host and toolchain.
+# build. Toolchains install fresh in seconds; actions/cache retains only
+# `~/.mcpp/build-cache` and `~/.mcpp/xpkgs`, capped to 1 GiB via
+# `mcpp cache gc --max-size 1GiB` before saving.
 
 name: Build and Tests
 
@@ -90,9 +93,9 @@ jobs:
       - name: Check tests/*/coverage.toml
         run: python3 tools/ci/test_coverage.py check
 
-  # One matrix entry per host; `group` doubles each host into the two aggregate
-  # closures. Tests run in both groups, so the compile surface is identical and
-  # only the umbrella's re-export set differs.
+  # One matrix entry per host; `group` splits each host into two legs:
+  #   A: build group A + sub-projects (tests/dll, tests/test/utf) + root shard 1/2
+  #   B: build group B + root shard 2/2
   test:
     name: ${{ matrix.target.name }}-${{ matrix.target.arch }} (group ${{ matrix.group }})
     runs-on: ${{ matrix.target.os }}
@@ -120,17 +123,21 @@ jobs:
           toolset: ${{ env.MSVC_TOOLSET }}
           sdk: ${{ env.WINDOWS_SDK }}
 
-      # Warm the mcpp sandbox (engine, registry, toolchain payloads and the
-      # global BMI cache). Keyed per toolchain so the gcc and llvm legs on one
-      # OS cannot restore each other's default (config.toml); A and B share the
-      # key and only race on the initial save.
-      - name: Cache mcpp sandbox
+      # Retain the mcpp build cache and extracted package sources, capped to
+      # 1 GiB before saving. `~/.mcpp/registry` is excluded because toolchains
+      # install fresh in a few seconds while unpacked LLVM payloads exceed 1 GB.
+      # On GCC x86_64, restoring a pruned unit cache can pair Geometry with
+      # different Graph and Multiprecision BMIs (CRC mismatch). Cache only the
+      # standard library and package sources across runs on this target.
+      - name: Cache mcpp build cache
         uses: actions/cache@v6
         with:
-          path: ~/.mcpp
-          key: mcpp-${{ matrix.target.os }}-${{ matrix.target.name }}-${{ matrix.target.arch }}-${{ matrix.target.toolchain }}${{ matrix.target.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}
+          path: |
+            ${{ matrix.target.name == 'linux-gcc' && matrix.target.arch == 'x86_64' && '~/.mcpp/build-cache/v1/std' || '~/.mcpp/build-cache' }}
+            ~/.mcpp/xpkgs
+          key: mcpp-cache-v2-${{ matrix.target.os }}-${{ matrix.target.name }}-${{ matrix.target.arch }}-${{ matrix.target.toolchain }}${{ matrix.target.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}-${{ hashFiles('mcpp.toml', 'mcpp.lock', 'build.mcpp', 'src/**', 'patches/**', 'generated/exports/**') }}
           restore-keys: |
-            mcpp-${{ matrix.target.os }}-${{ matrix.target.name }}-${{ matrix.target.arch }}-${{ matrix.target.toolchain }}${{ matrix.target.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-
+            mcpp-cache-v2-${{ matrix.target.os }}-${{ matrix.target.name }}-${{ matrix.target.arch }}-${{ matrix.target.toolchain }}${{ matrix.target.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}-
 
       # Only mcpp: the manifest's llvm pin is the generator's clang++.
       - name: Set up xlings and mcpp
@@ -153,7 +160,7 @@ jobs:
 
       # setup-xlings updates the xlings index; mcpp has its own cached
       # package index. Refresh it so newer package versions (such as
-      # mcpplibs.mtest.doctest) are available even on a cache hit.
+      # mcpplibs.mtest.doctest) are available even on a fresh registry or cache hit.
       - name: Refresh mcpp package index
         shell: bash
         run: mcpp index update mcpplibs
@@ -211,40 +218,12 @@ jobs:
           mcpp build --toolchain "${{ matrix.target.toolchain }}" \
             --features "${{ (matrix.group == 'A' && env.BOOST_GROUP_A) || env.BOOST_GROUP_B }}"
 
-      - name: Test libraries (group ${{ matrix.group }})
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p .tmp/test-reports
-          PY="$(command -v python3 || command -v python)"
-          mcpp test --toolchain "${{ matrix.target.toolchain }}" \
-            --features "${{ (matrix.group == 'A' && env.BOOST_GROUP_A) || env.BOOST_GROUP_B }}" \
-            --message-format json \
-            | "$PY" tools/ci/test_report.py \
-                --title "${{ matrix.target.name }}-${{ matrix.target.arch }} (group ${{ matrix.group }})" \
-                --save ".tmp/test-reports/root-group-${{ matrix.group }}.ndjson"
-
-      # The cases each coverage.toml entry names, as the built programs list
-      # them (tools/ci/test_coverage.py): the same build, every program run
-      # again with the listing arguments. Group B, which has no
-      # unit-test-framework feature: with it the tests/test/included programs
-      # are stubs. tests/dll is listed in group A, where it runs.
-      - name: Check coverage cases against the test programs
-        if: matrix.group == 'B' && matrix.target.name == 'linux-gcc' && matrix.target.arch == 'x86_64'
-        shell: bash
-        run: |
-          set -uo pipefail
-          mkdir -p .tmp
-          mcpp test --toolchain "${{ matrix.target.toolchain }}" \
-            --features "$BOOST_GROUP_B" --message-format json \
-            -- --list_content -- --list-test-cases > .tmp/listing.ndjson
-          python3 tools/ci/test_coverage.py check --listing .tmp/listing.ndjson
-
       # The two test projects of their own (design record
       # .agents/docs/2026-11-09-module-test-hardening-design.md §5): the dll
       # tutorials with the plugin shared libraries they load, and the compiled
       # Boost.Test form, which must not meet the header-only one. Both depend
-      # on the root package by path; they run once per host (group A).
+      # on the root package by path; they run right after `Build libraries` on
+      # group A so they reuse its objects before the group B root test shard.
       #
       # They are members of the root workspace and run from the root with
       # `-p`, so they build in the root's build directory and reuse the
@@ -277,8 +256,8 @@ jobs:
                   --title "${{ matrix.target.name }}-${{ matrix.target.arch }} ($member)" \
                   --save ".tmp/test-reports/${member}.ndjson"
           done
-          # tests/dll's coverage cases, as its programs list them (see the
-          # group B step "Check coverage cases against the test programs").
+          # tests/dll's coverage cases, as its programs list them (verified
+          # together with both root shards in `coverage-verify`).
           if [ "${{ matrix.target.name }}" = "linux-gcc" ] && [ "$RUNNER_ARCH" = "X64" ]; then
             mkdir -p .tmp
             mcpp test -p boost-m-tests-dll --toolchain "${{ matrix.target.toolchain }}" \
@@ -286,6 +265,55 @@ jobs:
               -- --list_content -- --list-test-cases > .tmp/listing-dll.ndjson || true
             python3 tools/ci/test_coverage.py check --listing .tmp/listing-dll.ndjson
           fi
+
+      # Compile-time shard of all root tests under group B (which has no
+      # unit-test-framework feature, so the tests/test/included programs run).
+      # Shard 1/2 runs on group A alongside its build and sub-projects;
+      # shard 2/2 runs on group B.
+      - name: Test libraries (shard ${{ matrix.group == 'A' && '1/2' || '2/2' }})
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp/test-reports
+          PY="$(command -v python3 || command -v python)"
+          "$PY" tools/ci/shard_tests.py run \
+            --shard "${{ matrix.group == 'A' && '1/2' || '2/2' }}" \
+            --toolchain "${{ matrix.target.toolchain }}" \
+            --features "$BOOST_GROUP_B" \
+            --message-format json \
+            | "$PY" tools/ci/test_report.py \
+                --title "${{ matrix.target.name }}-${{ matrix.target.arch }} (shard ${{ matrix.group == 'A' && '1/2' || '2/2' }})" \
+                --save ".tmp/test-reports/root-shard-${{ matrix.group == 'A' && '1' || '2' }}.ndjson"
+
+      # The cases each coverage.toml entry names, as this shard's built
+      # programs list them (tools/ci/test_coverage.py). Both shards are merged
+      # with `listing-dll.ndjson` in the `coverage-verify` job.
+      - name: Check coverage cases against the test programs
+        if: matrix.target.name == 'linux-gcc' && matrix.target.arch == 'x86_64'
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p .tmp
+          shard_num="${{ matrix.group == 'A' && '1' || '2' }}"
+          python3 tools/ci/shard_tests.py run \
+            --shard "${shard_num}/2" \
+            --toolchain "${{ matrix.target.toolchain }}" \
+            --features "$BOOST_GROUP_B" \
+            --message-format json \
+            --output ".tmp/listing-shard-${shard_num}.ndjson" \
+            --allow-nonzero \
+            -- --list_content -- --list-test-cases
+          python3 tools/ci/test_coverage.py check --listing ".tmp/listing-shard-${shard_num}.ndjson"
+
+      - name: Upload coverage listings
+        if: matrix.target.name == 'linux-gcc' && matrix.target.arch == 'x86_64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-listing-${{ matrix.group }}
+          path: .tmp/listing-*.ndjson
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload test reports (NDJSON)
         if: ${{ !cancelled() }}
@@ -296,13 +324,51 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Runs only after every A/B leg passed. The examples consume the wrapper the
-  # way a user does (umbrella import, explicit features, profile backend), then
-  # the template is rendered through a real `mcpp new` and built and run, and
-  # the release coordinate and bilingual entry pages are checked once.
+      - name: Prune mcpp build cache to 1 GiB
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: mcpp cache gc --max-size 1GiB
+
+  # Merge coverage listings from both linux-gcc-x86_64 shards plus tests/dll
+  # and verify that every coverage.toml entry was actually verified.
+  coverage-verify:
+    name: verify coverage listings
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Download coverage listings
+        uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-listing-*
+          merge-multiple: true
+          path: .tmp/listings
+      - name: Verify merged coverage listings
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/test_coverage.py check \
+            --listing .tmp/listings/listing-shard-1.ndjson \
+            --listing .tmp/listings/listing-shard-2.ndjson \
+            --listing .tmp/listings/listing-dll.ndjson \
+            | tee .tmp/coverage-verify.out
+          if grep -q 'not verified' .tmp/coverage-verify.out; then
+            echo "::error::one or more coverage.toml entries were not verified in the merged listings"
+            exit 1
+          fi
+
+  # Runs in parallel with `test` (gated only on the quick `coverage` lint).
+  # The examples consume the wrapper the way a user does (umbrella import,
+  # explicit features, profile backend), then the template is rendered through
+  # a real `mcpp new` and built and run, and the release coordinate and
+  # bilingual entry pages are checked once.
   examples:
     name: ${{ matrix.name }}-${{ matrix.arch }} (examples + template)
-    needs: [test]
+    needs: [coverage]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -355,13 +421,19 @@ jobs:
           toolset: ${{ env.MSVC_TOOLSET }}
           sdk: ${{ env.WINDOWS_SDK }}
 
-      - name: Cache mcpp sandbox
+      # Keep the linux-gcc x86_64 path list aligned with `test` so the
+      # `mcpp-cache-v2-...` fallback matches its cache version without restoring
+      # pruned GCC project BMIs.
+      - name: Cache mcpp build cache
         uses: actions/cache@v6
         with:
-          path: ~/.mcpp
-          key: mcpp-${{ matrix.os }}-${{ matrix.name }}-${{ matrix.arch }}-${{ matrix.toolchain }}${{ matrix.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}
+          path: |
+            ${{ matrix.name == 'linux-gcc' && matrix.arch == 'x86_64' && '~/.mcpp/build-cache/v1/std' || '~/.mcpp/build-cache' }}
+            ~/.mcpp/xpkgs
+          key: mcpp-examples-cache-v2-${{ matrix.os }}-${{ matrix.name }}-${{ matrix.arch }}-${{ matrix.toolchain }}${{ matrix.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}-${{ hashFiles('mcpp.toml', 'mcpp.lock', 'build.mcpp', 'src/**', 'patches/**', 'examples/**/mcpp.toml', 'templates/**') }}
           restore-keys: |
-            mcpp-${{ matrix.os }}-${{ matrix.name }}-${{ matrix.arch }}-${{ matrix.toolchain }}${{ matrix.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-
+            mcpp-examples-cache-v2-${{ matrix.os }}-${{ matrix.name }}-${{ matrix.arch }}-${{ matrix.toolchain }}${{ matrix.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}-
+            mcpp-cache-v2-${{ matrix.os }}-${{ matrix.name }}-${{ matrix.arch }}-${{ matrix.toolchain }}${{ matrix.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}-
 
       # Only mcpp: the manifest's llvm pin is the generator's clang++.
       - name: Set up xlings and mcpp
@@ -473,3 +545,8 @@ jobs:
           set -euo pipefail
           PY="$(command -v python3 || command -v python)"
           "$PY" tools/check_mwrap_release.py
+
+      - name: Prune mcpp build cache to 1 GiB
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: mcpp cache gc --max-size 1GiB

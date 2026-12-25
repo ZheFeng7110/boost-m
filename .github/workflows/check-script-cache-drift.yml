@@ -38,6 +38,9 @@ jobs:
     if: ${{ github.event_name != 'schedule' || github.repository == 'mcpplibs/boost-m' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
+    permissions:
+      contents: read
+      actions: write
     strategy:
       fail-fast: false
       matrix:
@@ -52,10 +55,11 @@ jobs:
 
       # The cache verify restores: the newest entry under the current salt.
       - name: Restore generator export intermediates
+        id: restore
         uses: actions/cache/restore@v6
         with:
           path: target/gen/exports-cache
-          key: exports-cache-v2-${{ runner.os }}-${{ runner.arch }}-llvm-${{ env.LLVM_VERSION }}-${{ hashFiles('tools/gen_exports.py', 'tools/ast_json.py', 'tools/boost_common.py', 'tools/export_policy.toml', 'tools/fetch_mingw_sysroot.py') }}-${{ github.sha }}
+          key: exports-cache-v2-${{ runner.os }}-${{ runner.arch }}-llvm-${{ env.LLVM_VERSION }}-${{ hashFiles('tools/gen_exports.py', 'tools/ast_json.py', 'tools/boost_common.py', 'tools/export_policy.toml', 'tools/fetch_mingw_sysroot.py') }}-${{ hashFiles('src/**', 'patches/**', 'generated/exports/**', 'upstream/boost/SOURCE.md', 'tools/gen_audit.py') }}
           restore-keys: |
             exports-cache-v2-${{ runner.os }}-${{ runner.arch }}-llvm-${{ env.LLVM_VERSION }}-${{ hashFiles('tools/gen_exports.py', 'tools/ast_json.py', 'tools/boost_common.py', 'tools/export_policy.toml', 'tools/fetch_mingw_sysroot.py') }}-
 
@@ -76,13 +80,40 @@ jobs:
 
       # The cold run rewrote target/gen/exports-cache from scratch. Saved
       # under the restore prefix, it is the newest entry, so the next verify
-      # run restores it instead of the stale one.
+      # run restores it instead of the stale one (after the stale exact match
+      # below is invalidated).
       - name: Save the cold cache over the stale one
+        id: save-cold
         if: ${{ !cancelled() && steps.drift.outputs.cache_drift == 'true' }}
         uses: actions/cache/save@v6
         with:
           path: target/gen/exports-cache
           key: exports-cache-v2-${{ runner.os }}-${{ runner.arch }}-llvm-${{ env.LLVM_VERSION }}-${{ hashFiles('tools/gen_exports.py', 'tools/ast_json.py', 'tools/boost_common.py', 'tools/export_policy.toml', 'tools/fetch_mingw_sysroot.py') }}-${{ github.sha }}-cold-${{ github.run_id }}
+
+      # An exact match always beats restore-keys in actions/cache, so remove
+      # the stale exact key after saving the cold rebuild; otherwise both
+      # verify-scripts.yml and this workflow would keep restoring it.
+      - name: Invalidate stale exact cache key
+        if: ${{ !cancelled() && steps.drift.outputs.cache_drift == 'true' && steps.save-cold.outcome == 'success' && steps.restore.outputs.cache-hit == 'true' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STALE_KEY: ${{ steps.restore.outputs.cache-matched-key }}
+        run: |
+          set -euo pipefail
+          entries="$(gh cache list --key "$STALE_KEY" --ref "$GITHUB_REF" --limit 100 --json id,key --jq '.[] | "\(.id)\t\(.key)"')"
+          deleted=0
+          while IFS=$'\t' read -r id key; do
+            key="${key%$'\r'}"
+            if [ -n "$id" ] && [ "$key" = "$STALE_KEY" ]; then
+              gh cache delete "$id"
+              deleted=1
+            fi
+          done <<< "$entries"
+          if [ "$deleted" -eq 0 ]; then
+            echo "::warning::Stale exact cache key '$STALE_KEY' not found on ref '$GITHUB_REF'; nothing deleted"
+          fi
 
   report:
     name: report cache drift

@@ -1,11 +1,10 @@
 # Toolchain of the generation chain, shared by the jobs of verify-scripts.yml
 # and check-script-cache-drift.yml: Python + uv, xlings and the tools pinned in
-# .xlings.json (mcpp, the generator's clang++), the cached MinGW sysroot
-# archive and the tool dependencies. Expects a checkout; sets
-# CLANG_NO_DEFAULT_CONFIG and
-# LLVM_VERSION for the following steps.
+# .xlings.json (mcpp, the generator's clang++) and the tool dependencies.
+# Expects a checkout; sets CLANG_NO_DEFAULT_CONFIG and LLVM_VERSION for the
+# following steps.
 name: Set up the generation toolchain
-description: Python, uv, xlings, the pinned clang++ and the MinGW sysroot archive cache
+description: Python, uv, xlings, the pinned clang++ and tool dependencies
 
 runs:
   using: composite
@@ -18,8 +17,7 @@ runs:
     - name: Set up uv
       uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e
       with:
-        enable-cache: true
-        cache-dependency-glob: tools/uv.lock
+        enable-cache: false
 
     - name: Read project tool versions
       id: versions
@@ -50,14 +48,6 @@ runs:
         echo "LLVM_VERSION=$LLVM_VERSION" >> "$GITHUB_ENV"
         mcpp --version | grep -F "$MCPP_VERSION"
         clang++ --version
-
-    - name: Cache MinGW sysroot archive
-      uses: actions/cache@v6
-      with:
-        path: tools/_deps/_archives
-        key: mingw-sysroot-archive-${{ runner.os }}-${{ hashFiles('tools/fetch_mingw_sysroot.py') }}
-        restore-keys: |
-          mingw-sysroot-archive-${{ runner.os }}-
 
     - name: Install tool dependencies
       shell: bash
