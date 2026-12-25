@@ -185,7 +185,7 @@ def main():
     # The `mcpp` on PATH is the xlings shim: it resolves the executable from
     # the project it finds by walking up from the working directory. A scratch
     # directory under /tmp has no project, so the shim falls back to the
-    # `default` subos, where CI (which installs mcpp from `.xlings.json` into
+    # `default` subos, where CI (which installs mcpp from `xlings.toml` into
     # the project subos only) has no mcpp. Keep the scratch tree inside the
     # workspace so `mcpp new`, `build` and `run` resolve the pinned tool.
     scratch = ROOT / ".tmp"

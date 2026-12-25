@@ -1,6 +1,6 @@
 # Toolchain of the generation chain, shared by the jobs of verify-scripts.yml
 # and check-script-cache-drift.yml: Python + uv, xlings and the tools pinned in
-# .xlings.json (mcpp, the generator's clang++) and the tool dependencies.
+# xlings.toml (mcpp, the generator's clang++) and the tool dependencies.
 # Expects a checkout; sets CLANG_NO_DEFAULT_CONFIG and LLVM_VERSION for the
 # following steps.
 name: Set up the generation toolchain
@@ -23,7 +23,7 @@ runs:
       id: versions
       shell: bash
       run: |
-        python -c "import json; tools = json.load(open('.xlings.json'))['workspace']; print('mcpp=' + tools['mcpp']); print('llvm=' + tools['llvm'])" >> "$GITHUB_OUTPUT"
+        python -c "import tomllib; deps = tomllib.load(open('xlings.toml', 'rb'))['dependencies']; print('mcpp=' + deps['mcpp']); print('llvm=' + deps['llvm'])" >> "$GITHUB_OUTPUT"
 
     - name: Set up xlings and project tools
       id: xlings

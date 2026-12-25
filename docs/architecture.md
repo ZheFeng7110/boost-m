@@ -152,7 +152,7 @@ so `tools/ast_json.py` reads it as a stream into a flat declaration table:
   lookups, type-node declarations, written types) are attributed to the
   namespace-scope entity that owns it.
 
-Only the clang++ driver pinned in `.xlings.json` (`llvm`) is needed — no
+Only the clang++ driver pinned in `xlings.toml` (`llvm`) is needed — no
 libclang, no Python bindings, no LLVM release archive.
 
 ### 5.2 What is exported
@@ -244,7 +244,7 @@ generator change, not as an unexplained API change.
   entities and explicit specializations per library from the same AST; its
   report is reviewed with the committed tree, not treated as "not public API".
 
-Generation needs the clang++ pinned in `.xlings.json` and the pinned MinGW
+Generation needs the clang++ pinned in `xlings.toml` and the pinned MinGW
 sysroot (`tools/fetch_mingw_sysroot.py`); set `CLANG_NO_DEFAULT_CONFIG=1` when
 the xlings LLVM package installs a host config file. Consumers need neither:
 they use the committed output.

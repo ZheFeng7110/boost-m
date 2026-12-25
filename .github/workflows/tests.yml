@@ -38,7 +38,7 @@
 # `examples` job in parallel with `test` (gated only on `coverage`).
 #
 # mcpp comes from the repository's own pin: xlings installs `mcpp 2026.12.18.1`
-# (only that entry of `.xlings.json`; its `llvm` pin is the generator's), and
+# (only that entry of `xlings.toml`; its `llvm` pin is the generator's), and
 # the job asserts that CI's MCPP_VERSION and the manifest pin are the same
 # build. Toolchains install fresh in seconds; actions/cache retains only
 # `~/.mcpp/build-cache` and `~/.mcpp/xpkgs`, capped to 1 GiB via
@@ -63,7 +63,7 @@ env:
   # Keep xlings pinned independently of the mcpp release.
   XLINGS_VERSION: "2026.12.20.2"
   XLINGS_NON_INTERACTIVE: '1'
-  # Must match [workspace].mcpp in .xlings.json — checked on every leg.
+  # Must match [dependencies].mcpp in xlings.toml — checked on every leg.
   MCPP_VERSION: "2026.12.18.1"
   # Pinned MSVC toolset and Windows SDK on windows-latest (setup-msvc-dev).
   MSVC_TOOLSET: "14.52"
@@ -148,13 +148,13 @@ jobs:
           update-index: 'true'
           packages: mcpp@${{ env.MCPP_VERSION }}
 
-      - name: Verify project tools (.xlings.json → mcpp)
+      - name: Verify project tools (xlings.toml → mcpp)
         shell: bash
         env:
           XLINGS_EXECUTABLE: ${{ steps.xlings.outputs.path }}
         run: |
           set -euo pipefail
-          grep -Fq "\"mcpp\": \"$MCPP_VERSION\"" .xlings.json
+          grep -Fxq -e "mcpp = \"$MCPP_VERSION\"" -e "mcpp = '$MCPP_VERSION'" xlings.toml
           mcpp --version | grep -F "$MCPP_VERSION"
           echo "MCPP_VENDORED_XLINGS=$XLINGS_EXECUTABLE" >> "$GITHUB_ENV"
 
@@ -444,13 +444,13 @@ jobs:
           update-index: 'true'
           packages: mcpp@${{ env.MCPP_VERSION }}
 
-      - name: Verify project tools (.xlings.json → mcpp)
+      - name: Verify project tools (xlings.toml → mcpp)
         shell: bash
         env:
           XLINGS_EXECUTABLE: ${{ steps.xlings.outputs.path }}
         run: |
           set -euo pipefail
-          grep -Fq "\"mcpp\": \"$MCPP_VERSION\"" .xlings.json
+          grep -Fxq -e "mcpp = \"$MCPP_VERSION\"" -e "mcpp = '$MCPP_VERSION'" xlings.toml
           mcpp --version | grep -F "$MCPP_VERSION"
           echo "MCPP_VENDORED_XLINGS=$XLINGS_EXECUTABLE" >> "$GITHUB_ENV"
 

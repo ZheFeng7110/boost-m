@@ -4,7 +4,7 @@
 # build inputs, so every generator runs in --check mode (regenerate into a
 # scratch copy, compare byte for byte) on all three host platforms. The AST
 # comes from clang++ itself (-ast-dump=json): the generator needs only the
-# compiler driver pinned in .xlings.json (`llvm`), installed by xlings like the
+# compiler driver pinned in xlings.toml (`llvm`), installed by xlings like the
 # build toolchains, plus the MinGW sysroot under tools/_deps provisioned by
 # fetch_mingw_sysroot.py. No libclang, no LLVM release archive.
 #

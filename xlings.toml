@@ -1,0 +1,5 @@
+# This project's tools (docs/specs/xlings-toml.md)
+
+[dependencies]
+llvm = "23.1.3"
+mcpp = "2026.12.18.1"

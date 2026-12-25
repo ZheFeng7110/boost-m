@@ -135,7 +135,7 @@ clang++ -std=c++23 --target=x86_64-w64-mingw32 --sysroot=<pinned MinGW> \
 - 声明子树中找到的引用（声明引用、lookup、类型节点声明、书写出的类型）归属到
   拥有该子树的命名空间作用域实体。
 
-只需要 `.xlings.json` 中固定的 clang++ 驱动（`llvm`）——不需要 libclang、Python
+只需要 `xlings.toml` 中固定的 clang++ 驱动（`llvm`）——不需要 libclang、Python
 绑定或 LLVM 发行包。
 
 ### 5.2 导出什么
@@ -211,7 +211,7 @@ clang++ -std=c++23 --target=x86_64-w64-mingw32 --sysroot=<pinned MinGW> \
 - `gen_audit.py` 从同一份 AST 报告每个库的内部链接函数、匿名命名空间实体和显式
   特化；其报告要结合已提交的代码树审阅，不能当成“不属于公共 API”。
 
-生成需要 `.xlings.json` 中固定的 clang++ 和固定版本的 MinGW sysroot
+生成需要 `xlings.toml` 中固定的 clang++ 和固定版本的 MinGW sysroot
 （`tools/fetch_mingw_sysroot.py`）；当 xlings 的 LLVM 包安装了宿主配置文件时设置
 `CLANG_NO_DEFAULT_CONFIG=1`。消费者两者都不需要：他们使用已提交的产物。
 
