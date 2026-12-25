@@ -151,6 +151,13 @@ jobs:
           mcpp --version | grep -F "$MCPP_VERSION"
           echo "MCPP_VENDORED_XLINGS=$XLINGS_EXECUTABLE" >> "$GITHUB_ENV"
 
+      # setup-xlings updates the xlings index; mcpp has its own cached
+      # package index. Refresh it so newer package versions (such as
+      # mcpplibs.mtest.doctest) are available even on a cache hit.
+      - name: Refresh mcpp package index
+        shell: bash
+        run: mcpp index update mcpplibs
+
       - name: Install toolchain (${{ matrix.target.toolchain }})
         shell: bash
         run: |
@@ -207,8 +214,15 @@ jobs:
       - name: Test libraries (group ${{ matrix.group }})
         shell: bash
         run: |
+          set -euo pipefail
+          mkdir -p .tmp/test-reports
+          PY="$(command -v python3 || command -v python)"
           mcpp test --toolchain "${{ matrix.target.toolchain }}" \
-            --features "${{ (matrix.group == 'A' && env.BOOST_GROUP_A) || env.BOOST_GROUP_B }}"
+            --features "${{ (matrix.group == 'A' && env.BOOST_GROUP_A) || env.BOOST_GROUP_B }}" \
+            --message-format json \
+            | "$PY" tools/ci/test_report.py \
+                --title "${{ matrix.target.name }}-${{ matrix.target.arch }} (group ${{ matrix.group }})" \
+                --save ".tmp/test-reports/root-group-${{ matrix.group }}.ndjson"
 
       # The cases each coverage.toml entry names, as the built programs list
       # them (tools/ci/test_coverage.py): the same build, every program run
@@ -246,6 +260,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p .tmp/test-reports
+          PY="$(command -v python3 || command -v python)"
           dep="mcpplibs.mwrap.boost"
           features="$dep/${BOOST_GROUP_A//,/,$dep/}"
           for member in boost-m-tests-dll boost-m-tests-test-utf; do
@@ -256,7 +272,10 @@ jobs:
               continue
             fi
             mcpp test -p "$member" --toolchain "${{ matrix.target.toolchain }}" \
-              --features "$features"
+              --features "$features" --message-format json \
+              | "$PY" tools/ci/test_report.py \
+                  --title "${{ matrix.target.name }}-${{ matrix.target.arch }} ($member)" \
+                  --save ".tmp/test-reports/${member}.ndjson"
           done
           # tests/dll's coverage cases, as its programs list them (see the
           # group B step "Check coverage cases against the test programs").
@@ -267,6 +286,15 @@ jobs:
               -- --list_content -- --list-test-cases > .tmp/listing-dll.ndjson || true
             python3 tools/ci/test_coverage.py check --listing .tmp/listing-dll.ndjson
           fi
+
+      - name: Upload test reports (NDJSON)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-${{ matrix.target.name }}-${{ matrix.target.arch }}-group-${{ matrix.group }}
+          path: .tmp/test-reports
+          if-no-files-found: ignore
+          retention-days: 14
 
   # Runs only after every A/B leg passed. The examples consume the wrapper the
   # way a user does (umbrella import, explicit features, profile backend), then

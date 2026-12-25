@@ -74,6 +74,7 @@ inline std::string normalize(std::string s) {
     // MSVC's type names carry the class-key ("class std::runtime_error")
     static const std::regex key(R"((: |error: )(?:class|struct) )");
     s = std::regex_replace(s, key, "$1");
+    MPL_NORMALIZATION
     // trailing blanks and blank lines are not part of what is compared
     static const std::regex trailing(R"([ \t]+\n)");
     s = std::regex_replace(s, trailing, "\n");
@@ -112,8 +113,18 @@ int main() {
 """
 
 
-def oracle(src, head, text, args, should_fail):
-    h = HARNESS.replace(
+def harness_for(name):
+    mpl = ""
+    if name == "test_case_template_example":
+        mpl = r"""    // MSVC's typeid spells boost::mpl::integral_c with the outer namespace rather than mpl_
+    static const std::regex mpl_ns(R"(boost__mpl__integral_c)");
+    s = std::regex_replace(s, mpl_ns, "mpl___integral_c");
+"""
+    return HARNESS.replace("    MPL_NORMALIZATION\n", mpl)
+
+
+def oracle(src, head, text, args, harness):
+    h = harness.replace(
         "ARGS",
         "{" + ", ".join('"{}"'.format(a.replace('"', '\\"')) for a in args) + "}",
     ).replace("CALL", HARNESS_CALL)
@@ -269,12 +280,12 @@ def call_for(text):
 def finish(src, out_dir, name, args, text, head, should_fail):
     global HARNESS_CALL
     HARNESS_CALL = call_for(text)
-    exp = oracle(src, head, text, args, should_fail)
+    h = harness_for(name)
+    exp = oracle(src, head, text, args, h)
     if exp is not None and name in NO_COMPARE:
         exp = None
     if exp is None:
         print("FLAG", name)
-    h = HARNESS
     if name in CWD_TMP:
         h = h.replace(
             "int main() {\n",

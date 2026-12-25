@@ -4,8 +4,13 @@
 // with closed forms, complements, and the non-member properties; plus the
 // tutorial pages (distribution objects, complements, the algorithms that find
 // parameters, the empirical CDF).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
+#if defined(_MSC_VER) && !defined(__clang__)
+// Native MSVC 14.52 reports corecrt_math.h C2375 ('ceil'/'floor': redefinition;
+// different linkage) when merging UCRT _ACRTIMP math functions across `std` and
+// a Boost module IFC without a prior TU-local <cmath> include.
+#include <cmath>
+#endif
 import std;
 import mcpplibs.mwrap.boost.math;
 

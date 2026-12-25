@@ -1,7 +1,7 @@
 """Boost.Cobalt: libs/cobalt/example/ (examples.cpp)."""
 
 import common as c
-from net_gen import Gen
+from net_gen import EPHEMERAL, Gen
 
 HEADER = """\
 // mcpplibs.mwrap.boost.cobalt — the official examples (libs/cobalt/example/),
@@ -69,8 +69,14 @@ def run(group):
     g.add("signals", re=SIGNALS)
     g.add(
         "echo_server",
-        re=CO + [(r"\b55555\b", "ex_port_number()")],
-        setup="ex_port = ex_free_port();",
+        re=CO,
+        sub=[
+            (
+                "55555});",
+                "0});\n  ex_listening(cobalt::io::get<cobalt::io::tcp_v4>(acceptor.local_endpoint()).port());",
+            )
+        ],
+        setup=EPHEMERAL,
         serve='ex_tcp_exchange(ex_port, "hello", 5)',
     )
     return g.run()

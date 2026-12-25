@@ -2,7 +2,7 @@
 // that run without a network peer, ported mechanically: each program runs as a
 // case and its output must equal what the same code printed when built from
 // upstream/boost headers alone. The operations/ examples accept three
-// connections on a fixed port: here the port is a free one and a background
+// connections on a fixed port: here each binds port 0 and a background
 // peer (the loopback harness below) connects and drains, so they run in one
 // process; their 1 s delay between repeated messages is 10 ms here (the
 // output does not depend on it). Outputs not compared: parallel_sort (completion order), the
@@ -21,7 +21,6 @@
 // C library's own text for it differs between platforms); programs that need
 // a POSIX stream_descriptor or socketpair are compiled only where asio has them.
 // The actor benchmark passes its token 500 thousand times, not 50 million.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 #include <cstdio>
 #include <boost/asio/detail/config.hpp>
@@ -59,76 +58,40 @@ inline int ex_puts(const char* s) {
     return 0;
 }
 
-// ---- loopback harness (boost-m tests): free ports, waiting for a listener,
-// and a background peer that drains or echoes, so server-side examples run in
-// one process. The fixed ports of the examples (55555, ...) are replaced by
-// ex_port_number(). ----
-// UDP servers cannot be probed: ex_free_udp_port() marks the case so the
-// harness waits briefly instead (and the UDP clients below retry).
-inline bool ex_udp = false;
-inline bool ex_local = false;  // ex_port is a local (UNIX domain) socket path
-inline bool ex_no_probe = false;  // the server accepts one connection only: do not probe it
-inline std::string ex_port;
-inline unsigned short ex_port_number() { return static_cast<unsigned short>(std::stoi(ex_port)); }
-inline std::string ex_free_port() {
-    ex_udp = ex_local = ex_no_probe = false;
-    boost::asio::io_context c;
-    boost::asio::ip::tcp::acceptor a(c, {boost::asio::ip::make_address("127.0.0.1"), 0});
-    return std::to_string(a.local_endpoint().port());
+// ---- loopback harness (boost-m tests) ----
+// Each IP server binds port 0 itself. Publish its actual port only once the
+// socket is listening (UDP: bound), without releasing it or consuming a
+// connection. The combined daytime server has a separate UDP socket.
+inline std::string ex_port, ex_udp_port;
+struct ex_bound_ports {
+    unsigned short port, udp;
+};
+inline thread_local std::promise<ex_bound_ports>* ex_ready = nullptr;
+inline void ex_listening(unsigned short port, unsigned short udp = 0) {
+    if (!ex_ready || !port)
+        throw std::logic_error("invalid loopback server port notification");
+    ex_ready->set_value({port, udp});
+    ex_ready = nullptr;
 }
 inline bool ex_try_connect(boost::asio::ip::tcp::socket& s, const std::string& port) {
     boost::system::error_code ec;
     s.connect({boost::asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(std::stoi(port))}, ec);
     return !ec;
 }
-// The probe connection stays open (a server would report it closing).
-inline void ex_wait_listening(const std::string& port) {
-    auto& c = *new boost::asio::io_context;
-    for (int i = 0; i < 500; ++i) {
-        auto* s = new boost::asio::ip::tcp::socket(c);
-        if (ex_try_connect(*s, port)) return;
-        delete s;
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    }
-}
-// Connects `n` times (retrying while the example is not listening yet),
-// optionally sends `send`, and reads until the server closes. Failed connects
-// and resets before any data share one retry budget, each retry after a
-// pause, so a server that resets every connection cannot spin the peer.
-inline void ex_peer_async(std::string port, int n, std::string send = {}) {
-    std::thread([port, n, send] {
-        int tries = 0;
-        for (int k = 0; k < n; ++k) {
-            boost::asio::io_context c;
-            boost::asio::ip::tcp::socket s(c);
-            while (!ex_try_connect(s, port)) {
-                if (++tries > 300) return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                s = boost::asio::ip::tcp::socket(c);
-            }
-            boost::system::error_code ec;
-            if (!send.empty()) boost::asio::write(s, boost::asio::buffer(send), ec);
-            char buf[4096];
-            std::size_t got = 0;
-            while (!ec) got += s.read_some(boost::asio::buffer(buf), ec);
-            // reset before any data: the connection landed in the backlog of
-            // the previous server's acceptor as it closed; it does not count
-            if (got == 0 && ec == boost::asio::error::connection_reset) {
-                if (++tries > 300) return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                --k;
-            }
-        }
+// Each composed operation creates its own listener. Drain that exact
+// connection until the example closes it.
+inline void ex_peer_async(unsigned short port) {
+    // Connect before accept() so a failed connect fails the case directly.
+    static auto& c = *new boost::asio::io_context;
+    boost::asio::ip::tcp::socket peer(c);
+    peer.connect({boost::asio::ip::make_address("127.0.0.1"), port});
+    std::thread([s = std::move(peer)]() mutable {
+        boost::system::error_code ec;
+        char buf[4096];
+        while (!ec) s.read_some(boost::asio::buffer(buf), ec);
     }).detach();
 }
-inline std::string ex_free_udp_port() {
-    boost::asio::io_context c;
-    boost::asio::ip::udp::socket u(c, {boost::asio::ip::make_address("127.0.0.1"), 0});
-    ex_udp = true;
-    ex_local = false;
-    return std::to_string(u.local_endpoint().port());
-}
-// The probe stays open like the TCP one: on macOS a server's accept reports
+// The local probe stays open: on macOS a server's accept reports
 // a connection the peer already closed (EINVAL) and the beast servers stop.
 inline bool ex_try_connect_local(const std::string& path) {
 #if defined(BOOST_ASIO_HAS_LOCAL_SOCKETS)
@@ -144,18 +107,31 @@ inline bool ex_try_connect_local(const std::string& path) {
     return false;
 #endif
 }
-// Runs a server example in a detached thread (it serves until the process
-// exits) and waits until it accepts connections.
-inline void ex_serve_async(std::function<void()> server, std::string port) {
-    std::thread(std::move(server)).detach();
-    if (ex_udp || ex_no_probe) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    } else if (ex_local) {
+// A local socket uses a path. IP servers receive "0" as argv, then the
+// client gets the bound port via the server thread's one-shot promise.
+inline void ex_serve_async(std::function<void()> server, std::string& port) {
+    if (port != "0") {
+        std::thread(std::move(server)).detach();
         for (int i = 0; i < 500 && !ex_try_connect_local(port); ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    } else {
-        ex_wait_listening(port);
+        return;
     }
+    std::promise<ex_bound_ports> ready;
+    auto bound = ready.get_future();
+    std::thread([server = std::move(server), ready = std::move(ready)]() mutable {
+        ex_ready = &ready;
+        try {
+            server();
+        } catch (...) {
+            if (!ex_ready) throw;  // already serving
+            ready.set_exception(std::current_exception());
+        }
+    }).detach();
+    if (bound.wait_for(std::chrono::seconds(5)) != std::future_status::ready)
+        throw std::runtime_error("loopback server did not report its port");
+    auto ports = bound.get();  // broken promise if the server exited before binding
+    port = std::to_string(ports.port);
+    ex_udp_port = std::to_string(ports.udp);
 }
 // Calls a ported main with its own argv (kept alive: a server runs on).
 template <class F>
@@ -181,11 +157,7 @@ inline std::string ex_shape(const std::string& got, bool show) {
 inline int ex_tcp_exchange(const std::string& port, const std::string& send, std::size_t n, bool show = true) {
     auto& c = *new boost::asio::io_context;  // kept: see above
     auto& s = *new boost::asio::ip::tcp::socket(c);
-    for (int i = 0; !ex_try_connect(s, port); ++i) {  // (an unprobed server may not listen yet)
-        if (i == 300) { ex_out << "connect failed\n"; return 1; }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        s = boost::asio::ip::tcp::socket(c);
-    }
+    if (!ex_try_connect(s, port)) { ex_out << "connect failed\n"; return 1; }
     boost::system::error_code ec;
     if (!send.empty()) boost::asio::write(s, boost::asio::buffer(send), ec);
     std::string got;
@@ -249,8 +221,6 @@ inline std::string ex_temp_path(const std::string& name) {
     return p.string();
 }
 inline std::string ex_local_path(const std::string& name) {
-    ex_udp = false;
-    ex_local = true;
     return ex_temp_path(name);
 }
 // An HTTP document root holding index.html.
@@ -303,55 +273,6 @@ inline int ex_stdin_fd(const std::string& text) {
 }
 #endif
 #if defined(DOCTEST_VERSION_MAJOR)  // (not in the oracle)
-// Diagnostics for a case that hangs or ends the process (neither leaves a
-// doctest report): a case still running after 60 s is named on stderr, and
-// on Windows (where a fast-fail such as heap corruption kills the process)
-// every case is named before it runs.
-struct ex_case_names : doctest::IReporter {
-    inline static std::mutex m;
-    inline static std::string current;
-    inline static std::chrono::steady_clock::time_point since;
-    inline static bool reported = false;
-    explicit ex_case_names(const doctest::ContextOptions&) {
-        static bool started = false;
-        if (std::exchange(started, true))
-            return;
-        std::thread([] {
-            for (;;) {
-                std::this_thread::sleep_for(std::chrono::seconds(5));
-                std::lock_guard<std::mutex> l(m);
-                if (!current.empty() && !reported && std::chrono::steady_clock::now() - since > std::chrono::seconds(60)) {
-                    std::fprintf(stderr, "case still running after 60 s: %s\n", current.c_str());
-                    reported = true;
-                }
-            }
-        }).detach();
-    }
-    void report_query(const doctest::QueryData&) override {}
-    void test_run_start() override {}
-    void test_run_end(const doctest::TestRunStats&) override {}
-    void test_case_start(const doctest::TestCaseData& d) override {
-#if defined(_WIN32)
-        std::fprintf(stderr, "case: %s\n", d.m_name);
-#endif
-        std::lock_guard<std::mutex> l(m);
-        current = d.m_name;
-        since = std::chrono::steady_clock::now();
-        reported = false;
-    }
-    void test_case_reenter(const doctest::TestCaseData&) override {}
-    void test_case_end(const doctest::CurrentTestCaseStats&) override {
-        std::lock_guard<std::mutex> l(m);
-        current.clear();
-    }
-    void test_case_exception(const doctest::TestCaseException&) override {}
-    void subcase_start(const doctest::SubcaseSignature&) override {}
-    void subcase_end() override {}
-    void log_assert(const doctest::AssertData&) override {}
-    void log_message(const doctest::MessageData&) override {}
-    void test_case_skipped(const doctest::TestCaseData&) override {}
-};
-DOCTEST_REGISTER_LISTENER("ex_case_names", 1, ex_case_names);
 #if defined(_MSC_VER)
 // clang on the MSVC ABI leaves the copy constructor out of the CatchableTypes it
 // emits for a throw that came from a named module, unless this TU checks a throw
@@ -2174,7 +2095,8 @@ void test_callback()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using a lambda as a callback.
@@ -2200,7 +2122,8 @@ void test_deferred()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the deferred completion token. This
@@ -2233,7 +2156,8 @@ void test_future()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the use_future completion token.
@@ -2268,13 +2192,6 @@ int example_main()
 
 TEST_CASE("example: cpp11/operations/composed_1") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
-    ex_args = {"example"};
-    ex_port = ex_free_port(); ex_peer_async(ex_port, 3);
-    ex_argv_store.clear();
-    for (auto& a : ex_args) ex_argv_store.push_back(a.data());
-    ex_argv_store.push_back(nullptr);
-    ex_argv = ex_argv_store.data();
-    ex_argc = int(ex_args.size());
     int rc = example_main();
     CHECK(rc == 0);
     CHECK(ex_out.str() == std::string_view(R"ex(18 bytes transferred
@@ -2404,7 +2321,8 @@ void test_callback()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using a lambda as a callback.
@@ -2430,7 +2348,8 @@ void test_deferred()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the deferred completion token. This
@@ -2463,7 +2382,8 @@ void test_future()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the use_future completion token.
@@ -2498,13 +2418,6 @@ int example_main()
 
 TEST_CASE("example: cpp11/operations/composed_2") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
-    ex_args = {"example"};
-    ex_port = ex_free_port(); ex_peer_async(ex_port, 3);
-    ex_argv_store.clear();
-    for (auto& a : ex_args) ex_argv_store.push_back(a.data());
-    ex_argv_store.push_back(nullptr);
-    ex_argv = ex_argv_store.data();
-    ex_argc = int(ex_args.size());
     int rc = example_main();
     CHECK(rc == 0);
     CHECK(ex_out.str() == std::string_view(R"ex(18 bytes transferred
@@ -2640,7 +2553,8 @@ void test_callback()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using a lambda as a callback.
@@ -2666,7 +2580,8 @@ void test_deferred()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the deferred completion token. This
@@ -2699,7 +2614,8 @@ void test_future()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the use_future completion token.
@@ -2735,13 +2651,6 @@ int example_main()
 
 TEST_CASE("example: cpp11/operations/composed_3") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
-    ex_args = {"example"};
-    ex_port = ex_free_port(); ex_peer_async(ex_port, 3);
-    ex_argv_store.clear();
-    for (auto& a : ex_args) ex_argv_store.push_back(a.data());
-    ex_argv_store.push_back(nullptr);
-    ex_argv = ex_argv_store.data();
-    ex_argc = int(ex_args.size());
     int rc = example_main();
     CHECK(rc == 0);
     CHECK(ex_out.str() == std::string_view(R"ex(Message sent
@@ -2893,7 +2802,8 @@ void test_callback()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using a lambda as a callback.
@@ -2919,7 +2829,8 @@ void test_deferred()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the deferred completion token. This
@@ -2951,7 +2862,8 @@ void test_future()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the use_future completion token.
@@ -2986,13 +2898,6 @@ int example_main()
 
 TEST_CASE("example: cpp11/operations/composed_4") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
-    ex_args = {"example"};
-    ex_port = ex_free_port(); ex_peer_async(ex_port, 3);
-    ex_argv_store.clear();
-    for (auto& a : ex_args) ex_argv_store.push_back(a.data());
-    ex_argv_store.push_back(nullptr);
-    ex_argv = ex_argv_store.data();
-    ex_argc = int(ex_args.size());
     int rc = example_main();
     CHECK(rc == 0);
 #if !(defined(BOOST_ASIO_WINDOWS))  // this output is not portable there (see the file header)
@@ -3182,7 +3087,8 @@ void test_callback()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using a lambda as a callback.
@@ -3208,7 +3114,8 @@ void test_deferred()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the deferred completion token. This
@@ -3241,7 +3148,8 @@ void test_future()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the use_future completion token.
@@ -3276,13 +3184,6 @@ int example_main()
 
 TEST_CASE("example: cpp11/operations/composed_5") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
-    ex_args = {"example"};
-    ex_port = ex_free_port(); ex_peer_async(ex_port, 3);
-    ex_argv_store.clear();
-    for (auto& a : ex_args) ex_argv_store.push_back(a.data());
-    ex_argv_store.push_back(nullptr);
-    ex_argv = ex_argv_store.data();
-    ex_argc = int(ex_args.size());
     int rc = example_main();
     CHECK(rc == 0);
     CHECK(ex_out.str() == std::string_view(R"ex(Message sent
@@ -3529,7 +3430,8 @@ void test_callback()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using a lambda as a callback.
@@ -3555,7 +3457,8 @@ void test_deferred()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the deferred completion token. This
@@ -3588,7 +3491,8 @@ void test_future()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the use_future completion token.
@@ -3623,13 +3527,6 @@ int example_main()
 
 TEST_CASE("example: cpp11/operations/composed_6") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
-    ex_args = {"example"};
-    ex_port = ex_free_port(); ex_peer_async(ex_port, 3);
-    ex_argv_store.clear();
-    for (auto& a : ex_args) ex_argv_store.push_back(a.data());
-    ex_argv_store.push_back(nullptr);
-    ex_argv = ex_argv_store.data();
-    ex_argc = int(ex_args.size());
     int rc = example_main();
     CHECK(rc == 0);
     CHECK(ex_out.str() == std::string_view(R"ex(Messages sent
@@ -3794,7 +3691,8 @@ void test_callback()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using a lambda as a callback.
@@ -3820,7 +3718,8 @@ void test_deferred()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the deferred completion token. This
@@ -3853,7 +3752,8 @@ void test_future()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the use_future completion token.
@@ -3888,13 +3788,6 @@ int example_main()
 
 TEST_CASE("example: cpp11/operations/composed_7") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
-    ex_args = {"example"};
-    ex_port = ex_free_port(); ex_peer_async(ex_port, 3);
-    ex_argv_store.clear();
-    for (auto& a : ex_args) ex_argv_store.push_back(a.data());
-    ex_argv_store.push_back(nullptr);
-    ex_argv = ex_argv_store.data();
-    ex_argc = int(ex_args.size());
     int rc = example_main();
     CHECK(rc == 0);
     CHECK(ex_out.str() == std::string_view(R"ex(Messages sent
@@ -4054,7 +3947,8 @@ void test_callback()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using a lambda as a callback.
@@ -4080,7 +3974,8 @@ void test_deferred()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the deferred completion token. This
@@ -4113,7 +4008,8 @@ void test_future()
 {
   boost::asio::io_context io_context;
 
-  tcp::acceptor acceptor(io_context, {tcp::v4(), ex_port_number()});
+  tcp::acceptor acceptor(io_context, {tcp::v4(), 0});
+  ex_peer_async(acceptor.local_endpoint().port());
   tcp::socket socket = acceptor.accept();
 
   // Test our asynchronous operation using the use_future completion token.
@@ -4148,13 +4044,6 @@ int example_main()
 
 TEST_CASE("example: cpp11/operations/composed_8") {
     ex_out = std::ostringstream();  // fresh state: no flags left by another example
-    ex_args = {"example"};
-    ex_port = ex_free_port(); ex_peer_async(ex_port, 3);
-    ex_argv_store.clear();
-    for (auto& a : ex_args) ex_argv_store.push_back(a.data());
-    ex_argv_store.push_back(nullptr);
-    ex_argv = ex_argv_store.data();
-    ex_argc = int(ex_args.size());
     int rc = example_main();
     CHECK(rc == 0);
     CHECK(ex_out.str() == std::string_view(R"ex(Messages sent

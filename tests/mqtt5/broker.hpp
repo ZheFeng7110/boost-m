@@ -2,17 +2,12 @@
 // (written by the generator from the same helper code), for doc.cpp and
 // custom_types.cpp. Include after the imports.
 #pragma once
-inline std::string ex_free_port() {
-    boost::asio::io_context c;
-    boost::asio::ip::tcp::acceptor a(c, {boost::asio::ip::make_address("127.0.0.1"), 0});
-    return std::to_string(a.local_endpoint().port());
-}
 // ---- mqtt5: an in-process MQTT 5 broker over loopback (boost-m tests) ----
 // The examples talk to broker.hivemq.com; here they get this broker's free
 // port as argv. It speaks enough MQTT 5 for them: CONNECT/CONNACK, PUBLISH at
 // QoS 0/1/2 (PUBACK, PUBREC/PUBREL/PUBCOMP), SUBSCRIBE/SUBACK with + and #
 // filters and retained messages, UNSUBSCRIBE, PINGREQ and DISCONNECT, over TCP
-// or (ex_mqtt_broker(port, true)) over WebSocket with the "mqtt" subprotocol.
+// or (ex_mqtt_broker(true)) over WebSocket with the "mqtt" subprotocol.
 // Messages reach subscribers at QoS 0. One thread per connection.
 struct ex_mqtt_conn {
     std::function<std::size_t(char*, std::size_t)> read_some;  // 0: closed
@@ -234,24 +229,33 @@ done:
     std::lock_guard<std::mutex> l(st.m);
     std::erase_if(st.subs, [&](auto& s) { return s.first == &c; });
 }
-// Starts the broker on `port` in the background; it serves until the process
-// exits. With `ws`, the clients connect over WebSocket; `retained` are the
-// retained messages it starts with.
-inline void ex_mqtt_broker(const std::string& port, bool ws = false,
-                           std::map<std::string, std::string> retained = {}) {
+// Bind once. The reconnect test delays listen(), and cancellation keeps
+// the port reserved without listening for the lifetime of the test.
+struct ex_mqtt_listener {
+    boost::asio::io_context ctx;
+    boost::asio::ip::tcp::acceptor acc{ctx};
+    ex_mqtt_listener() {
+        acc.open(boost::asio::ip::tcp::v4());
+        acc.bind({boost::asio::ip::make_address("127.0.0.1"), 0});
+    }
+    unsigned short port() const { return acc.local_endpoint().port(); }
+};
+// Serve until process exit, using the very same socket that chose the port.
+inline unsigned short ex_mqtt_broker(bool ws = false,
+                                    std::map<std::string, std::string> retained = {},
+                                    std::shared_ptr<ex_mqtt_listener> listener = std::make_shared<ex_mqtt_listener>()) {
+    listener->acc.listen();
+    auto port = listener->port();
     auto* st = new ex_mqtt_state;
     st->retained = std::move(retained);
-    auto* ctx = new boost::asio::io_context;
-    auto* acc = new boost::asio::ip::tcp::acceptor(
-        *ctx, {boost::asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(std::stoi(port))});
-    std::thread([st, ctx, acc, ws] {
+    std::thread([st, listener, ws] {
         for (;;) {
-            auto* sock = new boost::asio::ip::tcp::socket(*ctx);
+            auto* sock = new boost::asio::ip::tcp::socket(listener->ctx);
             boost::system::error_code ec;
-            acc->accept(*sock, ec);
+            listener->acc.accept(*sock, ec);
             if (ec)
                 return;
-            std::thread([st, sock, ws] {
+            std::thread([st, sock, ws, listener] {
                 auto* c = new ex_mqtt_conn;
                 if (!ws) {
                     c->read_some = [sock](char* p, std::size_t n) {
@@ -293,6 +297,7 @@ inline void ex_mqtt_broker(const std::string& port, bool ws = false,
             }).detach();
         }
     }).detach();
+    return port;
 }
 // The examples that run until SIGINT/SIGTERM wait on a signal_set; it is
 // recorded here and cancelled where the case ends them (its handler then does

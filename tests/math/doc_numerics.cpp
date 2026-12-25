@@ -4,7 +4,6 @@
 // polynomials, rational functions, recurrences, minimax, expansions, AGM,
 // color maps, ...). Each case runs the documented call on a problem with a
 // known answer.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 #ifdef _MSC_VER
 // MSVC's <future> (ppltasks) defines inline _GetStaticAmbientSchedulerRef with

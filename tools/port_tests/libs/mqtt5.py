@@ -15,7 +15,7 @@ HEADER = """// mcpplibs.mwrap.boost.mqtt5 — the official examples (libs/mqtt5/
 // (receiver, publisher) or their fifth completion (multiflight_client). The TLS examples need OpenSSL and are excluded.
 """
 ARGV = ['"127.0.0.1"', "ex_port", '"boost_mqtt5_tester"']
-BROKER = "ex_port = ex_free_port(); ex_mqtt_broker(ex_port);"
+BROKER = "ex_port = std::to_string(ex_mqtt_broker());"
 MSG = [(r"\bec\.message\(\)", "ex_message(ec)")]
 
 
@@ -39,7 +39,7 @@ def run(group):
         g.add(s, setup=BROKER, argv=ARGV, re=MSG)
     g.add(
         "hello_world_over_websocket_tcp",
-        setup="ex_port = ex_free_port(); ex_mqtt_broker(ex_port, true);",
+        setup="ex_port = std::to_string(ex_mqtt_broker(true));",
         argv=['"127.0.0.1/mqtt"', "ex_port", '"boost_mqtt5_tester"'],
         re=MSG,
     )
@@ -63,7 +63,7 @@ def run(group):
     )
     g.add(
         "receiver",
-        setup='ex_port = ex_free_port(); ex_mqtt_broker(ex_port, false, {{"test", "a retained message"}});',
+        setup='ex_port = std::to_string(ex_mqtt_broker(false, {{"test", "a retained message"}}));',
         argv=ARGV,
         re=MSG + SIG,
         sub=[
@@ -93,11 +93,6 @@ def run(group):
         "// boost-m tests: the in-process MQTT 5 broker of tests/mqtt5/examples.cpp\n"
         "// (written by the generator from the same helper code), for doc.cpp and\n"
         "// custom_types.cpp. Include after the imports.\n"
-        "#pragma once\n"
-        "inline std::string ex_free_port() {\n"
-        "    boost::asio::io_context c;\n"
-        '    boost::asio::ip::tcp::acceptor a(c, {boost::asio::ip::make_address("127.0.0.1"), 0});\n'
-        "    return std::to_string(a.local_endpoint().port());\n"
-        "}\n" + (c.HELPERS / "mqtt5.hpp").read_text()
+        "#pragma once\n" + (c.HELPERS / "mqtt5.hpp").read_text()
     )
     return rc

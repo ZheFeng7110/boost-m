@@ -46,6 +46,49 @@ KEEP_STD = {
     "cerrno",
     "csignal",
 }
+# Check the boundary before an optional global :: so std::sin and obj.sin
+# stay excluded while both sin and ::sin match.
+_C_NAME_PREFIX = r"(?<![\w:.>])(?:::)?"
+
+# What a port uses from a C header that `import std` does not give: its macros
+# (SIGINT, errno, INT_MAX, FP_ZERO) and its names in the global namespace
+# (::sin, ::uint16_t). The example had them from a Boost header the port
+# removes; the header is added when no header the port keeps is it. (Until
+# 2026-11-21 doctest's implementation, compiled in each test file, supplied
+# them; the mtest doctest adapter compiles it once, outside the file.)
+C_NAMES = [
+    (
+        "csignal",
+        (
+            r"\bSIG(INT|TERM|HUP|QUIT|ABRT|SEGV|ILL|FPE|USR1|USR2|PIPE|CHLD|ALRM)\b|"
+            rf"{_C_NAME_PREFIX}signal\s*\("
+        ),
+    ),
+    ("cerrno", r"\berrno\b"),
+    (
+        "climits",
+        r"\b(U?INT|U?LONG|U?LLONG|U?SHRT|S?CHAR|UCHAR)_(MAX|MIN)\b|\bCHAR_BIT\b",
+    ),
+    (
+        "cmath",
+        (
+            r"\bFP_(ZERO|NAN|INFINITE|NORMAL|SUBNORMAL)\b|\bHUGE_VAL[FL]?\b|"
+            rf"{_C_NAME_PREFIX}(sin|cos|tan|asin|acos|atan|atan2|sqrt|cbrt|floor|ceil|fabs|pow|exp|log|log10|fmod|round|trunc|hypot)\s*\("
+        ),
+    ),
+    ("cstdint", rf"{_C_NAME_PREFIX}u?int(8|16|32|64)_t\b"),
+    ("cstdio", r"\b(stdin|stdout|stderr|EOF)\b"),
+    ("cstdlib", r"\b(EXIT_SUCCESS|EXIT_FAILURE|RAND_MAX)\b"),
+]
+
+
+def c_headers_used(cases_text, kept):
+    """The `#include <h>` lines of C_NAMES the cases need and `kept` lacks."""
+    return [
+        f"#include <{h}>"
+        for h, pat in C_NAMES
+        if f"#include <{h}>" not in kept and re.search(pat, cases_text)
+    ]
 
 
 ORACLE_PARTS = {}
@@ -132,8 +175,7 @@ def oracle(src, extra_args, stdin_text=None, timeout=60, text=None, main_call=No
             ]
             return None, "oracle compile failed: " + (errs[0][-220:] if errs else "?")
         outs = []
-        tries = 0
-        while len(outs) < 2:
+        for _ in range(2):
             try:
                 # bytes, not text mode: the output keeps its \r\n
                 p = subprocess.run(
@@ -147,10 +189,6 @@ def oracle(src, extra_args, stdin_text=None, timeout=60, text=None, main_call=No
             except subprocess.TimeoutExpired:
                 return None, "oracle timeout"
             text_out = p.stdout.decode("utf-8", errors="replace")
-            # a free port taken by another process between probe and bind: run again
-            if "Address already in use" in text_out and tries < 5:
-                tries += 1
-                continue
             outs.append((p.returncode, text_out))
         if outs[0] != outs[1]:
             return outs[0], "nondeterministic output"
@@ -235,6 +273,22 @@ def lookup(d, path, default=None):
     if relkey(path) in d:
         return d[relkey(path)]
     return d.get(path.stem, default)
+
+
+def example_run(main, main_args, clients):
+    """Emit the same invocation in the oracle and the doctest case."""
+    if not clients:
+        return f"    int rc = {main}({main_args});\n"
+    start = (
+        f"ex_serve_async([a = ex_args] {{ (void)ex_call_main(&{main}, a); }}, ex_port)"
+    )
+    if len(clients) == 1:
+        return f"    int rc = ({start}, ({clients[0]}));\n"
+    # Each client appends to ex_out. The operands of + may run in either
+    # order (MSVC ran WebSocket before HTTP), so use separate statements.
+    return f"    {start};\n    int rc = {clients[0]};\n" + "".join(
+        f"    rc += {client};\n" for client in clients[1:]
+    )
 
 
 def port_one(path, args):
@@ -373,10 +427,7 @@ def port_one(path, args):
                 + body[m.end() :]
             )
     hoisted, body = hoist_namespaces(body)
-    call = f"{name_ns}::example_main({main_args})"
     serve = lookup(args.serve_map, path)
-    if serve:  # a server: it runs in the background, the harness client is the result
-        call = f"(ex_serve_async([a = ex_args] {{ (void)ex_call_main(&{name_ns}::example_main, a); }}, ex_port), ({serve}))"
     part = {"includes": all_includes, "hoisted": hoisted, "ns": name_ns, "body": body}
     ORACLE_PARTS[path.stem] = ORACLE_PARTS[relkey(path)] = part
 
@@ -402,7 +453,8 @@ def port_one(path, args):
             + setup_code
             + "    ex_argv_store.clear();\n    for (auto& a : ex_args) ex_argv_store.push_back(a.data());\n"
             "    ex_argv_store.push_back(nullptr);\n    ex_argv = ex_argv_store.data();\n    ex_argc = int(ex_args.size());\n"
-            "    return " + call + ";\n}\n"
+            + example_run(f"{name_ns}::example_main", main_args, serve)
+            + "    return rc;\n}\n"
         )
         exp, why = oracle(
             path, args.oracle_arg + per, stdin_text, text=text, main_call="ex_run()"
@@ -612,6 +664,25 @@ def raw(s):
     return f'R"{d}({s}){d}"'
 
 
+def output_check(lib, stem, out):
+    # The example guards its last insertion with this condition. Keep the
+    # conditional outside CHECK and compare the full output on both paths.
+    if (lib, stem) == ("describe", "pm_to_string"):
+        last = "&ex_pm_to_string::pair<int, float>::second [float]\n"
+        if not out.endswith(last):
+            raise ValueError("pm_to_string: expected the pair member on the last line")
+        return (
+            "    const std::string_view expected =\n"
+            "#if !defined(_MSC_VER) || defined(__clang__)\n"
+            f"        {raw(out)};\n"
+            "#else\n"
+            f"        {raw(out.removesuffix(last))};\n"
+            "#endif\n"
+            "    CHECK(ex_out.str() == expected);\n"
+        )
+    return f"    CHECK(ex_out.str() == std::string_view({raw(out)}));\n"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lib", required=True)
@@ -742,7 +813,7 @@ def main():
         "--serve",
         action="append",
         default=[],
-        help="KEY=EXPR: a server; it runs in the background (ex_serve_async on ex_port) and EXPR, a harness client, is the result",
+        help="KEY=EXPR: start the server in the background, then run each client EXPR in order and sum their return codes. Repeat for multiple clients.",
     )
     ap.add_argument("files", nargs="+")
     args = ap.parse_args()
@@ -754,7 +825,10 @@ def main():
     for kv in args.argv:
         k, _, v = kv.partition("=")
         args.argv_map[k] = [x for x in v.split(",,") if x]
-    args.serve_map = dict(kv.split("=", 1) for kv in args.serve)
+    args.serve_map = {}
+    for kv in args.serve:
+        k, v = kv.split("=", 1)
+        args.serve_map.setdefault(k, []).append(v)
     args.stdin_map = {}
     for kv in args.stdin:
         k, _, v = kv.partition("=")
@@ -788,7 +862,7 @@ def main():
         rc, out = exp if exp else (0, None)
         check = ""
         if out is not None:
-            check = f"    CHECK(ex_out.str() == std::string_view({raw(out)}));\n"
+            check = output_check(args.lib, p.stem, out)
             # every condition given for the example, the first outermost
             conds = [
                 v
@@ -829,7 +903,7 @@ def main():
                     if args.reset_locale
                     else ""
                 )
-                + "    ex_out = std::ostringstream();  // fresh state: no flags left by another example\n%s%s    int rc = %s;\n    CHECK(rc == %d);\n%s}\n}  // namespace ex_%s\n"
+                + "    ex_out = std::ostringstream();  // fresh state: no flags left by another example\n%s%s%s    CHECK(rc == %d);\n%s}\n}  // namespace ex_%s\n"
             )
             % (
                 rel,
@@ -850,9 +924,7 @@ def main():
                 )
                 if (main_args or setup_code or serve)
                 else "",
-                (f"example_main({main_args})")
-                if not serve
-                else f"(ex_serve_async([a = ex_args] {{ (void)ex_call_main(&example_main, a); }}, ex_port), ({serve}))",
+                example_run("example_main", main_args, serve),
                 rc,
                 check,
                 name,
@@ -887,10 +959,11 @@ def main():
             else:
                 repl.append(k)
         kept_all = repl
+    if not (args.pure or args.std_includes):
+        kept_all += c_headers_used("\n".join(cases), kept_all)
     head = (
         args.header
-        + """#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include <doctest/doctest.h>
+        + """#include <doctest/doctest.h>
 {}
 {}{}
 // Output of the ported examples is captured here; each case compares it with
