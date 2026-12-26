@@ -18,18 +18,18 @@ license     = "Apache-2.0"
 mcpplibs.mwrap.boost = { path = "../..", features = ["dll"], linkage = "shared" }
 
 [dev-dependencies]
-compat.doctest = "2.4.12"
-mcpplibs.mtest.doctest = "0.11.7"
+compat.doctest          = "2.4.12"
+mcpplibs.mtest.doctest  = "0.11.7"
 # The plugins: one package per shared library (a shared target is built from
 # its package's sources); as dev-dependencies they are built next to the test
 # programs, which find them in their own directory.
 getting_started_library = { path = "plugins/getting_started_library" }
-library1 = { path = "plugins/library1" }
-library2 = { path = "plugins/library2" }
-my_plugin_aggregator = { path = "plugins/my_plugin_aggregator" }
-my_plugin_sum = { path = "plugins/my_plugin_sum" }
-on_unload_lib = { path = "plugins/on_unload_lib" }
-refcounting_plugin = { path = "plugins/refcounting_plugin" }
+library1                = { path = "plugins/library1" }
+library2                = { path = "plugins/library2" }
+my_plugin_aggregator    = { path = "plugins/my_plugin_aggregator" }
+my_plugin_sum           = { path = "plugins/my_plugin_sum" }
+on_unload_lib           = { path = "plugins/on_unload_lib" }
+refcounting_plugin      = { path = "plugins/refcounting_plugin" }
 
 [test]
 discover = ["*.cpp"]

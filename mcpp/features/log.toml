@@ -1,0 +1,27 @@
+# Gated SIMD dump backend mutex group for Boost.Log (mcpp SPEC-004 §8.3).
+#
+# log is a compiled include-only library: its consumer #includes the log
+# headers. dump_avx2.cpp / dump_ssse3.cpp are excluded from the base build on
+# all targets (unconditional <immintrin.h>, breaks arm64), so the backend is
+# the only way to compile them. tools/gen_features.py automatically derives
+# backend-owned exclusive files from this manifest when expanding log's base
+# source globs. The package-side define selects the dispatch table the library
+# TUs emit; the public log headers do not read BOOST_LOG_USE_*, so this
+# consumer needs no macro of its own.
+
+[features.backend-log-avx2]
+# dump.cpp references the SSSE3 dump symbols whenever EITHER
+# BOOST_LOG_USE_SSSE3 or BOOST_LOG_USE_AVX2 is set (the AVX2 runtime probe
+# falls back to SSSE3 first), so the AVX2 backend must also provide the
+# SSSE3 TU + macro.
+defines = ["BOOST_LOG_USE_SSSE3", "BOOST_LOG_USE_AVX2"]
+sources = ["upstream/boost/libs/log/src/dump_ssse3.cpp", "upstream/boost/libs/log/src/dump_avx2.cpp"]
+flags   = [{ glob = "upstream/boost/libs/log/src/dump_ssse3.cpp", cxxflags = ["-mssse3"] }, { glob = "upstream/boost/libs/log/src/dump_avx2.cpp", cxxflags = ["-mavx2"] }]
+
+[features.backend-log-ssse3]
+defines = ["BOOST_LOG_USE_SSSE3"]
+sources = ["upstream/boost/libs/log/src/dump_ssse3.cpp"]
+flags   = [{ glob = "upstream/boost/libs/log/src/dump_ssse3.cpp", cxxflags = ["-mssse3"] }]
+
+[feature-mutex-groups.log.dump]
+members = ["backend-log-avx2", "backend-log-ssse3"]

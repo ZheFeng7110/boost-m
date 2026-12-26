@@ -135,7 +135,7 @@ jobs:
           path: |
             ${{ matrix.target.name == 'linux-gcc' && matrix.target.arch == 'x86_64' && '~/.mcpp/build-cache/v1/std' || '~/.mcpp/build-cache' }}
             ~/.mcpp/xpkgs
-          key: mcpp-cache-v2-${{ matrix.target.os }}-${{ matrix.target.name }}-${{ matrix.target.arch }}-${{ matrix.target.toolchain }}${{ matrix.target.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}-${{ hashFiles('mcpp.toml', 'mcpp.lock', 'build.mcpp', 'src/**', 'patches/**', 'generated/exports/**') }}
+          key: mcpp-cache-v2-${{ matrix.target.os }}-${{ matrix.target.name }}-${{ matrix.target.arch }}-${{ matrix.target.toolchain }}${{ matrix.target.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}-${{ hashFiles('mcpp.toml', 'mcpp/**', 'mcpp.lock', 'build.mcpp', 'src/**', 'patches/**', 'generated/exports/**') }}
           restore-keys: |
             mcpp-cache-v2-${{ matrix.target.os }}-${{ matrix.target.name }}-${{ matrix.target.arch }}-${{ matrix.target.toolchain }}${{ matrix.target.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}-
 
@@ -154,7 +154,8 @@ jobs:
           XLINGS_EXECUTABLE: ${{ steps.xlings.outputs.path }}
         run: |
           set -euo pipefail
-          grep -Fxq -e "mcpp = \"$MCPP_VERSION\"" -e "mcpp = '$MCPP_VERSION'" xlings.toml
+          pinned=$(python -c 'import tomllib; print(tomllib.load(open("xlings.toml", "rb"))["dependencies"]["mcpp"])')
+          test "$pinned" = "$MCPP_VERSION"
           mcpp --version | grep -F "$MCPP_VERSION"
           echo "MCPP_VENDORED_XLINGS=$XLINGS_EXECUTABLE" >> "$GITHUB_ENV"
 
@@ -430,7 +431,7 @@ jobs:
           path: |
             ${{ matrix.name == 'linux-gcc' && matrix.arch == 'x86_64' && '~/.mcpp/build-cache/v1/std' || '~/.mcpp/build-cache' }}
             ~/.mcpp/xpkgs
-          key: mcpp-examples-cache-v2-${{ matrix.os }}-${{ matrix.name }}-${{ matrix.arch }}-${{ matrix.toolchain }}${{ matrix.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}-${{ hashFiles('mcpp.toml', 'mcpp.lock', 'build.mcpp', 'src/**', 'patches/**', 'examples/**/mcpp.toml', 'templates/**') }}
+          key: mcpp-examples-cache-v2-${{ matrix.os }}-${{ matrix.name }}-${{ matrix.arch }}-${{ matrix.toolchain }}${{ matrix.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}-${{ hashFiles('mcpp.toml', 'mcpp/**', 'mcpp.lock', 'build.mcpp', 'src/**', 'patches/**', 'examples/**/mcpp.toml', 'templates/**') }}
           restore-keys: |
             mcpp-examples-cache-v2-${{ matrix.os }}-${{ matrix.name }}-${{ matrix.arch }}-${{ matrix.toolchain }}${{ matrix.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}-
             mcpp-cache-v2-${{ matrix.os }}-${{ matrix.name }}-${{ matrix.arch }}-${{ matrix.toolchain }}${{ matrix.toolchain == 'msvc@system' && format('-{0}-{1}', env.MSVC_TOOLSET, env.WINDOWS_SDK) || '' }}-v${{ env.MCPP_VERSION }}-
@@ -450,7 +451,8 @@ jobs:
           XLINGS_EXECUTABLE: ${{ steps.xlings.outputs.path }}
         run: |
           set -euo pipefail
-          grep -Fxq -e "mcpp = \"$MCPP_VERSION\"" -e "mcpp = '$MCPP_VERSION'" xlings.toml
+          pinned=$(python -c 'import tomllib; print(tomllib.load(open("xlings.toml", "rb"))["dependencies"]["mcpp"])')
+          test "$pinned" = "$MCPP_VERSION"
           mcpp --version | grep -F "$MCPP_VERSION"
           echo "MCPP_VENDORED_XLINGS=$XLINGS_EXECUTABLE" >> "$GITHUB_ENV"
 

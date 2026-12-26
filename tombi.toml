@@ -1,0 +1,20 @@
+[files]
+include = [
+    "tombi.toml",
+    "xlings.toml",
+    "mcpp/mcpp.toml.in",
+    "mcpp/features/*.toml",
+    "tools/*.toml",
+    "examples/**/*.toml",
+    "templates/*/template.toml",
+    "tests/**/mcpp.toml",
+]
+
+[format.rules]
+# The manifest generator matches ##@include directives verbatim.
+comment-style                   = "preserve"
+indent-width                    = 4
+key-value-equals-sign-alignment = true
+
+[schema]
+enabled = false

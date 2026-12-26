@@ -1,0 +1,23 @@
+# Gated SSL/TLS backend mutex group for Boost.Asio (mcpp SPEC-004 §8.3).
+# Members never appear in default or implies lists.
+
+[features.backend-asio-none]
+description = "Build Boost.Asio without SSL/TLS support (default)"
+
+[features.backend-asio-openssl]
+description = "Use OpenSSL (compat.openssl) as the Boost.Asio SSL/TLS backend"
+defines     = ["BOOST_MWRAP_ASIO_SSL_OPENSSL"]
+
+[features.backend-asio-wolfssl]
+description = "Use wolfSSL (compat.wolfssl) as the Boost.Asio SSL/TLS backend"
+defines     = ["BOOST_MWRAP_ASIO_SSL_WOLFSSL", "BOOST_ASIO_USE_WOLFSSL"]
+
+[feature-deps.backend-asio-openssl]
+compat.openssl = "3.5.10"
+
+[feature-deps.backend-asio-wolfssl]
+compat.wolfssl = { version = "5.9.4", features = ["asio"] }
+
+[feature-mutex-groups.asio.backend]
+members = ["backend-asio-none", "backend-asio-openssl", "backend-asio-wolfssl"]
+default = "backend-asio-none"

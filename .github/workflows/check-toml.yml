@@ -1,0 +1,40 @@
+name: Check TOML
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read Tombi version
+        id: version
+        shell: python
+        run: |
+          import os
+          import tomllib
+
+          with open("xlings.toml", "rb") as manifest:
+              version = tomllib.load(manifest)["dependencies"]["tombi"]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"tombi={version}", file=output)
+
+      - name: Set up xlings and Tombi
+        uses: openxlings/setup-xlings@v1
+        with:
+          version: '2026.12.25.1'
+          update-index: 'true'
+          packages: tombi@${{ steps.version.outputs.tombi }}
+
+      - name: Check TOML formatting
+        run: tombi format --check
+
+      - name: Lint TOML
+        run: tombi lint

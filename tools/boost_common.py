@@ -33,11 +33,14 @@ MODULE_PREFIX = "mcpplibs.mwrap.boost"
 
 
 def _boost_version():
-    """Upstream version from mcpp.toml [package.metadata.mwrap] (the single
-    place it is recorded; generated headers and the API surface read it)."""
+    """Upstream version from [package.metadata.mwrap] (prefer mcpp/mcpp.toml.in
+    so generators can bootstrap even before ./mcpp.toml is rendered)."""
     import tomllib
 
-    with open(ROOT / "mcpp.toml", "rb") as f:
+    manifest = ROOT / "mcpp" / "mcpp.toml.in"
+    if not manifest.is_file():
+        manifest = ROOT / "mcpp.toml"
+    with open(manifest, "rb") as f:
         meta = tomllib.load(f)
     return meta["package"]["metadata"]["mwrap"]["upstream-version"]
 

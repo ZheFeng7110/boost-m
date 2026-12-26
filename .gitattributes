@@ -10,6 +10,8 @@
 # when the checkout uses core.autocrlf=true (the Windows runners' default), so
 # gen_exports.py --check and the patch replay agree on every host.
 *.cppm text eol=lf
+mcpp.toml text eol=lf
+mcpp/** text eol=lf
 patches/** text eol=lf
 generated/** text eol=lf
 tools/export_policy.toml text eol=lf
