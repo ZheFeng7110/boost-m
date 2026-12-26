@@ -125,7 +125,7 @@ private:
 };
 
 template <typename T>
-tss_ptr<call_frame<T> >
+inline tss_ptr<call_frame<T> >
 call_stack<T>::top_;
 
 // A minimal T for stacks with no value beyond presence. contains() returns

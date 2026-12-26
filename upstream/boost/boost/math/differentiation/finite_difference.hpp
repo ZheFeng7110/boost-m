@@ -51,7 +51,18 @@
 
 BOOST_MATH_NAMESPACE_BEGIN namespace differentiation {
 
-namespace detail {
+// boost-m vendored edit: avoid MSVC C2872 ambiguity between
+// boost::math::differentiation::detail and inline namespace autodiff_v1::detail
+// when autodiff.hpp and finite_difference.hpp share a module GMF.
+#ifndef BOOST_MATH_DIFF_DETAIL_NS
+#  ifdef BOOST_MSVC
+#    define BOOST_MATH_DIFF_DETAIL_NS diff_detail
+#  else
+#    define BOOST_MATH_DIFF_DETAIL_NS detail
+#  endif
+#endif
+
+namespace BOOST_MATH_DIFF_DETAIL_NS {
     template<class Real>
     Real make_xph_representable(Real x, Real h)
     {

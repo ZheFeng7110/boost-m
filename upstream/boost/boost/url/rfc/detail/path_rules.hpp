@@ -34,7 +34,7 @@ namespace detail {
     @see
         @ref grammar::parse.
 */
-constexpr auto segment_rule =
+BOOST_INLINE_CONSTEXPR auto segment_rule =
     pct_encoded_rule(pchars);
 
 } // detail

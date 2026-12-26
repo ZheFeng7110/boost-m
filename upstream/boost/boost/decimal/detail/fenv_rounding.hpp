@@ -11,7 +11,7 @@
 #include <boost/decimal/detail/config.hpp>
 #include <boost/decimal/detail/power_tables.hpp>
 #include <boost/decimal/detail/integer_search_trees.hpp>
-#include <boost/decimal/detail/int128/cstdlib.hpp>
+#include <boost/int128/cstdlib.hpp> // boost-m vendored edit: share boost/int128
 #include <boost/decimal/detail/utilities.hpp>
 
 namespace boost {

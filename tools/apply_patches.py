@@ -4,7 +4,7 @@
 `tools/import_boost.py` restores the pinned Boost tree byte for byte, which
 removes the adaptations this package carries on it. This tool re-applies them:
 
-    python3 tools/import_boost.py --tarball <boost_1_92_0.tar.gz>
+    python3 tools/import_boost.py --tarball <boost_1_93_0.tar.gz>
     python3 tools/apply_patches.py
 
 Only the vendored tree is patched. The module layer is not: the export lists
@@ -39,23 +39,20 @@ PATCHES = [
     "config_platform",
     "config_cstdlib",
     "config_user",
-    "container",
     "convert",
     "decimal",
     "histogram",
     "hof",
+    "int128",
     "interprocess",
     "io",
     "json",
     "lambda",
     "math",
-    "move",
     "mqtt5",
     "multi_array",
-    "openmethod",
     "parameter",
     "range_adaptors",
-    "numeric",
     "regex",
     "safe_numerics",
     "serialization",

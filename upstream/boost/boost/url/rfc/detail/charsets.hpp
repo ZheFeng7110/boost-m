@@ -28,73 +28,73 @@ struct empty_chars_t
     }
 };
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 empty_chars_t
 empty_chars{};
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 auto
 user_chars =
     unreserved_chars + sub_delim_chars;
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 auto
 password_chars =
     unreserved_chars + sub_delim_chars + ':';
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 auto
 userinfo_chars =
     password_chars;
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 auto
 host_chars =
     unreserved_chars + sub_delim_chars;
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 auto
 reg_name_chars =
     unreserved_chars + '-' + '.';
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 auto
 segment_chars =
     pchars;
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 auto
 path_chars =
     segment_chars + '/';
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 auto
 query_chars =
     pchars + '/' + '?' + '[' + ']';
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 grammar::lut_chars
 query_ignore_chars =
     "&=+";
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 auto
 param_key_chars = pchars
     + '/' + '?' + '[' + ']'
     - '&' - '=';
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 auto
 param_value_chars = pchars
     + '/' + '?'
     - '&';
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 auto
 fragment_chars =
     pchars + '/' + '?' + '#';
 
-constexpr
+BOOST_INLINE_CONSTEXPR
 auto
 nocolon_pchars =
     pchars - ':';

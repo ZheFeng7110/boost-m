@@ -220,7 +220,7 @@ struct impl
   template <typename T>
   struct proxy
   {
-#if defined(BOOST_ASIO_HAS_DEDUCED_REQUIRE_CONCEPT_MEMBER_TRAIT)
+#if defined(BOOST_ASIO_HAS_DEDUCED_REQUIRE_CONCEPT_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
     struct type
     {
       template <typename P>

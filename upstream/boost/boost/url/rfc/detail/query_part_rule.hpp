@@ -88,7 +88,7 @@ struct query_part_rule_t
     }
 };
 
-constexpr query_part_rule_t query_part_rule{};
+BOOST_INLINE_CONSTEXPR query_part_rule_t query_part_rule{};
 
 } // detail
 } // urls

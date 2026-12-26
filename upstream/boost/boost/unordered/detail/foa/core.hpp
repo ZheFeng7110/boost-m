@@ -148,7 +148,7 @@ namespace unordered{
 namespace detail{
 namespace foa{
 
-static constexpr std::size_t default_bucket_count=0;
+inline constexpr std::size_t default_bucket_count=0;
 
 /* foa::table_core is the common base of foa::table and foa::concurrent_table,
  * which in their turn serve as the foundational core of

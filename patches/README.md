@@ -8,7 +8,7 @@ skipped by the reverse check; `patch -p1` is the fallback without Git).
 The patches are minimal upstream adaptations: TU-local objects promoted to
 `inline constexpr` so a CMI and a consumer GMF cannot emit the same mangled
 symbol twice; internal-linkage/static helpers given external linkage for the
-export surface; platform guards for the vendored 1.92.0 tree; the `system`
+export surface; platform guards for the vendored 1.93.0 tree; the `system`
 split that moves function-local statics out of headers.
 
 Only the vendored tree is patched. The module layer is not: the export lists
@@ -18,14 +18,23 @@ guard, drop or verbatim line it needs is a rule with a written reason in
 `gen_exports.py --check` verifies against the generated data. Nothing is
 replayed over generator output.
 
-`numeric.patch` is the one functional adaptation with a release-mode edge:
-Boost.uBLAS tensor spells `BOOST_UBLAS_INLINE` before the `template<...>` head
-in a few member functions. `BOOST_UBLAS_INLINE` is empty in a checked build but
-`inline` under `NDEBUG`, and `inline template<...>` is ill-formed (gcc rejects
-it, clang misreads it as an explicit instantiation), so a release build of the
-numeric module needs the swap. The exported `same_impl_ex` follows the same
-header condition through the `numeric` guard in `tools/export_policy.toml`, so
-the release module neither exports a name the header hides nor fails on it.
+`container.patch`, `move.patch`, `numeric.patch`, and `openmethod.patch`
+were removed in Boost 1.93.0 because upstream fixed the underlying issues
+(`pmr/devector.hpp` include guard, `AdaptiveSortInsertionSortThreshold` removal,
+ublas tensor refactoring removing `strides.hpp` and `BOOST_UBLAS_INLINE` before
+`template<...>`, and `std::decay_t<decltype(Fn)>` in `override_aux`).
+`decimal.patch` now delegates `boost/decimal/detail/int128.hpp` and
+`boost/decimal/detail/fenv_rounding.hpp` to the standalone `<boost/int128/...>`
+headers added in Boost 1.93.0 so both libraries share a single `boost::int128`
+definition without ODR collisions. `int128.patch` promotes
+`BOOST_INT128_INLINE_CONSTEXPR` to `inline constexpr` under C++17+.
+`serialization.patch` dropped `codecvt_null.{hpp,cpp}` (upstream switched to
+`BOOST_WARCHIVE_DECL`), and `math.patch` dropped `constants.hpp` and
+`lambert_w_lookup_table.ipp` (upstream switched to `BOOST_MATH_INLINE_CONSTEXPR`).
+`safe_numerics.patch` also names the formerly anonymous namespace around
+`legal_overload_impl` in `safe_base_operations.hpp` as `legal_overload_detail`
+(with `using legal_overload_detail::legal_overload;`) so GCC 16 does not reject
+exported operators for exposing a TU-local entity.
 
 `algorithm.patch` fixes an upstream bug rather than adapting to modules:
 `boost/algorithm/cxx17/transform_inclusive_scan.hpp` reuses the include guard
@@ -33,11 +42,6 @@ of `transform_reduce.hpp`, so a translation unit that includes both loses the
 second one. The algorithm module's GMF includes them in that order, and
 `boost::algorithm::transform_reduce` was missing from its export list; plain
 `#include` consumers hit the same bug. The patch gives the header its own guard.
-
-`container.patch` is the same upstream bug as `algorithm.patch`:
-`boost/container/pmr/devector.hpp` reuses the include guard of
-`pmr/vector.hpp`, so `boost::container::pmr::vector` and `vector_of` were
-missing from the container module (and from any TU including devector first).
 
 `convert.patch` is the TU-local-object case: `boost::throw_on_failure` was a
 namespace-scope `const` object (internal linkage), which a module cannot
@@ -110,7 +114,7 @@ being dropped. On clang for Windows it is now empty and `BOOST_USED` is
 it empty unless `BOOST_SERIALIZATION_DYN_LINK` / `BOOST_ALL_DYN_LINK` is
 defined.
 
-Every patch is reviewed against the 1.92.0 tag it was written for;
+Every patch is reviewed against the 1.93.0 tag it was written for;
 `upstream/boost/SOURCE.md` records the archive and checksum the tree comes
 from. A patch that neither applies nor is already applied fails the replay.
 

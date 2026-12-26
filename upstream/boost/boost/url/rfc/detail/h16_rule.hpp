@@ -51,7 +51,7 @@ struct h16_rule_t
         system::result<value_type>;
 };
 
-constexpr h16_rule_t h16_rule{};
+BOOST_INLINE_CONSTEXPR h16_rule_t h16_rule{};
 
 } // detail
 } // urls

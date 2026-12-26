@@ -54,7 +54,7 @@ struct ip_literal_rule_t
         system::result<value_type>;
 };
 
-constexpr ip_literal_rule_t ip_literal_rule{};
+BOOST_INLINE_CONSTEXPR ip_literal_rule_t ip_literal_rule{};
 
 } // detail
 } // urls

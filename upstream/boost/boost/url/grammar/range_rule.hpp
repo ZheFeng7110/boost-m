@@ -85,6 +85,13 @@ using is_range_rule = implementation_defined::is_range_rule<
         RangeRule>::type>;
 
 #ifdef BOOST_URL_HAS_CONCEPTS
+#if defined(BOOST_MSVC)
+// MSVC's C++20 module IFC serializer drops `const` from `char const*&` in a
+// concept requires-parameter list, making RangeRule<R> evaluate to false for
+// imported rules. Delegate to is_range_rule<T>.
+template <class T>
+concept RangeRule = is_range_rule<T>::value;
+#else
 template <class T>
 concept RangeRule =
     requires (T r, char const*& it, char const* end)
@@ -93,6 +100,7 @@ concept RangeRule =
         { r.first(it, end) } -> std::same_as<system::result<typename T::value_type>>;
         { r.next(it, end) } -> std::same_as<system::result<typename T::value_type>>;
     };
+#endif
 #endif
 
 template<class T>

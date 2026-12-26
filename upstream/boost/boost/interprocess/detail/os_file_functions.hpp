@@ -77,7 +77,7 @@ typedef enum { file_begin     = winapi::file_begin
              } file_pos_t;
 
 typedef unsigned long      map_options_t;
-static const map_options_t default_map_options = map_options_t(-1);
+BOOST_INLINE_CONSTEXPR map_options_t default_map_options = map_options_t(-1);
 
 namespace ipcdetail{
 
@@ -497,7 +497,7 @@ typedef enum { file_begin     = SEEK_SET
              } file_pos_t;
 
 typedef int map_options_t;
-static const map_options_t default_map_options = map_options_t(-1);
+BOOST_INLINE_CONSTEXPR map_options_t default_map_options = map_options_t(-1);
 
 namespace ipcdetail{
 

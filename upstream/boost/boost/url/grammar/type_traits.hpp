@@ -116,6 +116,13 @@ using is_rule = implementation_defined::is_rule<T>;
         @ref parse,
         @ref is_rule.
  */
+#if defined(BOOST_MSVC)
+// MSVC's C++20 module IFC serializer drops `const` from `char const*&` in a
+// concept requires-parameter list, making Rule<R> evaluate to false for every
+// rule imported from mcpplibs.mwrap.boost.url. Delegate to is_rule<T>.
+template <class T>
+concept Rule = is_rule<T>::value;
+#else
 template <class T>
 concept Rule =
     requires (T t, char const*& it, char const* end)
@@ -123,6 +130,7 @@ concept Rule =
         typename T::value_type;
         { t.parse(it, end) } -> std::same_as<system::result<typename T::value_type>>;
     };
+#endif
 #endif
 
 

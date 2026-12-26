@@ -1,16 +1,15 @@
 diff --git a/upstream/boost/boost/asio/detail/call_stack.hpp b/upstream/boost/boost/asio/detail/call_stack.hpp
-index 12afdfcf..4c21c88b 100644
 --- a/upstream/boost/boost/asio/detail/call_stack.hpp
 +++ b/upstream/boost/boost/asio/detail/call_stack.hpp
-@@ -116,7 +116,7 @@ private:
+@@ -125,7 +125,7 @@
  };
  
- template <typename Key, typename Value>
--tss_ptr<typename call_stack<Key, Value>::context>
-+inline tss_ptr<typename call_stack<Key, Value>::context>
- call_stack<Key, Value>::top_;
+ template <typename T>
+-tss_ptr<call_frame<T> >
++inline tss_ptr<call_frame<T> >
+ call_stack<T>::top_;
  
- } // namespace detail
+ // A minimal T for stacks with no value beyond presence. contains() returns
 diff --git a/upstream/boost/boost/asio/detail/keyword_tss_ptr.hpp b/upstream/boost/boost/asio/detail/keyword_tss_ptr.hpp
 index 908c6f6d..4a53a8b8 100644
 --- a/upstream/boost/boost/asio/detail/keyword_tss_ptr.hpp
@@ -133,10 +132,9 @@ index 58ad3228..3b02c227 100644
    friend struct BOOST_ASIO_VERSIONED_NAME(query_fn)::impl;
    friend struct boost::asio::execution::detail::blocking_t<0>;
 diff --git a/upstream/boost/boost/asio/thread_pool.hpp b/upstream/boost/boost/asio/thread_pool.hpp
-index 61a9c242..2cdd3147 100644
 --- a/upstream/boost/boost/asio/thread_pool.hpp
 +++ b/upstream/boost/boost/asio/thread_pool.hpp
-@@ -274,11 +274,11 @@ public:
+@@ -281,11 +281,11 @@
    /// Move assignment operator.
    basic_executor_type& operator=(basic_executor_type&& other) noexcept;
  
@@ -150,8 +148,8 @@ index 61a9c242..2cdd3147 100644
  
    /// Obtain an executor with the @c blocking.possibly property.
    /**
-@@ -439,7 +439,7 @@ private:
-         pool_, std::allocator<void>(), bits_);
+@@ -447,7 +447,7 @@
+         context_ptr(), std::allocator<void>(), bits());
    }
  
 -#if !defined(GENERATING_DOCUMENTATION)
@@ -443,13 +441,12 @@ index fb605fe1..693599b3 100644
 
  } // namespace ssl
 diff --git a/upstream/boost/boost/asio/ssl/impl/context.ipp b/upstream/boost/boost/asio/ssl/impl/context.ipp
-index c16c9876..0778a11d 100644
 --- a/upstream/boost/boost/asio/ssl/impl/context.ipp
 +++ b/upstream/boost/boost/asio/ssl/impl/context.ipp
-@@ -31,6 +31,31 @@ namespace asio {
+@@ -31,6 +31,31 @@
  BOOST_ASIO_INLINE_NAMESPACE_BEGIN
  namespace ssl {
-
+ 
 +// Native MSVC cannot deserialize OpenSSL 3's static inline error-code
 +// accessors from the global module fragment. Use the same public masks
 +// directly in externally linked inline helpers on that compiler.
@@ -478,7 +475,7 @@ index c16c9876..0778a11d 100644
  struct context::bio_cleanup
  {
    BIO* p;
-@@ -580,8 +605,8 @@ BOOST_ASIO_SYNC_OP_VOID context::add_certificate_authority(
+@@ -580,8 +605,8 @@
          if (!cert.p)
          {
            unsigned long err = ::ERR_get_error();
@@ -487,11 +484,11 @@ index c16c9876..0778a11d 100644
 +          if (added && context_error_library(err) == ERR_LIB_PEM
 +              && context_error_reason(err) == PEM_R_NO_START_LINE)
              break;
-
+ 
            ec = translate_error(err);
-@@ -802,8 +827,8 @@ BOOST_ASIO_SYNC_OP_VOID context::use_certificate_chain(
+@@ -802,8 +827,8 @@
      }
-
+ 
      result = ::ERR_peek_last_error();
 -    if ((ERR_GET_LIB(result) == ERR_LIB_PEM)
 -        && (ERR_GET_REASON(result) == PEM_R_NO_START_LINE))
@@ -499,8 +496,8 @@ index c16c9876..0778a11d 100644
 +        && (context_error_reason(result) == PEM_R_NO_START_LINE))
      {
        ::ERR_clear_error();
-       ec = boost::system::error_code();
-@@ -1308,7 +1333,7 @@ boost::system::error_code context::translate_error(long error)
+       boost::asio::error::clear(ec);
+@@ -1308,7 +1333,7 @@
    if (ERR_SYSTEM_ERROR(error))
    {
      return boost::system::error_code(

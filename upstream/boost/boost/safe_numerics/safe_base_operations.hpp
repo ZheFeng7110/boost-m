@@ -359,7 +359,9 @@ constexpr inline static std::pair<R, R> casting_helper(const T & t, const U & u)
 
 // Note: the following global operators will be found via
 // argument dependent lookup.
-namespace {
+// boost-m vendored edit: named namespace (was anonymous, so legal_overload_impl
+// was TU-local and gcc 16 rejected exported operators referencing it).
+namespace legal_overload_detail {
 
 // mp_valid must not be evaluated unless an operand is safe, otherwise
 // overload resolution recurses back into these operators. See issue 135.
@@ -371,7 +373,8 @@ struct legal_overload_impl<true, F, T, U> : ::boost::mp11::mp_valid<F, typename 
 
 template<template<class...> class F, class T, class U >
 using legal_overload = legal_overload_impl< ::boost::mp11::mp_or<is_safe<T>, is_safe<U>>::value, F, T, U>;
-} // anon
+} // namespace legal_overload_detail
+using legal_overload_detail::legal_overload;
 
 /////////////////////////////////////////////////////////////////
 // addition
