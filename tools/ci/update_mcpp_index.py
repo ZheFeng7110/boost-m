@@ -7,7 +7,7 @@ script inserts the new version first (newest first) in linux/macosx/windows,
 leaving every existing version and all surrounding text untouched.
 
 It is idempotent: running it twice with the same `--key` replaces the block
-instead of duplicating it. The key is the package version (`1.92.0`), not the
+instead of duplicating it. The key is the package version (`1.93.0`), not the
 repository tag; the tag series is `mwrap-<version>` and the archive is
 `boost-m-<version>.tar.gz`, so both URLs are checked for that shape before the
 descriptor is written — a mirror asset with the wrong name is a broken release,
@@ -16,9 +16,9 @@ not a typo to keep.
 Usage:
     python3 tools/ci/update_mcpp_index.py \
         --file ../mcpp-index/pkgs/mwrap/boost.lua \
-        --key 1.92.0 \
-        --global-url https://github.com/mcpplibs/boost-m/releases/download/mwrap-1.92.0/boost-m-1.92.0.tar.gz \
-        --cn-url https://gitcode.com/mcpp-res/mwrap-boost/releases/download/1.92.0/boost-m-1.92.0.tar.gz \
+        --key 1.93.0 \
+        --global-url https://github.com/mcpplibs/boost-m/releases/download/mwrap-1.93.0/boost-m-1.93.0.tar.gz \
+        --cn-url https://gitcode.com/mcpp-res/mwrap-boost/releases/download/1.93.0/boost-m-1.93.0.tar.gz \
         --sha256 <digest>
 """
 

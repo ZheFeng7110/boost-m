@@ -1,27 +1,27 @@
 # 使用与 API
 
-> `mcpplibs.mwrap.boost@1.92.0` · [English](usage.md) · 简体中文
+> `mcpplibs.mwrap.boost@1.93.0` · [English](usage.md) · 简体中文
 > 设计与生成链：[architecture.zh.md](architecture.zh.md)
 
-Boost 1.92.0 被封装为 C++23 具名模块。导入模块即可替代该库的 `#include`，模块导出的一切保持上游拼写：`boost::optional`、`boost::filesystem::path`、`boost::json::value`、自由运算符、ADL。封装层不新增任何 `mcpplibs::mwrap::boost` 类型——该命名空间仅为下文所述的宏映射而存在。
+Boost 1.93.0 被封装为 C++23 具名模块。导入模块即可替代该库的 `#include`，模块导出的一切保持上游拼写：`boost::optional`、`boost::filesystem::path`、`boost::json::value`、自由运算符、ADL。封装层不新增任何 `mcpplibs::mwrap::boost` 类型——该命名空间仅为下文所述的宏映射而存在。
 
 ## 1. 依赖声明
 
 ```toml
 # The libraries you import (their `implies` closure comes along)
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", features = ["optional", "json"] }
+mcpplibs.mwrap.boost = { version = "1.93.0", features = ["optional", "json"] }
 
 # Everything with a module interface
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", features = ["all-modules"] }
+mcpplibs.mwrap.boost = { version = "1.93.0", features = ["all-modules"] }
 
 # From the repository at the immutable release tag
 [dependencies]
-mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.92.0", features = ["optional"] }
+mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.93.0", features = ["optional"] }
 ```
 
-版本方案：首个 mwrap 版本即上游版本 `1.92.0`。仅涉及封装层的修复追加修订号 `1.92.0.1`，且永不发布 `1.92.0.0`（其排序结果与 `1.92.0` 相同）。仓库标签使用另一套序列 `mwrap-<version>`；旧的 `ZheFeng7110.boost` 版本与标签不再复用。
+版本方案：首个 mwrap 版本即上游版本 `1.93.0`。仅涉及封装层的修复追加修订号 `1.93.0.1`，且永不发布 `1.93.0.0`（其排序结果与 `1.93.0` 相同）。仓库标签使用另一套序列 `mwrap-<version>`；旧的 `ZheFeng7110.boost` 版本与标签不再复用。
 
 ## 2. 使用方式
 
@@ -75,7 +75,7 @@ BOOST_SCOPE_EXIT(void) { /* ... */ } BOOST_SCOPE_EXIT_END
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", features = ["log"] }
+mcpplibs.mwrap.boost = { version = "1.93.0", features = ["log"] }
 ```
 
 ```cpp
@@ -102,11 +102,11 @@ Boost.Test 有两种互斥的形态：启用 `unit-test-framework` 时，框架�
 ```cpp
 import mcpplibs.mwrap.boost.macros;
 
-static_assert(mcpplibs::mwrap::boost::macros::BOOST_VERSION == 109200);
-const char* tag = mcpplibs::mwrap::boost::macros::BOOST_LIB_VERSION;   // "1_92"
+static_assert(mcpplibs::mwrap::boost::macros::BOOST_VERSION == 109300);
+const char* tag = mcpplibs::mwrap::boost::macros::BOOST_LIB_VERSION;   // "1_93"
 ```
 
-已启用的宏即使在限定名内部也会展开。在包含了 `<boost/version.hpp>`（或 `<mwrap/boost/macros.hpp>`）的翻译单元中，上面的拼写会变成 `...::109200`，不再指称该常量。要么在没有原始宏的翻译单元中使用映射常量，要么先记录其取值再 `#undef`：
+已启用的宏即使在限定名内部也会展开。在包含了 `<boost/version.hpp>`（或 `<mwrap/boost/macros.hpp>`）的翻译单元中，上面的拼写会变成 `...::109300`，不再指称该常量。要么在没有原始宏的翻译单元中使用映射常量，要么先记录其取值再 `#undef`：
 
 ```cpp
 #include <mwrap/boost/macros.hpp>
@@ -126,7 +126,7 @@ static_assert(mcpplibs::mwrap::boost::macros::BOOST_VERSION == raw_version);
 
 | 特征 | 作用 |
 |---|---|
-| `all-modules` | 全部 118 个模块条目（117 个库接口 + `macros`）；不含 `log`，不含 `unit-test-framework` |
+| `all-modules` | 全部 119 个模块条目（118 个库接口 + `macros`）；不含 `log`，不含 `unit-test-framework` |
 | `macros`、`version` | 映射模块及其薄重导出 |
 | `backend-log-avx2`、`backend-log-ssse3` | 构建期的 Boost.Log dump 实现，仅限 x86_64，每条轴各择其一 |
 | `backend-asio-none`、`backend-asio-openssl`、`backend-asio-wolfssl` | Asio SSL/TLS 后端，默认无 SSL/TLS |
@@ -140,7 +140,7 @@ static_assert(mcpplibs::mwrap::boost::macros::BOOST_VERSION == raw_version);
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", features = ["log"], backend = "log-avx2" }
+mcpplibs.mwrap.boost = { version = "1.93.0", features = ["log"], backend = "log-avx2" }
 ```
 
 ### 4.2 Asio 与 Regex 后端选择
@@ -156,7 +156,7 @@ Asio 默认无 TLS 依赖，显式选择 OpenSSL 或 wolfSSL 后才启用 TLS。
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", features = ["asio", "regex", "backend-asio-wolfssl", "backend-regex-icu"] }
+mcpplibs.mwrap.boost = { version = "1.93.0", features = ["asio", "regex", "backend-asio-wolfssl", "backend-regex-icu"] }
 ```
 
 单独选择一个后端时，也可写 `backend = "asio-wolfssl"` 或 `backend = "regex-icu"`。请求成员时须激活其父库特征。显式选择会替换默认成员及其依赖。不同依赖请求同组的不同成员时，mcpp 在解析阶段拒绝构建。根工程可以在依赖声明中使用 `override = true` 仲裁，也可以通过下列表直接裁定传递依赖的特征。
@@ -211,7 +211,7 @@ clang-msvc 上有两个影响模块的 clang 缺陷（llvm 22.1.8 与 23.1.3 均
 
 | 旧 | 新 |
 |---|---|
-| `[dependencies.ZheFeng7110] boost = "1.92.0.0.0.1"` | `[dependencies] mcpplibs.mwrap.boost = { version = "1.92.0", features = [...] }` |
+| `[dependencies.ZheFeng7110] boost = "1.92.0.0.0.1"` | `[dependencies] mcpplibs.mwrap.boost = { version = "1.93.0", features = [...] }` |
 | `import boost.optional;` | `import mcpplibs.mwrap.boost.optional;` |
 | `import boost;` | `import mcpplibs.mwrap.boost;` |
 | `features = ["type_traits"]` | `features = ["type-traits"]` |

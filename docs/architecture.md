@@ -1,16 +1,16 @@
 # Architecture
 
-> `mcpplibs.mwrap.boost@1.92.0` · English · [简体中文](architecture.zh.md)
+> `mcpplibs.mwrap.boost@1.93.0` · English · [简体中文](architecture.zh.md)
 > Consumer guide: [usage.md](usage.md)
 
 ## 1. What this repository is
 
-A module wrapper: Boost 1.92.0's headers stay untouched upstream code, and a
+A module wrapper: Boost 1.93.0's headers stay untouched upstream code, and a
 C++23 module layer makes them importable while preserving the upstream API.
 The wrapper does not re-implement Boost, does not relocate its entities into a
 new namespace, and does not link a second Boost implementation.
 
-- 117 library module interfaces + the root module + the macro mapping module.
+- 118 library module interfaces + the root module + the macro mapping module.
 - 22 pure include-only libraries and 2 compiled include-only features (`log`,
   `unit-test-framework`): consumed by header, listed in [usage.md](usage.md).
 - 11 libraries need external toolchains/SDKs and are not declared.
@@ -114,7 +114,7 @@ lists it, and nothing edits the result.** The upstream headers are the single
 source of truth; the generated files are reproducible from them byte for byte.
 
 ```sh
-python3 tools/import_boost.py --tarball boost_1_92_0.tar.gz   # repopulates upstream/boost/
+python3 tools/import_boost.py --tarball boost_1_93_0.tar.gz   # repopulates upstream/boost/
 python3 tools/apply_patches.py             # vendored adaptations (patches/*.patch)
 python3 tools/gen_exports.py               # generated/exports/*, api-surface.json, skipped.txt
 python3 tools/gen_features.py              # mcpp/generated/*.toml, ./mcpp.toml, generated/meta/*.lst
@@ -243,7 +243,7 @@ generator change, not as an unexplained API change.
   with `tomllib`. Feature names are kebab-case; `implies` lists feature names
   (never internal keys), derived from each interface's `export import` lines
   plus the generated body edges. `modules.lst` is the feature → module map
-  `build.mcpp` reads; `all-modules` expands to the 118 module entries.
+  `build.mcpp` reads; `all-modules` expands to the 119 module entries.
 - `gen_audit.py` reports internal-linkage functions, anonymous-namespace
   entities and explicit specializations per library from the same AST; its
   report is reviewed with the committed tree, not treated as "not public API".
@@ -310,7 +310,7 @@ keeps byte-identical notices.
   output oracle (`examples*.cpp`), the documentation's code (`doc*.cpp`,
   `api*.cpp`), user types at each customization point (`custom_types.cpp`), and
   `coverage.toml`, which maps every example and documentation section of the
-  1.92.0 release to a case or a reason; `tools/ci/test_coverage.py check` runs
+  1.93.0 release to a case or a reason; `tools/ci/test_coverage.py check` runs
   in CI, and on the linux-gcc x86_64 legs also checks each case against the
   cases the built test programs list (doctest `--list-test-cases`, Boost.Test
   `--list_content`). The doctest programs speak the mtest test protocol through

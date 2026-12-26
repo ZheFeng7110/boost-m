@@ -1,6 +1,6 @@
 # boost
 
-> Boost 1.92.0 的 C++23 命名模块封装 —— 用 `import` 引入，继续写 `boost::`。
+> Boost 1.93.0 的 C++23 命名模块封装 —— 用 `import` 引入，继续写 `boost::`。
 
 **[English](README.md)** · [简体中文](README.zh.md) · [繁體中文](README.zh.hant.md) · [Upstream](https://github.com/boostorg/boost) · [发布](https://github.com/mcpplibs/boost-m/releases) · [mcpp](https://github.com/mcpp-community/mcpp) · [索引](https://github.com/mcpplibs/mcpp-index)
 
@@ -9,7 +9,7 @@
 [![mcpp-community](https://img.shields.io/badge/mcpp--community-mwrap-blue)](https://github.com/mcpp-community)
 [![tests](https://github.com/mcpplibs/boost-m/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/mcpplibs/boost-m/actions/workflows/tests.yml)
 
-117 个 Boost 库可以按命名模块使用：封装在模块的全局模块片段中 `#include` 上游头文件，
+118 个 Boost 库可以按命名模块使用：封装在模块的全局模块片段中 `#include` 上游头文件，
 再用 `export using` 重新导出上游实体，因此类型、重载、ADL 和拼写都仍是 Boost 的。
 纯头库、编译库与纯宏库各自保留既有消费方式；程序里只有 vendored Boost 这一份实现，
 不会重复链接第二份。
@@ -28,7 +28,7 @@
 ## 快速开始
 
 ```sh
-mcpp new boost-app --template mcpplibs.mwrap.boost@1.92.0
+mcpp new boost-app --template mcpplibs.mwrap.boost@1.93.0
 cd boost-app
 mcpp run
 ```
@@ -37,7 +37,7 @@ mcpp run
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", features = ["optional"] }
+mcpplibs.mwrap.boost = { version = "1.93.0", features = ["optional"] }
 ```
 
 ```cpp
@@ -57,7 +57,7 @@ feature 名一律小写 kebab-case；模块后缀保留 Boost 自己的分组拼
 
 | Feature | 作用 |
 |---|---|
-| `all-modules` | 全部模块接口（118 个）；`log`、`unit-test-framework` 仍需显式启用 |
+| `all-modules` | 全部模块接口（119 个）；`log`、`unit-test-framework` 仍需显式启用 |
 | `macros` | 宏常量映射模块；`version` 会重新导出它 |
 | `log`、`unit-test-framework` | 无模块的编译库：直接 include 上游头文件 |
 | `backend-log-avx2`、`backend-log-ssse3` | 构建期 Boost.Log dump 实现（仅 x86_64，同轴互斥） |

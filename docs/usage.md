@@ -1,9 +1,9 @@
 # Usage and API
 
-> `mcpplibs.mwrap.boost@1.92.0` · English · [简体中文](usage.zh.md)
+> `mcpplibs.mwrap.boost@1.93.0` · English · [简体中文](usage.zh.md)
 > Design and generation: [architecture.md](architecture.md)
 
-Boost 1.92.0 is wrapped as C++23 named modules. Importing a module replaces the
+Boost 1.93.0 is wrapped as C++23 named modules. Importing a module replaces the
 library's `#include`, and everything the module exports keeps its upstream
 spelling: `boost::optional`, `boost::filesystem::path`, `boost::json::value`,
 free operators, ADL. The wrapper adds no `mcpplibs::mwrap::boost` types — that
@@ -14,20 +14,20 @@ namespace exists only for the macro mappings described below.
 ```toml
 # The libraries you import (their `implies` closure comes along)
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", features = ["optional", "json"] }
+mcpplibs.mwrap.boost = { version = "1.93.0", features = ["optional", "json"] }
 
 # Everything with a module interface
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", features = ["all-modules"] }
+mcpplibs.mwrap.boost = { version = "1.93.0", features = ["all-modules"] }
 
 # From the repository at the immutable release tag
 [dependencies]
-mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.92.0", features = ["optional"] }
+mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.93.0", features = ["optional"] }
 ```
 
-Version scheme: the first mwrap release is the upstream version, `1.92.0`. A
-wrapper-only fix appends a revision, `1.92.0.1`, and never publishes `1.92.0.0`
-(which sorts equal to `1.92.0`). Repository tags use a separate series,
+Version scheme: the first mwrap release is the upstream version, `1.93.0`. A
+wrapper-only fix appends a revision, `1.93.0.1`, and never publishes `1.93.0.0`
+(which sorts equal to `1.93.0`). Repository tags use a separate series,
 `mwrap-<version>`; the old `ZheFeng7110.boost` versions and tags are not reused.
 
 ## 2. Consumption modes
@@ -98,7 +98,7 @@ interface. Enable the feature and include the upstream headers:
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", features = ["log"] }
+mcpplibs.mwrap.boost = { version = "1.93.0", features = ["log"] }
 ```
 
 ```cpp
@@ -133,13 +133,13 @@ mapped entity has exactly one owner: `.macros`.
 ```cpp
 import mcpplibs.mwrap.boost.macros;
 
-static_assert(mcpplibs::mwrap::boost::macros::BOOST_VERSION == 109200);
-const char* tag = mcpplibs::mwrap::boost::macros::BOOST_LIB_VERSION;   // "1_92"
+static_assert(mcpplibs::mwrap::boost::macros::BOOST_VERSION == 109300);
+const char* tag = mcpplibs::mwrap::boost::macros::BOOST_LIB_VERSION;   // "1_93"
 ```
 
 An active macro expands even inside a qualified name. In a translation unit
 that included `<boost/version.hpp>` (or `<mwrap/boost/macros.hpp>`), the
-spelling above becomes `...::109200` and does not name the constant. Either use
+spelling above becomes `...::109300` and does not name the constant. Either use
 the mapped constants from a translation unit without the raw macro, or record
 the value and `#undef` it first:
 
@@ -166,7 +166,7 @@ spelling, so feature `type-traits` enables `mcpplibs.mwrap.boost.type_traits`.
 
 | Feature | Effect |
 |---|---|
-| `all-modules` | All 118 module entries (117 library interfaces + `macros`); not `log`, not `unit-test-framework` |
+| `all-modules` | All 119 module entries (118 library interfaces + `macros`); not `log`, not `unit-test-framework` |
 | `macros`, `version` | The mapping module and its thin re-export |
 | `backend-log-avx2`, `backend-log-ssse3` | Build-time Boost.Log dump implementation, x86_64 only, one per axis |
 | `backend-asio-none`, `backend-asio-openssl`, `backend-asio-wolfssl` | Asio SSL/TLS backend, no SSL/TLS by default |
@@ -187,7 +187,7 @@ requests during resolution, and `build.mcpp` restricts both members to x86_64.
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", features = ["log"], backend = "log-avx2" }
+mcpplibs.mwrap.boost = { version = "1.93.0", features = ["log"], backend = "log-avx2" }
 ```
 
 ### 4.2 Asio and Regex backend selection
@@ -210,7 +210,7 @@ its Unicode data.
 
 ```toml
 [dependencies]
-mcpplibs.mwrap.boost = { version = "1.92.0", features = ["asio", "regex", "backend-asio-wolfssl", "backend-regex-icu"] }
+mcpplibs.mwrap.boost = { version = "1.93.0", features = ["asio", "regex", "backend-asio-wolfssl", "backend-regex-icu"] }
 ```
 
 For a single backend, `backend = "asio-wolfssl"` or `backend = "regex-icu"`
@@ -315,7 +315,7 @@ BMI. Configurations outside this set must use header-only consumption
 
 | Old | New |
 |---|---|
-| `[dependencies.ZheFeng7110] boost = "1.92.0.0.0.1"` | `[dependencies] mcpplibs.mwrap.boost = { version = "1.92.0", features = [...] }` |
+| `[dependencies.ZheFeng7110] boost = "1.92.0.0.0.1"` | `[dependencies] mcpplibs.mwrap.boost = { version = "1.93.0", features = [...] }` |
 | `import boost.optional;` | `import mcpplibs.mwrap.boost.optional;` |
 | `import boost;` | `import mcpplibs.mwrap.boost;` |
 | `features = ["type_traits"]` | `features = ["type-traits"]` |

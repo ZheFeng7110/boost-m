@@ -1,15 +1,15 @@
 # 架构
 
-> `mcpplibs.mwrap.boost@1.92.0` · [English](architecture.md) · 简体中文
+> `mcpplibs.mwrap.boost@1.93.0` · [English](architecture.md) · 简体中文
 > 消费者指南：[usage.zh.md](usage.zh.md)
 
 ## 1. 本仓库是什么
 
-一个模块包装层：Boost 1.92.0 的头文件保持为未改动的上游代码，由一层 C++23
+一个模块包装层：Boost 1.93.0 的头文件保持为未改动的上游代码，由一层 C++23
 模块让其可被 import，同时保留上游 API。包装层不重新实现 Boost，不把它的实体
 搬进新的命名空间，也不链接第二份 Boost 实现。
 
-- 117 个库模块接口 + 根模块 + 宏映射模块。
+- 118 个库模块接口 + 根模块 + 宏映射模块。
 - 22 个纯 include-only 库，以及 2 个需要编译的 include-only feature（`log`、
   `unit-test-framework`）：按头文件方式消费，列于 [usage.zh.md](usage.zh.md)。
 - 11 个库需要外部工具链/SDK，未做声明。
@@ -103,7 +103,7 @@ clang 构建整个闭包则可能触及 source-location 限制。
 头文件是唯一事实来源；生成文件可以从它们逐字节复现。
 
 ```sh
-python3 tools/import_boost.py --tarball boost_1_92_0.tar.gz   # repopulates upstream/boost/
+python3 tools/import_boost.py --tarball boost_1_93_0.tar.gz   # repopulates upstream/boost/
 python3 tools/apply_patches.py             # vendored adaptations (patches/*.patch)
 python3 tools/gen_exports.py               # generated/exports/*, api-surface.json, skipped.txt
 python3 tools/gen_features.py              # mcpp/generated/*.toml, ./mcpp.toml, generated/meta/*.lst
@@ -210,7 +210,7 @@ clang++ -std=c++23 --target=x86_64-w64-mingw32 --sysroot=<pinned MinGW> \
   mtime 上都是幂等的，并通过 `tomllib` 校验最终清单合法性。feature 名使用
   kebab-case；`implies` 列出的是 feature 名（绝不是内部键），由各接口的
   `export import` 行加上生成的函数体边推导而来。`modules.lst` 是 `build.mcpp`
-  读取的 feature → 模块映射；`all-modules` 展开为 118 个模块条目。
+  读取的 feature → 模块映射；`all-modules` 展开为 119 个模块条目。
 - `gen_audit.py` 从同一份 AST 报告每个库的内部链接函数、匿名命名空间实体和显式
   特化；其报告要结合已提交的代码树审阅，不能当成“不属于公共 API”。
 
@@ -270,7 +270,7 @@ feature（两种 Boost.Test 形态绝不能链接在一起）。
   Windows x86_64（clang-msvc）上执行原生构建 + `mcpp test`。
 - `tests/<lib>/`（34 个库）：官方示例移植成的用例（`examples*.cpp`，输出与 oracle 比对）、
   文档中的代码（`doc*.cpp`、`api*.cpp`）、各定制点上的自定义类型（`custom_types.cpp`），
-  以及 `coverage.toml`：1.92.0 发布包中每个示例和文档章节都映射到一个用例或写明理由；
+  以及 `coverage.toml`：1.93.0 发布包中每个示例和文档章节都映射到一个用例或写明理由；
   CI 运行 `tools/ci/test_coverage.py check`，并在 linux-gcc x86_64 腿上按构建出的测试程序
   列出的用例（doctest `--list-test-cases`、Boost.Test `--list_content`）核对每个用例。
   doctest 程序经由 dev-dependency `mcpplibs.mtest.doctest` 实现 mtest 测试协议，doctest 的实现与

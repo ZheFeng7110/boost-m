@@ -51,7 +51,7 @@ static void demo_json() {
 
 static void demo_version() {
     std::printf("== version ==\n");
-    CHECK(macros::BOOST_VERSION == 109200);
+    CHECK(macros::BOOST_VERSION == 109300);
     CHECK(macros::BOOST_LIB_VERSION[0] == '1');
     std::printf("  BOOST_VERSION = %d\n", macros::BOOST_VERSION);
 }

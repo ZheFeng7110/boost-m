@@ -2,7 +2,7 @@
 """Check the immutable mwrap release coordinate and the retained documents.
 
 Run in CI before a tag is created (`--tag` omitted, a PR check) and again on the
-tag itself (`--tag mwrap-1.92.0`), where a mismatch refuses the release. It
+tag itself (`--tag mwrap-1.93.0`), where a mismatch refuses the release. It
 verifies only facts a machine can read: identity, version scheme, licence split,
 deployed notices and the bytes of every retained upstream/legacy document.
 """
@@ -30,7 +30,7 @@ def main():
     upstream = package["metadata"]["mwrap"]["upstream-version"]
     version = package["version"]
     # The first mwrap release is the upstream version itself; a wrapper fix
-    # appends .1, .2, ... and never publishes 1.92.0.0 (which sorts equal).
+    # appends .1, .2, ... and never publishes 1.93.0.0 (which sorts equal).
     assert version == upstream or re.fullmatch(
         re.escape(upstream) + r"\.[1-9][0-9]*", version
     ), (version, upstream)

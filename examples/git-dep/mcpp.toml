@@ -3,8 +3,7 @@
 # Same code shape as examples/basic/, but the dependency is declared the way an
 # external project would consume it: from the repository at the immutable
 # `mwrap-` release tag, with an explicit feature list (docs/usage.md §1).
-# `default-features = false` stays while the tag is mwrap-1.92.0: that release
-# still declares a 51-library `default` set, which later releases dropped.
+# No default feature set since mwrap-1.93.0: every feature is selected explicitly.
 #
 #   mcpp run          build + run
 #   mcpp build        just build
@@ -17,8 +16,8 @@
 [package]
 name        = "boost-example-git-dep"
 version     = "0.1.0"
-description = "Example consumer: git dep, default-features = false, explicit features"
+description = "Example consumer: git dep, explicit features"
 license     = "Apache-2.0"
 
 [dependencies]
-mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.92.0", default-features = false, features = ["optional", "json", "version", "type-traits"] }
+mcpplibs.mwrap.boost = { git = "https://github.com/mcpplibs/boost-m", tag = "mwrap-1.93.0", features = ["optional", "json", "version", "type-traits"] }
