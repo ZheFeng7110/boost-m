@@ -101,16 +101,16 @@ int main() {
 #if 1
     const std::string want = ex_harness::normalize(R"ex(Running 12 test cases...
 <src>: error: in "data_driven_test/_6": check x*y < 32.4 has failed [3.1000000000000001 * 10.1 >= 32.399999999999999]: operation != on arguments yields 'false': relative difference is within tolerance [0.033642 < 0.1].
-Failure occurred in a following context:
+Failure occurred in the following context:
     x = 3.1000000000000001; y = 10.1;
 <src>: error: in "data_driven_test/_9": check x*y < 32.4 has failed [4.0999999999999996 * 10.1 >= 32.399999999999999]: operation <  on arguments yields 'false'.
-Failure occurred in a following context:
+Failure occurred in the following context:
     x = 4.0999999999999996; y = 10.1;
 <src>: error: in "data_driven_test/_10": check x*y < 32.4 has failed [4.0999999999999996 * 9.0999999999999996 >= 32.399999999999999]: operation <  on arguments yields 'false'.
-Failure occurred in a following context:
+Failure occurred in the following context:
     x = 4.0999999999999996; y = 9.0999999999999996;
 <src>: error: in "data_driven_test/_11": check x*y < 32.4 has failed [4.0999999999999996 * 8.0999999999999996 >= 32.399999999999999]: operation <  on arguments yields 'false'.
-Failure occurred in a following context:
+Failure occurred in the following context:
     x = 4.0999999999999996; y = 8.0999999999999996;
 
 *** 4 failures are detected in the test module "data driven test example"

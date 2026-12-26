@@ -598,14 +598,14 @@ TEST_CASE("example: bessel_errors_example") {
 #if EX_OUTPUT_PLATFORM  // the oracle's platform (see the file header)
     CHECK(ex_out.str() == std::string_view(R"ex(Thrown exception Error in function boost::math::cyl_bessel_j_zero<double>(double, int): Requested the 0'th zero of J0, but the rank must be > 0 !
 boost::math::cyl_bessel_j_zero(inf, 1) 
-Thrown exception Error in function boost::math::cyl_bessel_j_zero<long double>(long double, int): Order argument is inf, but must be finite >= 0 !
+Thrown exception Error in function boost::math::cyl_bessel_j_zero<double>(double, int): Order argument is inf, but must be finite >= 0 !
 boost::math::cyl_bessel_j_zero(nan, 1) 
-Thrown exception Error in function boost::math::cyl_bessel_j_zero<long double>(long double, int): Order argument is nan, but must be finite >= 0 !
+Thrown exception Error in function boost::math::cyl_bessel_j_zero<double>(double, int): Order argument is nan, but must be finite >= 0 !
 boost::math::cyl_neumann_zero(0.0, 0) 
-Thrown exception Error in function boost::math::cyl_bessel_j_zero<long double>(long double, int): Requested the 0'th zero of J0, but the rank must be > 0 !
+Thrown exception Error in function boost::math::cyl_bessel_j_zero<double>(double, int): Requested the 0'th zero of J0, but the rank must be > 0 !
 boost::math::cyl_bessel_j_zero(0.0, inf) 
-Thrown exception Error in function boost::math::cyl_bessel_j_zero<long double>(long double, int): Requested the -2147483648'th zero, but the rank must be positive !
-Thrown exception Error in function boost::math::airy_ai_zero<long double>(long double, int): Requested the -2147483648'th zero, but the rank must be 1 or more !
+Thrown exception Error in function boost::math::cyl_bessel_j_zero<double>(double, int): Requested the -2147483648'th zero, but the rank must be positive !
+Thrown exception Error in function boost::math::airy_ai_zero<double>(double, int): Requested the -2147483648'th zero, but the rank must be 1 or more !
 )ex"));
 #endif
 }
@@ -1400,14 +1400,14 @@ Standard deviation is 1.732
 So about 2/3 will lie within 1 standard deviation and get between 3 and 5 correct.
 Mode (the most frequent) is 4
 Skewness is 0.2887
-Quartiles 2 to 5
-1 standard deviation 2 to 5
-Deciles 1 to 6
-5 to 95% 0 to 7
-2.5 to 97.5% 0 to 8
-2 to 98% 0 to 8
+Quartiles 3 to 5
+1 standard deviation 3 to 5
+Deciles 2 to 6
+5 to 95% 1 to 7
+2.5 to 97.5% 1 to 8
+2 to 98% 1 to 8
 If guessing then percentiles 1 to 99% will get 0 to 8 right.
-Quartiles 2 to 4.621
+Quartiles 3 to 4.621
 1 standard deviation 2.665 to 4.194
 Deciles 1.349 to 5.758
 5 to 95% 0.8374 to 6.456
@@ -10127,7 +10127,7 @@ TEST_CASE("example: root_finding_start_locations") {
 
 [table
 [[Initial Guess=][-500% ([approx]20.6)][-100% ([approx]61.81)][-50% ([approx]61.81)][-20% ([approx]98.9)][-10% ([approx]111.3)][-5% ([approx]117.4)][5% ([approx]129.8)][10% ([approx]136)][20% ([approx]148.3)][50% ([approx]185.4)][100% ([approx]247.2)][500 ([approx]741.7)]]
-[[bracket_and_solve_root][9][7][7][8][8][7][7][8][7][8][6][10]]
+[[bracket_and_solve_root][11][5][5][8][8][7][7][8][9][8][6][10]]
 [[newton_iterate][4][4][4][3][3][3][3][3][3][4][4][4]]
 [[halley_iterate][4][3][3][3][3][2][2][3][3][3][3][3]]
 [[schr'''&#xf6;'''der_iterate][4][3][3][3][3][2][2][3][3][3][3][3]]

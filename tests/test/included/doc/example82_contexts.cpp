@@ -113,20 +113,20 @@ int main() {
 #if 1
     const std::string want = ex_harness::normalize(R"ex(Running 1 test case...
 <src>: error: in "test1": check processor.op2(i, j) has failed
-Failure occurred in a following context:
+Failure occurred in the following context:
     With optimization level 1
     With parameter i = 1
     With parameter j = 0
 <src>: error: in "test1": check processor.op1(i) has failed
-Failure occurred in a following context:
+Failure occurred in the following context:
     With optimization level 2
     With parameter i = 0
 <src>: error: in "test1": check processor.op1(i) has failed
-Failure occurred in a following context:
+Failure occurred in the following context:
     With optimization level 2
     With parameter i = 1
 <src>: error: in "test1": check processor.op2(i, j) has failed
-Failure occurred in a following context:
+Failure occurred in the following context:
     With optimization level 2
     With parameter i = 1
     With parameter j = 0

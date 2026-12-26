@@ -261,7 +261,7 @@ TEST_CASE("doc: hypergeometric_1f1") {
     CHECK(close(bm::hypergeometric_1F1(1.0, 1.0, 1.0), std::exp(1.0), 1e-14));
     CHECK(close(bm::hypergeometric_1F1(1.0, 2.0, 1.0), std::exp(1.0) - 1, 1e-14));
 }
-TEST_CASE("doc: hypergeometric_2f0") { CHECK(close(bm::hypergeometric_2F0(-1.0, 2.0, 0.5), 0.0)); }
+TEST_CASE("doc: hypergeometric_2f0") { CHECK(close(bm::hypergeometric_2F0(-1.0, 2.0, 0.25), 0.5)); }
 TEST_CASE("doc: hypergeometric_pfq") {
     CHECK(close(bm::hypergeometric_pFq({1.0}, {1.0}, 1.0), std::exp(1.0), 1e-14));
     CHECK(close(bm::hypergeometric_pFq({}, {0.5}, 0.25), std::cosh(1.0), 1e-14));

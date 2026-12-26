@@ -195,14 +195,14 @@ y
 > 
 > [4,5]
 
-> {"BTC":4.489868E4,"ETH":1.38657E3}
+> {"BTC":4.489868e+04,"ETH":1.38657e+03}
 
 > Error: 'help': variable cannot be modified
 
 > Error: 'zzz': no such variable
 
 > 
-> 2.5E0
+> 2.5e+00
 
 > )ex"));
 }

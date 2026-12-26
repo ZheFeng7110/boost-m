@@ -12,15 +12,15 @@ import mcpplibs.mwrap.boost.macros;
 int main() {
     namespace macros = mcpplibs::mwrap::boost::macros;
 
-    static_assert(macros::BOOST_VERSION == 109200);
-    static_assert(macros::BOOST_VERSION == 100000 + 92 * 100);
-    assert(macros::BOOST_VERSION / 100 % 1000 == 92);
+    static_assert(macros::BOOST_VERSION == 109300);
+    static_assert(macros::BOOST_VERSION == 100000 + 93 * 100);
+    assert(macros::BOOST_VERSION / 100 % 1000 == 93);
 
     static_assert(sizeof(macros::BOOST_VERSION) == sizeof(int));
     constexpr int version = macros::BOOST_VERSION;
-    assert(version == 109200);
+    assert(version == 109300);
 
-    assert(std::string_view(macros::BOOST_LIB_VERSION) == "1_92");
+    assert(std::string_view(macros::BOOST_LIB_VERSION) == "1_93");
     assert(std::string_view(macros::BOOST_LIB_VERSION).size() == 4);
 
     // The type is preserved, not stringified into a generic scalar.

@@ -100,13 +100,13 @@ int main() {
 #if 1
     const std::string want = ex_harness::normalize(R"ex(Running 1 test case...
 <src>: error: in "test_case1": check 1 != 1 has failed [1 == 1]
-Failure occurred in a following context:
+Failure occurred in the following context:
     Alpha
 <src>: error: in "test_case1": check 2 != 2 has failed [2 == 2]
-Failure occurred in a following context:
+Failure occurred in the following context:
     Alpha
 <src>: error: in "test_case1": check 3 != 3 has failed [3 == 3]
-Failure occurred in a following context:
+Failure occurred in the following context:
     Alpha
     Beta
 <src>: error: in "test_case1": check 5 != 5 has failed [5 == 5]

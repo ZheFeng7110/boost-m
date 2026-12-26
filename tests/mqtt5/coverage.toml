@@ -1,8 +1,8 @@
 # tests/mqtt5/coverage.toml — official examples and documentation snippets of
-# Boost.mqtt5 1.92.0 mapped to test cases (tools/ci/test_coverage.py; design
+# Boost.mqtt5 1.93.0 mapped to test cases (tools/ci/test_coverage.py; design
 # .agents/docs/2026-11-09-module-test-hardening-design.md §4.6).
 # `scan` adds and drops entries; status, case and reason are maintained by hand.
-upstream = "1.92.0"
+upstream = "1.93.0"
 library = "mqtt5"
 
 [[example]]

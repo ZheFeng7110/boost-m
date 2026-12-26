@@ -57,6 +57,7 @@ USER_UNARY(tanh) USER_UNARY(floor) USER_UNARY(ceil) USER_UNARY(trunc) USER_UNARY
 #undef USER_UNARY
 inline strong_real pow(strong_real a, strong_real b) { return std::pow(a.value(), b.value()); }
 inline strong_real pow(strong_real a, int b) { return std::pow(a.value(), b); }
+inline strong_real fma(strong_real a, strong_real b, strong_real c) { return std::fma(a.value(), b.value(), c.value()); }
 inline strong_real fmod(strong_real a, strong_real b) { return std::fmod(a.value(), b.value()); }
 inline strong_real atan2(strong_real a, strong_real b) { return std::atan2(a.value(), b.value()); }
 inline strong_real ldexp(strong_real a, int e) { return std::ldexp(a.value(), e); }

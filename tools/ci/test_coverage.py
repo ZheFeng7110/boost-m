@@ -71,7 +71,7 @@ API listings, not usage, and are skipped, as are sections titled as a
 synopsis or a header (``<boost/x.hpp>``): they declare, they do not use.
 
 Usage:
-    python3 tools/ci/test_coverage.py scan --archive .tmp/boost-ref/boost_1_92_0.tar.gz
+    python3 tools/ci/test_coverage.py scan --archive .tmp/boost-ref/boost_1_93_0.tar.gz
     python3 tools/ci/test_coverage.py scan --archive ... --libs json url
     python3 tools/ci/test_coverage.py check
     python3 tools/ci/test_coverage.py check --listing listing.ndjson

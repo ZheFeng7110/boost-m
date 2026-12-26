@@ -77,7 +77,7 @@ TEST_CASE("doc: policy_defaults") {
     static_assert(std::is_same_v<d::domain_error_type, pol::domain_error<pol::throw_on_error>>);
     static_assert(std::is_same_v<d::overflow_error_type, pol::overflow_error<pol::throw_on_error>>);
     static_assert(std::is_same_v<d::underflow_error_type, pol::underflow_error<pol::ignore_error>>);
-    static_assert(d::promote_double_type::value);
+    static_assert(!d::promote_double_type::value);  // Boost.Math 1.93.0 defaults to false
 }
 
 // ---- policy_tutorial.qbk ----

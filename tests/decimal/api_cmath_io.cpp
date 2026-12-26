@@ -161,7 +161,7 @@ TEST_CASE("doc: cmath#normalize") {
 }
 TEST_CASE("doc: cmath#rescale") {
     CHECK(rescale(d64(31415u, -4)) == d64(3));
-    CHECK(rescale(d64(31415u, -4), 2) == d64(31u, -1));  // 2 significant digits
+    CHECK(rescale(d64(31415u, -4), 2) == d64(314u, -2));  // 2 digits after the decimal point
 }
 
 TEST_CASE("doc: charconv#charconv_limits") {

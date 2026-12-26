@@ -152,7 +152,7 @@ TEST_CASE("example: serialization") {
     CHECK(rc == 0);
     CHECK(ex_out.str() == std::string_view(R"ex(<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
 <!DOCTYPE boost_serialization>
-<boost_serialization signature="serialization::archive" version="20">
+<boost_serialization signature="serialization::archive" version="21">
 <c1 class_id="0" tracking_level="0" version="0">
 	<v class_id="1" tracking_level="0" version="0">
 		<count>3</count>
@@ -186,7 +186,7 @@ TEST_CASE("example: serialization") {
 </boost_serialization>
 
 
-22 serialization::archive 20 0 0 0 0 3 0 0 0 0 0 1 0 0 2 3 4 5 6
+22 serialization::archive 21 0 0 0 0 3 0 0 0 0 0 1 0 0 2 3 4 5 6
 )ex"));
 }
 }  // namespace ex_serialization

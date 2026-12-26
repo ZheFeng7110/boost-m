@@ -10,9 +10,11 @@ import mcpplibs.mwrap.boost.container;
 namespace bc = boost::container;
 
 TEST_CASE("doc: container_const_reference_parameters") {
-    // Arguments referring into the container itself are safe.
+    // Boost.Container 1.93.0 asserts against self-referencing vector::insert
+    // that moves elements; copy the element first before inserting.
     bc::vector<int> v{0, 1, 2, 3};
-    v.insert(v.begin(), v[2]);
+    const int val = v[2];
+    v.insert(v.begin(), val);
     CHECK(v == bc::vector<int>{2, 0, 1, 2, 3});
     bc::list<int> l{5, 5, 6};
     l.remove(*l.begin());

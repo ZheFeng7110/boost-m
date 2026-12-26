@@ -97,7 +97,7 @@ int main() {
 #if 1
     const std::string want = ex_harness::normalize(R"ex(Running 1 test case...
 <src>: error: in "test_case1": check false has failed
-Failure occurred in a following context:
+Failure occurred in the following context:
     Gamma
     Delt'a'
 

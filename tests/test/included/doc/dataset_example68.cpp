@@ -130,10 +130,10 @@ int main() {
 #if 1
     const std::string want = ex_harness::normalize(R"ex(Running 9 test cases...
 <src>: error: in "test1/_7": check fib_sample == exp has failed [34 != 35]
-Failure occurred in a following context:
+Failure occurred in the following context:
     fib_sample = 34; exp = 35;
 <src>: error: in "test1/_8": check fib_sample == exp has failed [55 != 56]
-Failure occurred in a following context:
+Failure occurred in the following context:
     fib_sample = 55; exp = 56;
 
 *** 2 failures are detected in the test module "dataset_example68"

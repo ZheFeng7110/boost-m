@@ -898,7 +898,7 @@ TEST_CASE("example: pretty") {
         0
     ],
     "modules" : true,
-    "ratio" : 2.5E-1,
+    "ratio" : 2.5e-01,
     "tags" : [
         "a",
         "b"

@@ -71,7 +71,7 @@ private:
 TEST_CASE("doc: conversion/custom#tag-invoke-overloads (user struct)") {
     user::point p{1.5, -2};
     json::value jv = json::value_from(p);
-    CHECK(json::serialize(jv) == R"({"x":1.5E0,"y":-2E0})");
+    CHECK(json::serialize(jv) == R"({"x":1.5e+00,"y":-2e+00})");
     CHECK(json::value_to<user::point>(jv) == p);
     std::vector<user::point> pts{{1, 2}, {3, 4}};
     json::value arr = json::value_from(pts);  // containers of user types
@@ -114,7 +114,7 @@ TEST_CASE("standard vocabulary types holding user types") {
 
 TEST_CASE("doc: conversion/context#passing-data-to-conversion-functions (user context)") {
     user::point p{7, 8};
-    CHECK(json::serialize(json::value_from(p, user::as_array_ctx{})) == "[7E0,8E0]");
+    CHECK(json::serialize(json::value_from(p, user::as_array_ctx{})) == "[7e+00,8e+00]");
     CHECK(json::value_from(p).is_object());  // without the context
 }
 
