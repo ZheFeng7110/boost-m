@@ -51,6 +51,7 @@ heap	heap
 histogram	histogram
 hof	hof
 icl	icl
+int128	int128
 integer	integer
 intrusive	intrusive
 lambda	lambda

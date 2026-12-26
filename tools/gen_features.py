@@ -164,16 +164,7 @@ COMPILED_TU_GLOBS = {
         "upstream/boost/libs/cobalt/src/io/resolver.cpp",
         "upstream/boost/libs/cobalt/src/io/acceptor.cpp",
     ],
-    # container: alloc_lib.c excluded (C TU) AND dlmalloc.cpp excluded — its
-    # dlmalloc_* wrappers call the boost_cont_* C API defined in alloc_lib.c,
-    # so shipping either alone leaves undefined symbols.
-    "container": [
-        "upstream/boost/libs/container/src/global_resource.cpp",
-        "upstream/boost/libs/container/src/monotonic_buffer_resource.cpp",
-        "upstream/boost/libs/container/src/pool_resource.cpp",
-        "upstream/boost/libs/container/src/synchronized_pool_resource.cpp",
-        "upstream/boost/libs/container/src/unsynchronized_pool_resource.cpp",
-    ],
+    # container: became header-only again in Boost 1.93.0 (CMake INTERFACE).
     "contract": ["upstream/boost/libs/contract/src/contract.cpp"],
     # date_time: upstream CMake compiles only greg_month.cpp — the other
     # b2-era gregorian/posix_time TUs conflict with the 1.92 headers.
@@ -230,6 +221,7 @@ COMPILED_TU_GLOBS = {
 
 # Hand-maintained implies additions (union with the generated .deps edges).
 EXTRA_IMPLIES = {
+    "json": ["charconv"],
     "parser": ["charconv"],
     "version": ["macros"],
     "log": [
