@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 
@@ -44,6 +46,14 @@ def run_reporter(
 
 
 class TestReportTests(unittest.TestCase):
+    def setUp(self) -> None:
+        env_patch = mock.patch.dict(
+            os.environ,
+            {"GITHUB_STEP_SUMMARY": "", "GITHUB_ACTIONS": ""},
+        )
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+
     def test_mixed_protocol_and_l0_pass_with_summary(self):
         stream = ndjson(
             {"group_build": {"group": 0, "members": [""], "build_ms": 1500}},
@@ -403,6 +413,7 @@ class TestReportTests(unittest.TestCase):
             inp = Path(tmp) / "in.ndjson"
             saved = Path(tmp) / "sub" / "saved.ndjson"
             summary = Path(tmp) / "summary.md"
+            fail_summary = Path(tmp) / "fail-summary.md"
             inp.write_text(raw, encoding="utf-8")
 
             orig_stdout, orig_stderr = sys.stdout, sys.stderr
@@ -419,7 +430,15 @@ class TestReportTests(unittest.TestCase):
                     ]
                 )
                 err_text = sys.stderr.getvalue()
-                rc_fail = tr.main([str(inp), "--fail-on-error", "--no-annotations"])
+                rc_fail = tr.main(
+                    [
+                        str(inp),
+                        "--fail-on-error",
+                        "--summary",
+                        str(fail_summary),
+                        "--no-annotations",
+                    ]
+                )
             finally:
                 sys.stdout, sys.stderr = orig_stdout, orig_stderr
 
@@ -430,11 +449,69 @@ class TestReportTests(unittest.TestCase):
             self.assertIn(
                 "error [MCPP_USAGE_UNKNOWN_OPTION]: unknown option: --bad", err_text
             )
+            self.assertIn("0 passed, 1 failed", summary.read_text(encoding="utf-8"))
+            self.assertIn(
+                "0 passed, 1 failed", fail_summary.read_text(encoding="utf-8")
+            )
 
         rep_empty, out_empty, err_empty = run_reporter("")
         self.assertFalse(rep_empty.has_failures())
         self.assertEqual(err_empty, "")
         self.assertIn("(no JSON test records received)", out_empty)
+
+    def test_main_summary_env_fallback_and_explicit_override(self):
+        raw = ndjson(
+            {
+                "member": "",
+                "test": "demo",
+                "status": "pass",
+                "exit_code": 0,
+                "duration_ms": 10,
+                "protocol": None,
+            }
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            inp = Path(tmp) / "in.ndjson"
+            env_summary = Path(tmp) / "env-summary.md"
+            explicit_summary = Path(tmp) / "explicit-summary.md"
+            inp.write_text(raw, encoding="utf-8")
+
+            orig_stdout, orig_stderr = sys.stdout, sys.stderr
+            sys.stdout, sys.stderr = io.StringIO(), io.StringIO()
+            try:
+                with mock.patch.dict(
+                    os.environ, {"GITHUB_STEP_SUMMARY": str(env_summary)}
+                ):
+                    rc_override = tr.main(
+                        [
+                            str(inp),
+                            "--summary",
+                            str(explicit_summary),
+                            "--no-annotations",
+                        ]
+                    )
+                    self.assertFalse(env_summary.exists())
+                    self.assertIn(
+                        "1 passed, 0 failed",
+                        explicit_summary.read_text(encoding="utf-8"),
+                    )
+
+                    rc_disabled = tr.main(
+                        [str(inp), "--summary", "", "--no-annotations"]
+                    )
+                    self.assertFalse(env_summary.exists())
+
+                    rc_env = tr.main([str(inp), "--no-annotations"])
+                    self.assertIn(
+                        "1 passed, 0 failed",
+                        env_summary.read_text(encoding="utf-8"),
+                    )
+            finally:
+                sys.stdout, sys.stderr = orig_stdout, orig_stderr
+
+            self.assertEqual(rc_override, 0)
+            self.assertEqual(rc_disabled, 0)
+            self.assertEqual(rc_env, 0)
 
 
 if __name__ == "__main__":
