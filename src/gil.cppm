@@ -15,6 +15,8 @@ module;
 #include <boost/gil/extension/numeric/sampler.hpp>
 #include <boost/gil/extension/toolbox/color_spaces/ycbcr.hpp>
 #include <boost/gil/extension/toolbox/image_types/subchroma_image.hpp>
+#include <boost/gil/image_processing/distance_transform.hpp>
+#include <boost/gil/image_processing/sharpening.hpp>
 #include <boost/gil/io/bit_operations.hpp>
 #include <boost/gil/io/io.hpp>
 #include <boost/gil/io/reader_base.hpp>
@@ -30,6 +32,7 @@ export import mcpplibs.mwrap.boost.core;
 export import mcpplibs.mwrap.boost.integer;
 export import mcpplibs.mwrap.boost.iterator;
 export import mcpplibs.mwrap.boost.mp11;
+export import mcpplibs.mwrap.boost.stl_interfaces;
 export import mcpplibs.mwrap.boost.type_traits;
 export import mcpplibs.mwrap.boost.variant2;
 

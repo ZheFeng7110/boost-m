@@ -10,6 +10,8 @@ module;
 
 export module mcpplibs.mwrap.boost.decimal;
 
+export import mcpplibs.mwrap.boost.int128;
+
 #include "../generated/exports/decimal.inc"
 
 #if defined(BOOST_DECIMAL_HAS_FORMAT_SUPPORT)

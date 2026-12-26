@@ -26,6 +26,8 @@ module;
 #include <boost/asio/ts/net.hpp>
 #include <boost/asio/unyield.hpp>
 #include <boost/asio/yield.hpp>
+#include <boost/asio/experimental/basic_channel.hpp>
+#include <boost/asio/experimental/basic_concurrent_channel.hpp>
 
 export module mcpplibs.mwrap.boost.asio;
 

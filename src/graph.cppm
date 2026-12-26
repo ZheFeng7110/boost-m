@@ -2,8 +2,8 @@
 // (hand-maintained; tools/gen_exports.py --check verifies its GMF include set)
 module;
 #include <boost/graph/adj_list_serialize.hpp>
+#include <boost/graph/adj_matrix_serialize.hpp>
 #include <boost/graph/adjacency_list_io.hpp>
-#include <boost/graph/adjacency_matrix.hpp>
 #include <boost/graph/astar_search.hpp>
 #include <boost/graph/bc_clustering.hpp>
 #include <boost/graph/bipartite.hpp>
@@ -16,6 +16,7 @@ module;
 #include <boost/graph/clustering_coefficient.hpp>
 #include <boost/graph/core_numbers.hpp>
 #include <boost/graph/create_condensation_graph.hpp>
+#include <boost/graph/csr_graph_serialize.hpp>
 #include <boost/graph/cycle_canceling.hpp>
 #include <boost/graph/dag_shortest_paths.hpp>
 #include <boost/graph/degree_centrality.hpp>
@@ -27,7 +28,6 @@ module;
 #include <boost/graph/edge_coloring.hpp>
 #include <boost/graph/edge_connectivity.hpp>
 #include <boost/graph/edge_list.hpp>
-#include <boost/graph/edmunds_karp_max_flow.hpp>
 #include <boost/graph/erdos_renyi_generator.hpp>
 #include <boost/graph/floyd_warshall_shortest.hpp>
 #include <boost/graph/fruchterman_reingold.hpp>
@@ -85,7 +85,6 @@ module;
 #include <boost/graph/transitive_reduction.hpp>
 #include <boost/graph/two_graphs_common_spanning_trees.hpp>
 #include <boost/graph/undirected_graph.hpp>
-#include <boost/graph/use_mpi.hpp>
 #include <boost/graph/vector_as_graph.hpp>
 #include <boost/graph/vertex_and_edge_range.hpp>
 #include <boost/graph/vf2_sub_graph_iso.hpp>
@@ -101,10 +100,11 @@ export import mcpplibs.mwrap.boost.assert;
 export import mcpplibs.mwrap.boost.bimap;
 export import mcpplibs.mwrap.boost.concept_check;
 export import mcpplibs.mwrap.boost.config;
-export import mcpplibs.mwrap.boost.conversion;
 export import mcpplibs.mwrap.boost.container_hash;
+export import mcpplibs.mwrap.boost.conversion;
 export import mcpplibs.mwrap.boost.core;
 export import mcpplibs.mwrap.boost.function;
+export import mcpplibs.mwrap.boost.int128;
 export import mcpplibs.mwrap.boost.integer;
 export import mcpplibs.mwrap.boost.iterator;
 export import mcpplibs.mwrap.boost.lexical_cast;

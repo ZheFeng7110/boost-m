@@ -121,9 +121,6 @@ add = [
     "boost::iterators::operator++",
 ]
 
-# --------------------------------------------------------------------------
-# algorithm
-
 [algorithm]
 # gcc 16.1.0 rejects the boost::regex v5 abi-tag surface inside a module
 # interface ("mismatching abi tags for get_catalog_name_inst") although the same
@@ -184,7 +181,7 @@ names  = [
 ]
 
 # --------------------------------------------------------------------------
-# container
+# regex
 
 [[container.extra]]
 namespace = ""
@@ -231,6 +228,57 @@ names  = [
     "boost::container_winapi::DWORD_",
 ]
 
+[[container.guard]]
+if     = "defined(BOOST_CONTAINER_INTERMODULE_BACKEND_WINAPI)"
+reason = '''
+Boost.Container 1.93.0 intermodule_globals.hpp declares the named-section
+registry helpers only under BOOST_CONTAINER_INTERMODULE_BACKEND_WINAPI.
+'''
+names  = [
+    "boost::container::dtl::intermodule_build_registry_name",
+    "boost::container::dtl::intermodule_key_tag",
+    "boost::container::dtl::intermodule_map_registry_section",
+    "boost::container::dtl::intermodule_opt_key",
+    "boost::container::dtl::intermodule_opt_pin_constructing_module",
+    "boost::container::dtl::intermodule_reg_alloc",
+    "boost::container::dtl::intermodule_reg_bucket",
+    "boost::container::dtl::intermodule_reg_buckets",
+    "boost::container::dtl::intermodule_reg_find",
+    "boost::container::dtl::intermodule_reg_hash",
+    "boost::container::dtl::intermodule_reg_init",
+    "boost::container::dtl::intermodule_reg_insert",
+    "boost::container::dtl::intermodule_reg_key",
+    "boost::container::dtl::intermodule_reg_record",
+    "boost::container::dtl::intermodule_reg_split",
+    "boost::container::dtl::intermodule_registry_create",
+    "boost::container::dtl::intermodule_registry_header",
+    "boost::container::dtl::intermodule_registry_lock_table",
+    "boost::container::dtl::intermodule_registry_magic",
+    "boost::container::dtl::intermodule_registry_module_section",
+    "boost::container::dtl::intermodule_registry_name",
+    "boost::container::dtl::intermodule_registry_record",
+    "boost::container::dtl::intermodule_rendezvous_key",
+    "boost::container::dtl::intermodule_u32",
+]
+
+[[container.guard]]
+if     = "defined(_WIN32) || defined(__WIN32__) || defined(WIN32) || defined(__CYGWIN__)"
+reason = '''
+boost/container/detail/winapi.hpp is included only on Windows/Cygwin
+(intermodule_globals.hpp WinAPI backend, dlmalloc.hpp, spin_mutex.hpp).
+'''
+names  = [
+    "boost::container::winapi::bool_type",
+    "boost::container::winapi::dword_type",
+    "boost::container::winapi::filetime",
+    "boost::container::winapi::handle_type",
+    "boost::container::winapi::invalid_handle",
+    "boost::container::winapi::memory_basic_information",
+    "boost::container::winapi::module_handle_type",
+    "boost::container::winapi::system_info",
+    "boost::container::winapi::uintptr_type",
+]
+
 # --------------------------------------------------------------------------
 # convert
 
@@ -271,6 +319,9 @@ names  = [
     "boost::parameter::aux::tag_if_scalar",
 ]
 
+# --------------------------------------------------------------------------
+# core
+
 [heap]
 # Boost.Parameter names heap's named-parameter API is built on
 # (boost/heap/policies.hpp). convert's GMF reaches boost/parameter first in
@@ -282,9 +333,6 @@ add = [
     "boost::parameter::aux::name_tag",
     "boost::parameter::aux::name_tag_base",
 ]
-
-# --------------------------------------------------------------------------
-# graph
 
 [graph]
 # Same as [heap]: boost::parameter::is_argument_pack backs the named-parameter
@@ -325,6 +373,9 @@ matching).
 names  = [
     "boost::proto::detail::template_arity_impl2",
 ]
+
+# --------------------------------------------------------------------------
+# hana
 
 [geometry]
 # The computed set minus geometries/adapted/boost_fusion.hpp. That header
@@ -423,9 +474,6 @@ gmf = [
     "boost/geometry/util/transform_variant.hpp",
     "boost/geometry/views/enumerate_view.hpp",
 ]
-
-# --------------------------------------------------------------------------
-# cobalt
 
 [cobalt]
 # boost/cobalt.hpp includes boost/cobalt/main.hpp, which defines the program's
@@ -593,7 +641,7 @@ names  = [  # any :: segment
 ]
 
 # --------------------------------------------------------------------------
-# nowide
+# config
 
 [nowide]
 # cstdio/stackstring/convert are reached only via Windows-flavored transitive
@@ -655,6 +703,9 @@ names  = [
     "boost::nowide::detail::winconsole_ostream",
 ]
 
+# --------------------------------------------------------------------------
+# numeric
+
 [parser]
 # boost/parser/detail/numeric.hpp selects the inline namespace by macro
 # (std_charconv / boost_charconv / spirit_parsers, depending on <charconv>
@@ -682,9 +733,6 @@ reason = """
 Declared only via boost/utility/string_ref.hpp, which is left out of the
 module GMF (gcc 16.1 buffer_fill enum mismatch); consumers include the header.
 """
-
-# --------------------------------------------------------------------------
-# multiprecision
 
 [[multiprecision.drop]]
 names  = [
@@ -803,6 +851,9 @@ names  = [
     "boost::serialization::cpp_int_detail::uint128_type",
 ]
 
+# --------------------------------------------------------------------------
+# nowide
+
 [[winapi.drop]]
 names  = [
     "boost::winapi::detail::winsdk_condition_variable",
@@ -857,9 +908,6 @@ names  = [
     "boost::type_erasure::detail::safe_placeholder_t",
 ]
 
-# --------------------------------------------------------------------------
-# functional
-
 [functional.deps]
 # boost::overloaded_function takes its targets as boost::function
 # (overloaded_function_detail::base's constructor parameter). The classes that
@@ -880,7 +928,7 @@ names  = [
 ]
 
 # --------------------------------------------------------------------------
-# variant
+# gil
 
 [variant.deps]
 # boost/variant/detail/initializer.hpp uses boost::call_traits, which
@@ -968,6 +1016,9 @@ else   = [
     "using boost::mpl::void_;",
 ]
 
+# --------------------------------------------------------------------------
+# names modules no longer reach (tools/ci/check_reachable.py)
+
 [property_tree.deps]
 # boost::property_tree::basic_ptree stores children in a Boost.MultiIndex
 # container whose bidir_node_iterator relies on ADL finding
@@ -1005,7 +1056,7 @@ templates, which are exported directly; none goes through the directive.
 '''
 
 # --------------------------------------------------------------------------
-# regex
+# algorithm
 
 [regex]
 facade-conditional-includes = { "defined(MCPP_FEATURE_BACKEND_REGEX_ICU)" = ["boost/regex/icu.hpp"] }
@@ -1042,65 +1093,15 @@ lines     = [
 # The baseline AST bundle does not load a TLS provider.
 facade-conditional-includes = { "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)" = ["boost/asio/ssl.hpp"] }
 
-[[asio.extra]]
-namespace = "boost::asio::ssl"
-if        = "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)"
-reason    = "The optional SSL/TLS backend declares these names outside the baseline AST bundle."
-lines     = [
-    "using boost::asio::ssl::context_base;",
-    "using boost::asio::ssl::host_name_verification;",
-    "using boost::asio::ssl::verify_context;",
-    "using boost::asio::ssl::verify_mode;",
-    "using boost::asio::ssl::verify_none;",
-    "using boost::asio::ssl::verify_peer;",
-    "using boost::asio::ssl::verify_fail_if_no_peer_cert;",
-    "using boost::asio::ssl::verify_client_once;",
-]
-
-[[asio.extra]]
-namespace = "boost::asio::ssl::error"
-if        = "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)"
-reason    = "The optional SSL/TLS backend declares these names outside the baseline AST bundle."
-lines     = [
-    "using boost::asio::ssl::error::stream_errors;",
-    "using boost::asio::ssl::error::stream_truncated;",
-    "using boost::asio::ssl::error::unspecified_system_error;",
-    "using boost::asio::ssl::error::unexpected_result;",
-    "using boost::asio::ssl::error::make_error_code;",
-    "using boost::asio::ssl::error::get_stream_category;",
-    "using boost::asio::ssl::error::stream_category;",
-]
-
-[[asio.extra]]
-namespace = "boost::asio::error"
-if        = "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)"
-reason    = "The optional SSL/TLS backend declares these names outside the baseline AST bundle."
-lines     = [
-    "using boost::asio::error::ssl_errors;",
-    "using boost::asio::error::get_ssl_category;",
-    "using boost::asio::error::ssl_category;",
-]
-
-[[asio.extra]]
-namespace = "boost::asio::stream_errc"
-reason    = '''
-boost/asio/error.hpp simulates the proposed stream_errc / socket_errc scoped
-enums with namespaces that hold only using-declarations of error::
-enumerators (the cpp14 blocking_tcp_echo_server example compares with
-boost::asio::stream_errc::eof). The generator collects declared entities, not
-using-declarations, so those namespaces are re-created here.
+[[asio.guard]]
+if     = "defined(BOOST_ASIO_HAS_IOCP)"
+reason = '''
+Boost.Asio 1.93.0 detail/single_datagram_handler.hpp is included only by
+win_iocp_socket_service_base.hpp (IOCP backend on Windows).
 '''
-lines     = [
-    "using boost::asio::error::eof;",
-    "using boost::asio::error::not_found;",
-]
-
-[[asio.extra]]
-namespace = "boost::asio::socket_errc"
-reason    = "Like boost::asio::stream_errc: boost/asio/error.hpp simulates the proposed socket_errc scoped enum with a namespace of using-declarations of error:: enumerators, re-created here."
-lines     = [
-    "using boost::asio::error::already_open;",
-    "using boost::asio::error::not_found;",
+names  = [
+    "boost::asio::detail::single_datagram_handler",
+    "boost::asio::detail::write_first_element",
 ]
 
 [[asio.guard]]
@@ -1188,6 +1189,67 @@ names  = [  # any :: segment
 
 # --------------------------------------------------------------------------
 # atomic
+
+[[asio.extra]]
+namespace = "boost::asio::ssl"
+if        = "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)"
+reason    = "The optional SSL/TLS backend declares these names outside the baseline AST bundle."
+lines     = [
+    "using boost::asio::ssl::context_base;",
+    "using boost::asio::ssl::host_name_verification;",
+    "using boost::asio::ssl::verify_context;",
+    "using boost::asio::ssl::verify_mode;",
+    "using boost::asio::ssl::verify_none;",
+    "using boost::asio::ssl::verify_peer;",
+    "using boost::asio::ssl::verify_fail_if_no_peer_cert;",
+    "using boost::asio::ssl::verify_client_once;",
+]
+
+[[asio.extra]]
+namespace = "boost::asio::ssl::error"
+if        = "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)"
+reason    = "The optional SSL/TLS backend declares these names outside the baseline AST bundle."
+lines     = [
+    "using boost::asio::ssl::error::stream_errors;",
+    "using boost::asio::ssl::error::stream_truncated;",
+    "using boost::asio::ssl::error::unspecified_system_error;",
+    "using boost::asio::ssl::error::unexpected_result;",
+    "using boost::asio::ssl::error::make_error_code;",
+    "using boost::asio::ssl::error::get_stream_category;",
+    "using boost::asio::ssl::error::stream_category;",
+]
+
+[[asio.extra]]
+namespace = "boost::asio::error"
+if        = "defined(MCPP_FEATURE_BACKEND_ASIO_OPENSSL) || defined(MCPP_FEATURE_BACKEND_ASIO_WOLFSSL)"
+reason    = "The optional SSL/TLS backend declares these names outside the baseline AST bundle."
+lines     = [
+    "using boost::asio::error::ssl_errors;",
+    "using boost::asio::error::get_ssl_category;",
+    "using boost::asio::error::ssl_category;",
+]
+
+[[asio.extra]]
+namespace = "boost::asio::stream_errc"
+reason    = '''
+boost/asio/error.hpp simulates the proposed stream_errc / socket_errc scoped
+enums with namespaces that hold only using-declarations of error::
+enumerators (the cpp14 blocking_tcp_echo_server example compares with
+boost::asio::stream_errc::eof). The generator collects declared entities, not
+using-declarations, so those namespaces are re-created here.
+'''
+lines     = [
+    "using boost::asio::error::eof;",
+    "using boost::asio::error::not_found;",
+]
+
+[[asio.extra]]
+namespace = "boost::asio::socket_errc"
+reason    = "Like boost::asio::stream_errc: boost/asio/error.hpp simulates the proposed socket_errc scoped enum with a namespace of using-declarations of error:: enumerators, re-created here."
+lines     = [
+    "using boost::asio::error::already_open;",
+    "using boost::asio::error::not_found;",
+]
 
 [[atomic.guard]]
 if     = "defined(__GNUC__)"
@@ -1296,7 +1358,7 @@ names  = [
 ]
 
 # --------------------------------------------------------------------------
-# config
+# cobalt
 
 [[config.guard]]
 if     = "defined(BOOST_HAS_INT128)"
@@ -1373,7 +1435,7 @@ else   = [
 ]
 
 # --------------------------------------------------------------------------
-# core
+# container
 
 [[core.drop]]
 reason = '''
@@ -1470,10 +1532,10 @@ names  = [  # any :: segment
 ]
 
 [[decimal.guard]]
-if     = "defined(BOOST_DECIMAL_DETAIL_INT128_HAS_FAST_DIV128)"
+if     = "defined(BOOST_DECIMAL_HAS_FAST_DIV128)"
 reason = '''
 The 128-bit division intrinsics are declared only where
-BOOST_DECIMAL_DETAIL_INT128_HAS_FAST_DIV128 (x86-64 gcc/clang).
+BOOST_DECIMAL_HAS_FAST_DIV128 (x86-64 gcc/clang).
 '''
 names  = [  # any :: segment
     "div_mod_intrinsic",
@@ -1484,6 +1546,19 @@ names  = [  # any :: segment
     "mg32_div_3by2",
     "mg32_reciprocal_2by1",
     "mg32_u256_by_u128",
+]
+
+# --------------------------------------------------------------------------
+# int128
+
+[[int128.guard]]
+if     = "defined(BOOST_INT128_HAS_X86_64_DIVQ)"
+reason = '''
+udiv_2by1_divq is declared only under BOOST_INT128_HAS_X86_64_DIVQ (x86-64
+inline assembly).
+'''
+names  = [
+    "boost::int128::detail::udiv_2by1_divq",
 ]
 
 # --------------------------------------------------------------------------
@@ -1610,7 +1685,19 @@ lines     = [
 ]
 
 # --------------------------------------------------------------------------
-# hana
+# functional
+
+[[gil.guard]]
+if     = "defined(_WIN32)"
+reason = '''
+Boost.GIL 1.93.0 io/path_spec.hpp defines wide_to_utf8 only under _WIN32.
+'''
+names  = [
+    "boost::gil::detail::wide_to_utf8",
+]
+
+# --------------------------------------------------------------------------
+# graph
 
 [[hana.guard]]
 if     = "defined(BOOST_HANA_CONFIG_CLANG) || defined(BOOST_HANA_CONFIG_GCC)"
@@ -1754,6 +1841,7 @@ names  = [
     "boost::interprocess::winapi::dll_func",
     "boost::interprocess::winapi::duplicate_current_process_handle",
     "boost::interprocess::winapi::farproc_t",
+    "boost::interprocess::winapi::file_disposition_information_ex_t",
     "boost::interprocess::winapi::file_information_class_t",
     "boost::interprocess::winapi::file_information_class_t::file_access_information",
     "boost::interprocess::winapi::file_information_class_t::file_alignment_information",
@@ -1980,6 +2068,7 @@ names  = [  # any :: segment
     "spin_condition",
     "spin_mutex",
     "spin_recursive_mutex",
+    "load_owner_id",
     "spin_semaphore",
     "unrestricted_permissions_holder",
     "wshmem_open_or_create",
@@ -1993,6 +2082,15 @@ names  = [  # any :: segment
 
 # --------------------------------------------------------------------------
 # intrusive
+
+[intrusive.facade]
+omit-imports = ["assert"]
+reason       = '''
+gcc 16.2.0 ICEs (segmentation fault in module_state::write_begin at the
+export-module line) when src/intrusive.cppm re-exports
+mcpplibs.mwrap.boost.assert (same BMI writer bug class as [scope.facade]).
+Consumers import mcpplibs.mwrap.boost.assert on their own.
+'''
 
 [[intrusive.guard]]
 if     = "defined(__GNUC__)"
@@ -2091,6 +2189,7 @@ only under BOOST_MATH_EXEC_COMPATIBLE (chatterjee_correlation.hpp /
 bivariate_statistics.hpp); libc++ lacks __cpp_lib_execution.
 '''
 names  = [
+    "boost::math::statistics::detail::chatterjee_correlation_mnn_par_impl",
     "boost::math::statistics::detail::chatterjee_correlation_par_impl",
 ]
 
@@ -2131,7 +2230,7 @@ names  = [
 ]
 
 # --------------------------------------------------------------------------
-# numeric
+# multiprecision
 
 [[numeric.skip-directive]]
 namespace = "boost::numeric::ublas::detail"
@@ -3066,129 +3165,1687 @@ names  = [
 ]
 
 # --------------------------------------------------------------------------
-# names modules no longer reach (tools/ci/check_reachable.py)
+# variant
 
 [[unreachable]]
 reason = '''
-Boost.MPL is include-only (docs/usage.md §2.3): no module owns its names, and
-the first module whose signatures mention one exports it. The generator before
-#1 counted each specialization a signature names as an entity of its own, so
-this module listed the primary template again. Nothing in this library's
-documentation, examples or tests in the 1.92.0 release spells it; a program
-that does includes the <boost/mpl/...> header.
+Boost.Asio 1.93.0 refactored internal detail helpers (scheduler, reactor,
+socket_ops, spawned threads).
 '''
 
 [unreachable.names]
-"boost::mpl::advance"             = ["functional", "iterator", "numeric"]
-"boost::mpl::always"              = ["serialization"]
-"boost::mpl::aux::template_arity" = [
-    "accumulators",
-    "bimap",
-    "contract",
-    "functional",
-    "iterator",
-    "numeric",
-    "poly_collection",
-    "serialization",
-    "statechart",
-    "type_erasure",
-    "units",
-]
-"boost::mpl::aux::type_wrapper"   = ["functional"]
-"boost::mpl::contains_impl"       = ["poly_collection"]
-"boost::mpl::deref"               = ["units"]
-"boost::mpl::distance"            = ["functional", "iterator", "numeric"]
-"boost::mpl::identity"            = ["graph"]
-"boost::mpl::insert"              = ["accumulators"]
-"boost::mpl::lambda"              = [
-    "accumulators",
-    "bimap",
-    "contract",
-    "functional",
-    "heap",
-    "iterator",
-    "numeric",
-    "poly_collection",
-    "serialization",
-    "statechart",
-    "type_erasure",
-    "units",
-]
-"boost::mpl::less_impl"           = ["units"]
-"boost::mpl::next"                = ["functional", "iterator", "numeric", "poly_collection"]
-"boost::mpl::order_impl"          = ["poly_collection"]
-"boost::mpl::pop_front"           = ["iterator"]
-"boost::mpl::prior"               = ["functional", "iterator", "numeric"]
-"boost::mpl::vector"              = ["bimap"]
+"boost::asio::detail::default_spawned_thread_type"           = ["asio"]
+"boost::asio::detail::socket_ops::call_accept"               = ["asio"]
+"boost::asio::detail::socket_ops::call_bind"                 = ["asio"]
+"boost::asio::detail::socket_ops::call_connect"              = ["asio"]
+"boost::asio::detail::socket_ops::call_getpeername"          = ["asio"]
+"boost::asio::detail::socket_ops::call_getsockname"          = ["asio"]
+"boost::asio::detail::socket_ops::call_getsockopt"           = ["asio"]
+"boost::asio::detail::socket_ops::call_recvfrom"             = ["asio"]
+"boost::asio::detail::socket_ops::call_sendto"               = ["asio"]
+"boost::asio::detail::socket_ops::call_setsockopt"           = ["asio"]
+"boost::asio::detail::spawned_fiber_thread"                  = ["asio"]
+"boost::asio::detail::spawned_thread_base"                   = ["asio"]
+"boost::asio::experimental::detail::channel_operation"       = ["asio"]
+"boost::asio::experimental::detail::channel_receive"         = ["asio"]
+"boost::asio::experimental::detail::channel_receive_op"      = ["asio"]
+"boost::asio::experimental::detail::channel_send"            = ["asio"]
+"boost::asio::experimental::detail::channel_send_functions"  = ["asio"]
+"boost::asio::experimental::detail::channel_send_op"         = ["asio"]
+"boost::asio::experimental::detail::channel_service"         = ["asio"]
+"boost::asio::experimental::detail::channel_type"            = ["asio"]
+"boost::asio::experimental::detail::concurrent_channel_type" = ["asio"]
+"boost::asio::experimental::detail::has_signature"           = ["asio"]
+"boost::asio::experimental::error::detail::channel_category" = ["asio"]
 
 [[unreachable]]
 reason = '''
-Boost.Parameter is include-only (docs/usage.md §2.3): no module owns its names.
-This library's headers use it to build their own named parameters, which are
-exported; its documentation, examples and tests in the 1.92.0 release never
-make a user spell this one (accumulators' reference shows keyword only as the
-type of static members). The generator before #1 listed it here through a
-specialization; now the first module whose signatures mention keyword (convert)
-has it, and flyweight, the first for the others, drops it. A program that
-spells it includes the <boost/parameter/...> header.
+Boost.Beast 1.93.0 refactored internal cancellation/token-list helpers.
 '''
 
 [unreachable.names]
-"boost::parameter::keyword"    = ["accumulators", "graph"]
-"boost::parameter::optional"   = ["heap", "lockfree"]
-"boost::parameter::parameters" = ["graph", "heap", "lockfree"]
-"boost::parameter::required"   = ["graph", "heap"]
+"boost::beast::detail::filtering_cancellation_slot"  = ["beast"]
+"boost::beast::http::detail::filter_token_list_last" = ["beast"]
 
 [[unreachable]]
 reason = '''
-Boost.Fusion is include-only (docs/usage.md §2.3). Hana's adaptor
-boost/hana/ext/boost/fusion/deque.hpp specializes hana's customization points
-for it and does not re-publish it; the generator before #1 listed it here
-through a specialization. Hana's own example includes <boost/fusion/...> for
-the type, and so does a program that imports the module.
+Boost.Container 1.93.0 became header-only again, removing the compiled
+dlmalloc C/C++ entry points and several internal detail helpers and
+experimental segmented_partition headers.
 '''
 
 [unreachable.names]
-"boost::fusion::deque" = ["hana"]
+"boost::container::allocator_traits_detail::has_max_size"                              = ["container"]
+"boost::container::allocator_traits_detail::has_select_on_container_copy_construction" = ["container"]
+"boost::container::detail_algo::equal_pred"                                            = ["container"]
+"boost::container::detail_algo::mismatch_equal"                                        = ["container"]
+"boost::container::detail_algo::segmented_equal_iter2_bounded"                         = ["container"]
+"boost::container::detail_algo::segmented_mismatch_iter2_bounded"                      = ["container"]
+"boost::container::detail_algo::segmented_partition_point_dispatch"                    = ["container"]
+"boost::container::detail_algo::segmented_stable_partition_dispatch"                   = ["container"]
+"boost::container::detail_algo::sp_chained_composer"                                   = ["container"]
+"boost::container::detail_algo::sp_identity_composer"                                  = ["container"]
+"boost::container::detail_algo::stable_partition_scan"                                 = ["container"]
+"boost::container::detail_algo::stable_partition_shift"                                = ["container"]
+"boost::container::dlmalloc_all_deallocated"                                           = ["container"]
+"boost::container::dlmalloc_alloc"                                                     = ["container"]
+"boost::container::dlmalloc_allocated_memory"                                          = ["container"]
+"boost::container::dlmalloc_allocation_command"                                        = ["container"]
+"boost::container::dlmalloc_chunksize"                                                 = ["container"]
+"boost::container::dlmalloc_command_ret_t"                                             = ["container"]
+"boost::container::dlmalloc_footprint"                                                 = ["container"]
+"boost::container::dlmalloc_free"                                                      = ["container"]
+"boost::container::dlmalloc_global_sync_lock"                                          = ["container"]
+"boost::container::dlmalloc_global_sync_unlock"                                        = ["container"]
+"boost::container::dlmalloc_grow"                                                      = ["container"]
+"boost::container::dlmalloc_in_use_memory"                                             = ["container"]
+"boost::container::dlmalloc_malloc"                                                    = ["container"]
+"boost::container::dlmalloc_malloc_check"                                              = ["container"]
+"boost::container::dlmalloc_malloc_stats"                                              = ["container"]
+"boost::container::dlmalloc_malloc_stats_t"                                            = ["container"]
+"boost::container::dlmalloc_mallopt"                                                   = ["container"]
+"boost::container::dlmalloc_memalign"                                                  = ["container"]
+"boost::container::dlmalloc_memchain"                                                  = ["container"]
+"boost::container::dlmalloc_memchain_it"                                               = ["container"]
+"boost::container::dlmalloc_multialloc_arrays"                                         = ["container"]
+"boost::container::dlmalloc_multialloc_nodes"                                          = ["container"]
+"boost::container::dlmalloc_multidealloc"                                              = ["container"]
+"boost::container::dlmalloc_shrink"                                                    = ["container"]
+"boost::container::dlmalloc_size"                                                      = ["container"]
+"boost::container::dlmalloc_sync_create"                                               = ["container"]
+"boost::container::dlmalloc_sync_destroy"                                              = ["container"]
+"boost::container::dlmalloc_sync_lock"                                                 = ["container"]
+"boost::container::dlmalloc_sync_unlock"                                               = ["container"]
+"boost::container::dlmalloc_trim"                                                      = ["container"]
+"boost::container::dtl::fake_segment_manager"                                          = ["container"]
+"boost::container::dtl::singleton_default"                                             = ["container"]
+"boost::container::dtl::thread_mutex"                                                  = ["container"]
+"boost::container::dtl::win_critical_section"                                          = ["container"]
+"boost::container::is_constructible"                                                   = ["container"]
+"boost::container::nest_detail::swap_payload"                                          = ["container"]
+"boost::container::pmr::block_slist_base"                                              = ["container"]
+"boost::container::pmr::block_slist_header"                                            = ["container"]
+"boost::container::repeat_iterator"                                                    = ["container"]
+"boost::container::review_implementation_t"                                            = ["container"]
+"boost::container::segmented_partition_point"                                          = ["container"]
+"boost::container::segmented_stable_partition"                                         = ["container"]
+"boost::container_winapi::BOOL_"                                                       = ["container"]
+"boost::container_winapi::DWORD_"                                                      = ["container"]
+"boost::container_winapi::SleepEx"                                                     = ["container"]
 
 [[unreachable]]
 reason = '''
-An implementation detail of Boost.Container
-(boost/container/detail/transform_iterator.hpp) that
-boost/interprocess/detail/transform_iterator.hpp names by using-declaration.
-The generator before #1 exported the target instead of the name the
-declaration publishes, boost::interprocess::X, which the module now has.
+Boost.Decimal 1.93.0 refactored cmath/sqrt internals and now delegates to
+standalone Boost.Int128 (which removed/renamed several 1.92 embedded
+helpers such as add_sat/sub_sat/mul_sat/div_sat/saturate_cast and
+int128_*_intrinsic helpers).
 '''
 
 [unreachable.names]
-"boost::container::make_transform_iterator" = ["interprocess"]
-"boost::container::transform_iterator"      = ["interprocess"]
+"boost::decimal::detail::approx_recip_sqrt32"           = ["decimal"]
+"boost::decimal::detail::approx_recip_sqrt64"           = ["decimal"]
+"boost::decimal::detail::atan2_detail::pi_constants"    = ["decimal"]
+"boost::decimal::detail::components_type"               = ["decimal"]
+"boost::decimal::detail::cos_detail::cos_table"         = ["decimal"]
+"boost::decimal::detail::cos_detail::cos_table_imp"     = ["decimal"]
+"boost::decimal::detail::cos_series_expansion"          = ["decimal"]
+"boost::decimal::detail::int_round_impl"                = ["decimal"]
+"boost::decimal::detail::log1p_series_expansion"        = ["decimal"]
+"boost::decimal::detail::lrint_impl"                    = ["decimal"]
+"boost::decimal::detail::mul128_by_64"                  = ["decimal"]
+"boost::decimal::detail::remez_series_result"           = ["decimal"]
+"boost::decimal::detail::rint_impl"                     = ["decimal"]
+"boost::decimal::detail::sin_detail::sin_table"         = ["decimal"]
+"boost::decimal::detail::sin_detail::sin_table_imp"     = ["decimal"]
+"boost::decimal::detail::sin_series_expansion"          = ["decimal"]
+"boost::decimal::detail::sqrt128_impl"                  = ["decimal"]
+"boost::decimal::detail::sqrt32_impl"                   = ["decimal"]
+"boost::decimal::detail::sqrt64_impl"                   = ["decimal"]
+"boost::decimal::detail::sqrt_impl_dispatch"            = ["decimal"]
+"boost::decimal::detail::sqrt_lookup::recip_sqrt_k0s"   = ["decimal"]
+"boost::decimal::detail::sqrt_lookup::recip_sqrt_k1s"   = ["decimal"]
+"boost::decimal::detail::sqrt_tag128"                   = ["decimal"]
+"boost::decimal::detail::sqrt_tag32"                    = ["decimal"]
+"boost::decimal::detail::sqrt_tag64"                    = ["decimal"]
+"boost::int128::add_sat"                                = ["decimal"]
+"boost::int128::detail::impl::div_mod_intrinsic"        = ["decimal"]
+"boost::int128::detail::impl::int128_addcarry_u64"      = ["decimal"]
+"boost::int128::detail::impl::int128_subborrow_u64"     = ["decimal"]
+"boost::int128::detail::impl::int128_udiv128_intrinsic" = ["decimal"]
+"boost::int128::detail::impl::int128_umul128_intrinsic" = ["decimal"]
+"boost::int128::detail::impl::mg32_div_3by2"            = ["decimal"]
+"boost::int128::detail::impl::mg32_reciprocal_2by1"     = ["decimal"]
+"boost::int128::detail::impl::unpack_u"                 = ["decimal"]
+"boost::int128::detail::impl::unpack_v"                 = ["decimal"]
+"boost::int128::detail::knuth_multiply"                 = ["decimal"]
+"boost::int128::detail::library_mul"                    = ["decimal"]
+"boost::int128::detail::signed_shift_left_32"           = ["decimal"]
+"boost::int128::detail::to_words"                       = ["decimal"]
+"boost::int128::div_sat"                                = ["decimal"]
+"boost::int128::mul_sat"                                = ["decimal"]
+"boost::int128::saturate_cast"                          = ["decimal"]
+"boost::int128::sub_sat"                                = ["decimal"]
 
 [[unreachable]]
 reason = '''
-boost/cobalt/main.hpp defines the program's main to run the user's co_main, so
-the module does not include it: the definition would reach every importer. A
-program written with co_main includes the header itself, before the import
-(docs/usage.md §6, tests/cobalt/co_main.cpp).
+Boost.DynamicBitset 1.93.0 moved undocumented implementation details
+(bit_iterator, bit_iterator_base, const_bit_iterator, to_string_helper,
+and detail helpers) out of namespace boost.
 '''
 
 [unreachable.names]
-"boost::cobalt::main"                  = ["cobalt"]
-"boost::cobalt::detail::main_promise"  = ["cobalt"]
-"boost::cobalt::detail::signal_helper" = ["cobalt"]
+"boost::bit_iterator"           = ["dynamic_bitset"]
+"boost::bit_iterator_base"      = ["dynamic_bitset"]
+"boost::const_bit_iterator"     = ["dynamic_bitset"]
+"boost::detail::lowest_bit"     = ["dynamic_bitset"]
+"boost::detail::make_non_const" = ["dynamic_bitset"]
+"boost::operator+"              = ["dynamic_bitset"]
+"boost::to_string_helper"       = ["dynamic_bitset"]
 
 [[unreachable]]
 reason = '''
-Declared or included by boost/geometry/geometries/adapted/boost_fusion.hpp
-alone, which the module does not include: in its global module fragment the
-Fusion adaptation and the boost::tuple adaptation match the same types. A
-program that adapts Fusion sequences includes the header itself, before the
-import (docs/usage.md §6, tests/geometry/examples_core_geometries_6.cpp).
+Boost.Filesystem 1.93.0 refactored internal path_detail helpers for UNC
+root-name handling.
 '''
 
 [unreachable.names]
-"boost::geometry::fusion_adapt_detail::all_same"           = ["geometry"]
-"boost::geometry::fusion_adapt_detail::is_coordinate_size" = ["geometry"]
-"boost::geometry::fusion_adapt_detail::is_fusion_sequence" = ["geometry"]
-"boost::mpl::aux::next_if"                                 = ["geometry"]
-"boost::mpl::count_if"                                     = ["geometry"]
+"boost::filesystem::path_detail::lexicographical_compare" = ["filesystem"]
+"boost::filesystem::path_detail::path_constants"          = ["filesystem"]
+"boost::filesystem::path_detail::path_iterator"           = ["filesystem"]
+"boost::filesystem::path_detail::path_reverse_iterator"   = ["filesystem"]
+
+[[unreachable]]
+reason = '''
+Boost.GIL 1.93.0 refactored from Boost.Iterator to Boost.STLInterfaces and
+removed internal iterator concept helpers.
+'''
+
+[unreachable.names]
+"boost::gil::detail::BidirectionalIteratorIsMutableConcept" = ["gil"]
+"boost::gil::detail::ForwardIteratorIsMutableConcept"       = ["gil"]
+"boost::gil::detail::RandomAccessIteratorIsMutableConcept"  = ["gil"]
+"boost::gil::detail::operator!="                            = ["gil"]
+"boost::gil::detail::operator<"                             = ["gil"]
+"boost::gil::detail::operator<="                            = ["gil"]
+"boost::gil::detail::operator=="                            = ["gil"]
+"boost::gil::detail::operator>"                             = ["gil"]
+"boost::gil::detail::operator>="                            = ["gil"]
+"boost::gil::detail::static_copy_bytes"                     = ["gil"]
+
+[[unreachable]]
+reason = '''
+Boost.Graph 1.93.0 reduced its direct dependencies from 41 to 28 (dropping
+Algorithm, Bimap, Foreach, Math, Multiprecision, NumericConversion,
+PropertyTree, Serialization, Spirit, TTI and Xpressive), removed the Spirit
+GraphViz parser, removed edmunds_karp_max_flow.hpp and use_mpi.hpp (moved to
+Boost.GraphParallel), and refactored internal detail helpers.
+'''
+
+[unreachable.names]
+"boost::detail::functor_to_visitor"                                     = ["graph"]
+"boost::detail::get"                                                    = ["graph"]
+"boost::detail::get_member_adjacency_iterator"                          = ["graph"]
+"boost::detail::get_member_degree_size_type"                            = ["graph"]
+"boost::detail::get_member_edge_iterator"                               = ["graph"]
+"boost::detail::get_member_edges_size_type"                             = ["graph"]
+"boost::detail::get_member_in_edge_iterator"                            = ["graph"]
+"boost::detail::get_member_out_edge_iterator"                           = ["graph"]
+"boost::detail::get_member_vertex_iterator"                             = ["graph"]
+"boost::detail::get_member_vertices_size_type"                          = ["graph"]
+"boost::detail::has_adjacency_iterator"                                 = ["graph"]
+"boost::detail::has_degree_size_type"                                   = ["graph"]
+"boost::detail::has_edge_iterator"                                      = ["graph"]
+"boost::detail::has_edge_property_type"                                 = ["graph"]
+"boost::detail::has_edges_size_type"                                    = ["graph"]
+"boost::detail::has_graph_property_type"                                = ["graph"]
+"boost::detail::has_in_edge_iterator"                                   = ["graph"]
+"boost::detail::has_member_function_finish_edge"                        = ["graph"]
+"boost::detail::has_member_function_finish_edge_detail_hcmf"            = ["graph"]
+"boost::detail::has_member_function_finish_edge_detail_hmf"             = ["graph"]
+"boost::detail::has_member_function_finish_edge_detail_hmf_call_types"  = ["graph"]
+"boost::detail::has_member_function_finish_edge_detail_hmf_check_comp"  = ["graph"]
+"boost::detail::has_member_function_finish_edge_detail_hmf_ctmf_invoke" = ["graph"]
+"boost::detail::has_member_function_finish_edge_detail_hmf_types"       = ["graph"]
+"boost::detail::has_out_edge_iterator"                                  = ["graph"]
+"boost::detail::has_vertex_iterator"                                    = ["graph"]
+"boost::detail::has_vertex_property_type"                               = ["graph"]
+"boost::detail::has_vertices_size_type"                                 = ["graph"]
+"boost::detail::maximum_adjacency_search"                               = ["graph"]
+"boost::foreach::in_range"                                              = ["graph"]
+"boost::foreach::is_lightweight_proxy"                                  = ["graph"]
+"boost::foreach::tag"                                                   = ["graph"]
+"boost::foreach_detail_::and_"                                          = ["graph"]
+"boost::foreach_detail_::auto_any"                                      = ["graph"]
+"boost::foreach_detail_::auto_any_base"                                 = ["graph"]
+"boost::foreach_detail_::auto_any_cast"                                 = ["graph"]
+"boost::foreach_detail_::auto_any_t"                                    = ["graph"]
+"boost::foreach_detail_::begin"                                         = ["graph"]
+"boost::foreach_detail_::const_"                                        = ["graph"]
+"boost::foreach_detail_::contain"                                       = ["graph"]
+"boost::foreach_detail_::deref"                                         = ["graph"]
+"boost::foreach_detail_::done"                                          = ["graph"]
+"boost::foreach_detail_::encode_type"                                   = ["graph"]
+"boost::foreach_detail_::end"                                           = ["graph"]
+"boost::foreach_detail_::foreach_iterator"                              = ["graph"]
+"boost::foreach_detail_::foreach_reference"                             = ["graph"]
+"boost::foreach_detail_::foreach_reverse_iterator"                      = ["graph"]
+"boost::foreach_detail_::is_array_"                                     = ["graph"]
+"boost::foreach_detail_::is_char_array"                                 = ["graph"]
+"boost::foreach_detail_::is_const_"                                     = ["graph"]
+"boost::foreach_detail_::is_rvalue_"                                    = ["graph"]
+"boost::foreach_detail_::next"                                          = ["graph"]
+"boost::foreach_detail_::not_"                                          = ["graph"]
+"boost::foreach_detail_::or_"                                           = ["graph"]
+"boost::foreach_detail_::rbegin"                                        = ["graph"]
+"boost::foreach_detail_::rderef"                                        = ["graph"]
+"boost::foreach_detail_::rdone"                                         = ["graph"]
+"boost::foreach_detail_::rend"                                          = ["graph"]
+"boost::foreach_detail_::rnext"                                         = ["graph"]
+"boost::foreach_detail_::set_false"                                     = ["graph"]
+"boost::foreach_detail_::to_ptr"                                        = ["graph"]
+"boost::foreach_detail_::type2type"                                     = ["graph"]
+"boost::foreach_detail_::wrap_cstr"                                     = ["graph"]
+"boost::graph::detail::mas_dispatch"                                    = ["graph"]
+"boost::parameter::are_tagged_arguments"                                = ["graph"]
+"boost::parameter::aux::apply_target_fn"                                = ["graph"]
+"boost::parameter::aux::argument_pack"                                  = ["graph"]
+"boost::parameter::aux::as_placeholder_expr"                            = ["graph"]
+"boost::parameter::aux::cast"                                           = ["graph"]
+"boost::parameter::aux::cast_convert"                                   = ["graph"]
+"boost::parameter::aux::cast_impl"                                      = ["graph"]
+"boost::parameter::aux::compose_arg_list"                               = ["graph"]
+"boost::parameter::aux::forward"                                        = ["graph"]
+"boost::parameter::aux::is_target_same_as_source"                       = ["graph"]
+"boost::parameter::aux::match"                                          = ["graph"]
+"boost::parameter::aux::unaryfunptr_arg_type"                           = ["graph"]
+"boost::parameter::aux::unaryfunptr_return_type"                        = ["graph"]
+"boost::parameter::aux::unwrap_predicate"                               = ["graph"]
+"boost::parameter::compose"                                             = ["graph"]
+"boost::parameter::result_of::compose"                                  = ["graph"]
+"boost::proto::_"                                                       = ["graph"]
+"boost::proto::_at"                                                     = ["graph"]
+"boost::proto::_byref"                                                  = ["graph"]
+"boost::proto::_byval"                                                  = ["graph"]
+"boost::proto::_child"                                                  = ["graph"]
+"boost::proto::_child0"                                                 = ["graph"]
+"boost::proto::_child1"                                                 = ["graph"]
+"boost::proto::_child2"                                                 = ["graph"]
+"boost::proto::_child3"                                                 = ["graph"]
+"boost::proto::_child4"                                                 = ["graph"]
+"boost::proto::_child5"                                                 = ["graph"]
+"boost::proto::_child6"                                                 = ["graph"]
+"boost::proto::_child7"                                                 = ["graph"]
+"boost::proto::_child8"                                                 = ["graph"]
+"boost::proto::_child_c"                                                = ["graph"]
+"boost::proto::_data"                                                   = ["graph"]
+"boost::proto::_deep_copy"                                              = ["graph"]
+"boost::proto::_default"                                                = ["graph"]
+"boost::proto::_env"                                                    = ["graph"]
+"boost::proto::_env_var"                                                = ["graph"]
+"boost::proto::_eval"                                                   = ["graph"]
+"boost::proto::_expr"                                                   = ["graph"]
+"boost::proto::_first"                                                  = ["graph"]
+"boost::proto::_flatten"                                                = ["graph"]
+"boost::proto::_left"                                                   = ["graph"]
+"boost::proto::_make_address_of"                                        = ["graph"]
+"boost::proto::_make_assign"                                            = ["graph"]
+"boost::proto::_make_bitwise_and"                                       = ["graph"]
+"boost::proto::_make_bitwise_and_assign"                                = ["graph"]
+"boost::proto::_make_bitwise_or"                                        = ["graph"]
+"boost::proto::_make_bitwise_or_assign"                                 = ["graph"]
+"boost::proto::_make_bitwise_xor"                                       = ["graph"]
+"boost::proto::_make_bitwise_xor_assign"                                = ["graph"]
+"boost::proto::_make_comma"                                             = ["graph"]
+"boost::proto::_make_complement"                                        = ["graph"]
+"boost::proto::_make_dereference"                                       = ["graph"]
+"boost::proto::_make_divides"                                           = ["graph"]
+"boost::proto::_make_divides_assign"                                    = ["graph"]
+"boost::proto::_make_equal_to"                                          = ["graph"]
+"boost::proto::_make_function"                                          = ["graph"]
+"boost::proto::_make_greater"                                           = ["graph"]
+"boost::proto::_make_greater_equal"                                     = ["graph"]
+"boost::proto::_make_if_else"                                           = ["graph"]
+"boost::proto::_make_less"                                              = ["graph"]
+"boost::proto::_make_less_equal"                                        = ["graph"]
+"boost::proto::_make_logical_and"                                       = ["graph"]
+"boost::proto::_make_logical_not"                                       = ["graph"]
+"boost::proto::_make_logical_or"                                        = ["graph"]
+"boost::proto::_make_mem_ptr"                                           = ["graph"]
+"boost::proto::_make_minus"                                             = ["graph"]
+"boost::proto::_make_minus_assign"                                      = ["graph"]
+"boost::proto::_make_modulus"                                           = ["graph"]
+"boost::proto::_make_modulus_assign"                                    = ["graph"]
+"boost::proto::_make_multiplies"                                        = ["graph"]
+"boost::proto::_make_multiplies_assign"                                 = ["graph"]
+"boost::proto::_make_negate"                                            = ["graph"]
+"boost::proto::_make_not_equal_to"                                      = ["graph"]
+"boost::proto::_make_pair"                                              = ["graph"]
+"boost::proto::_make_plus"                                              = ["graph"]
+"boost::proto::_make_plus_assign"                                       = ["graph"]
+"boost::proto::_make_post_dec"                                          = ["graph"]
+"boost::proto::_make_post_inc"                                          = ["graph"]
+"boost::proto::_make_pre_dec"                                           = ["graph"]
+"boost::proto::_make_pre_inc"                                           = ["graph"]
+"boost::proto::_make_shift_left"                                        = ["graph"]
+"boost::proto::_make_shift_left_assign"                                 = ["graph"]
+"boost::proto::_make_shift_right"                                       = ["graph"]
+"boost::proto::_make_shift_right_assign"                                = ["graph"]
+"boost::proto::_make_subscript"                                         = ["graph"]
+"boost::proto::_make_terminal"                                          = ["graph"]
+"boost::proto::_make_unary_plus"                                        = ["graph"]
+"boost::proto::_pop_back"                                               = ["graph"]
+"boost::proto::_pop_front"                                              = ["graph"]
+"boost::proto::_push_back"                                              = ["graph"]
+"boost::proto::_push_front"                                             = ["graph"]
+"boost::proto::_reverse"                                                = ["graph"]
+"boost::proto::_right"                                                  = ["graph"]
+"boost::proto::_second"                                                 = ["graph"]
+"boost::proto::_state"                                                  = ["graph"]
+"boost::proto::_value"                                                  = ["graph"]
+"boost::proto::_void"                                                   = ["graph"]
+"boost::proto::address_of"                                              = ["graph"]
+"boost::proto::and_"                                                    = ["graph"]
+"boost::proto::argsns_::list1"                                          = ["graph"]
+"boost::proto::argsns_::list10"                                         = ["graph"]
+"boost::proto::argsns_::list2"                                          = ["graph"]
+"boost::proto::argsns_::list3"                                          = ["graph"]
+"boost::proto::argsns_::list4"                                          = ["graph"]
+"boost::proto::argsns_::list5"                                          = ["graph"]
+"boost::proto::argsns_::list6"                                          = ["graph"]
+"boost::proto::argsns_::list7"                                          = ["graph"]
+"boost::proto::argsns_::list8"                                          = ["graph"]
+"boost::proto::argsns_::list9"                                          = ["graph"]
+"boost::proto::argsns_::term"                                           = ["graph"]
+"boost::proto::arity_of"                                                = ["graph"]
+"boost::proto::as_child"                                                = ["graph"]
+"boost::proto::as_env"                                                  = ["graph"]
+"boost::proto::as_expr"                                                 = ["graph"]
+"boost::proto::assign"                                                  = ["graph"]
+"boost::proto::base_expr"                                               = ["graph"]
+"boost::proto::basic_default_domain"                                    = ["graph"]
+"boost::proto::basic_default_generator"                                 = ["graph"]
+"boost::proto::basic_expr"                                              = ["graph"]
+"boost::proto::binary_expr"                                             = ["graph"]
+"boost::proto::bitwise_and"                                             = ["graph"]
+"boost::proto::bitwise_and_assign"                                      = ["graph"]
+"boost::proto::bitwise_or"                                              = ["graph"]
+"boost::proto::bitwise_or_assign"                                       = ["graph"]
+"boost::proto::bitwise_xor"                                             = ["graph"]
+"boost::proto::bitwise_xor_assign"                                      = ["graph"]
+"boost::proto::by_value_generator"                                      = ["graph"]
+"boost::proto::call"                                                    = ["graph"]
+"boost::proto::callable"                                                = ["graph"]
+"boost::proto::callable_context"                                        = ["graph"]
+"boost::proto::callable_eval"                                           = ["graph"]
+"boost::proto::char_"                                                   = ["graph"]
+"boost::proto::child"                                                   = ["graph"]
+"boost::proto::child_c"                                                 = ["graph"]
+"boost::proto::comma"                                                   = ["graph"]
+"boost::proto::complement"                                              = ["graph"]
+"boost::proto::compose_generators"                                      = ["graph"]
+"boost::proto::context::callable_context"                               = ["graph"]
+"boost::proto::context::callable_eval"                                  = ["graph"]
+"boost::proto::context::default_context"                                = ["graph"]
+"boost::proto::context::default_eval"                                   = ["graph"]
+"boost::proto::context::null_context"                                   = ["graph"]
+"boost::proto::context::null_eval"                                      = ["graph"]
+"boost::proto::convertible_to"                                          = ["graph"]
+"boost::proto::data_type"                                               = ["graph"]
+"boost::proto::deduce_domain"                                           = ["graph"]
+"boost::proto::deep_copy"                                               = ["graph"]
+"boost::proto::default_context"                                         = ["graph"]
+"boost::proto::default_domain"                                          = ["graph"]
+"boost::proto::default_eval"                                            = ["graph"]
+"boost::proto::default_generator"                                       = ["graph"]
+"boost::proto::dereference"                                             = ["graph"]
+"boost::proto::detail::_and_impl"                                       = ["graph"]
+"boost::proto::detail::_default"                                        = ["graph"]
+"boost::proto::detail::address_of_hack"                                 = ["graph"]
+"boost::proto::detail::and_10"                                          = ["graph"]
+"boost::proto::detail::and_2"                                           = ["graph"]
+"boost::proto::detail::and_3"                                           = ["graph"]
+"boost::proto::detail::and_4"                                           = ["graph"]
+"boost::proto::detail::and_5"                                           = ["graph"]
+"boost::proto::detail::and_6"                                           = ["graph"]
+"boost::proto::detail::and_7"                                           = ["graph"]
+"boost::proto::detail::and_8"                                           = ["graph"]
+"boost::proto::detail::and_9"                                           = ["graph"]
+"boost::proto::detail::any"                                             = ["graph"]
+"boost::proto::detail::anyns::any"                                      = ["graph"]
+"boost::proto::detail::apply_transform"                                 = ["graph"]
+"boost::proto::detail::arg"                                             = ["graph"]
+"boost::proto::detail::array_matches"                                   = ["graph"]
+"boost::proto::detail::as_callable"                                     = ["graph"]
+"boost::proto::detail::as_child"                                        = ["graph"]
+"boost::proto::detail::as_element"                                      = ["graph"]
+"boost::proto::detail::as_expr"                                         = ["graph"]
+"boost::proto::detail::as_lvalue"                                       = ["graph"]
+"boost::proto::detail::as_mono_function"                                = ["graph"]
+"boost::proto::detail::as_mono_function_impl"                           = ["graph"]
+"boost::proto::detail::base_generator"                                  = ["graph"]
+"boost::proto::detail::by_value_generator_"                             = ["graph"]
+"boost::proto::detail::check_is_iostream"                               = ["graph"]
+"boost::proto::detail::common_domain1"                                  = ["graph"]
+"boost::proto::detail::common_domain10"                                 = ["graph"]
+"boost::proto::detail::common_domain2"                                  = ["graph"]
+"boost::proto::detail::common_domain3"                                  = ["graph"]
+"boost::proto::detail::common_domain4"                                  = ["graph"]
+"boost::proto::detail::common_domain5"                                  = ["graph"]
+"boost::proto::detail::common_domain6"                                  = ["graph"]
+"boost::proto::detail::common_domain7"                                  = ["graph"]
+"boost::proto::detail::common_domain8"                                  = ["graph"]
+"boost::proto::detail::common_domain9"                                  = ["graph"]
+"boost::proto::detail::construct"                                       = ["graph"]
+"boost::proto::detail::construct_"                                      = ["graph"]
+"boost::proto::detail::deduce_domain1"                                  = ["graph"]
+"boost::proto::detail::deduce_domain10"                                 = ["graph"]
+"boost::proto::detail::deduce_domain2"                                  = ["graph"]
+"boost::proto::detail::deduce_domain3"                                  = ["graph"]
+"boost::proto::detail::deduce_domain4"                                  = ["graph"]
+"boost::proto::detail::deduce_domain5"                                  = ["graph"]
+"boost::proto::detail::deduce_domain6"                                  = ["graph"]
+"boost::proto::detail::deduce_domain7"                                  = ["graph"]
+"boost::proto::detail::deduce_domain8"                                  = ["graph"]
+"boost::proto::detail::deduce_domain9"                                  = ["graph"]
+"boost::proto::detail::deep_copy_impl"                                  = ["graph"]
+"boost::proto::detail::default_test"                                    = ["graph"]
+"boost::proto::detail::domain_"                                         = ["graph"]
+"boost::proto::detail::dont_care"                                       = ["graph"]
+"boost::proto::detail::enable_binary"                                   = ["graph"]
+"boost::proto::detail::enable_unary"                                    = ["graph"]
+"boost::proto::detail::expand_pattern"                                  = ["graph"]
+"boost::proto::detail::expand_pattern_helper"                           = ["graph"]
+"boost::proto::detail::expand_pattern_rest_0"                           = ["graph"]
+"boost::proto::detail::expand_pattern_rest_1"                           = ["graph"]
+"boost::proto::detail::expand_pattern_rest_2"                           = ["graph"]
+"boost::proto::detail::expand_pattern_rest_3"                           = ["graph"]
+"boost::proto::detail::expand_pattern_rest_4"                           = ["graph"]
+"boost::proto::detail::expand_pattern_rest_5"                           = ["graph"]
+"boost::proto::detail::expand_pattern_rest_6"                           = ["graph"]
+"boost::proto::detail::expand_pattern_rest_7"                           = ["graph"]
+"boost::proto::detail::expand_pattern_rest_8"                           = ["graph"]
+"boost::proto::detail::expand_pattern_rest_9"                           = ["graph"]
+"boost::proto::detail::expr_iterator"                                   = ["graph"]
+"boost::proto::detail::expr_traits"                                     = ["graph"]
+"boost::proto::detail::flat_view"                                       = ["graph"]
+"boost::proto::detail::fold_impl"                                       = ["graph"]
+"boost::proto::detail::fold_tree_"                                      = ["graph"]
+"boost::proto::detail::has_tag"                                         = ["graph"]
+"boost::proto::detail::if_vararg"                                       = ["graph"]
+"boost::proto::detail::ignore"                                          = ["graph"]
+"boost::proto::detail::ignore_unused"                                   = ["graph"]
+"boost::proto::detail::is_aggregate_"                                   = ["graph"]
+"boost::proto::detail::is_applyable"                                    = ["graph"]
+"boost::proto::detail::is_callable2_"                                   = ["graph"]
+"boost::proto::detail::is_callable_"                                    = ["graph"]
+"boost::proto::detail::is_cv_ref_compatible"                            = ["graph"]
+"boost::proto::detail::is_iostream"                                     = ["graph"]
+"boost::proto::detail::is_noncopyable"                                  = ["graph"]
+"boost::proto::detail::is_poly_function"                                = ["graph"]
+"boost::proto::detail::is_transform_"                                   = ["graph"]
+"boost::proto::detail::lambda_matches"                                  = ["graph"]
+"boost::proto::detail::lazy_matches"                                    = ["graph"]
+"boost::proto::detail::make_"                                           = ["graph"]
+"boost::proto::detail::make_expr_"                                      = ["graph"]
+"boost::proto::detail::make_if_"                                        = ["graph"]
+"boost::proto::detail::make_terminal"                                   = ["graph"]
+"boost::proto::detail::matches_"                                        = ["graph"]
+"boost::proto::detail::mono_function_t"                                 = ["graph"]
+"boost::proto::detail::msvc_fun_workaround"                             = ["graph"]
+"boost::proto::detail::nested_type"                                     = ["graph"]
+"boost::proto::detail::nested_type_if"                                  = ["graph"]
+"boost::proto::detail::no_type"                                         = ["graph"]
+"boost::proto::detail::normalize_arg"                                   = ["graph"]
+"boost::proto::detail::not_a_domain"                                    = ["graph"]
+"boost::proto::detail::not_a_generator"                                 = ["graph"]
+"boost::proto::detail::not_a_grammar"                                   = ["graph"]
+"boost::proto::detail::not_a_valid_type"                                = ["graph"]
+"boost::proto::detail::or_10"                                           = ["graph"]
+"boost::proto::detail::or_2"                                            = ["graph"]
+"boost::proto::detail::or_3"                                            = ["graph"]
+"boost::proto::detail::or_4"                                            = ["graph"]
+"boost::proto::detail::or_5"                                            = ["graph"]
+"boost::proto::detail::or_6"                                            = ["graph"]
+"boost::proto::detail::or_7"                                            = ["graph"]
+"boost::proto::detail::or_8"                                            = ["graph"]
+"boost::proto::detail::or_9"                                            = ["graph"]
+"boost::proto::detail::pass_through_impl"                               = ["graph"]
+"boost::proto::detail::poly_function"                                   = ["graph"]
+"boost::proto::detail::poly_function_base"                              = ["graph"]
+"boost::proto::detail::poly_function_t"                                 = ["graph"]
+"boost::proto::detail::poly_function_traits"                            = ["graph"]
+"boost::proto::detail::private_type_"                                   = ["graph"]
+"boost::proto::detail::protoify"                                        = ["graph"]
+"boost::proto::detail::reverse_fold_impl"                               = ["graph"]
+"boost::proto::detail::reverse_fold_tree_"                              = ["graph"]
+"boost::proto::detail::same_cv"                                         = ["graph"]
+"boost::proto::detail::sized_type"                                      = ["graph"]
+"boost::proto::detail::static_const"                                    = ["graph"]
+"boost::proto::detail::template_arity"                                  = ["graph"]
+"boost::proto::detail::template_arity_helper"                           = ["graph"]
+"boost::proto::detail::template_arity_impl2"                            = ["graph"]
+"boost::proto::detail::term_traits"                                     = ["graph"]
+"boost::proto::detail::terminal_matches"                                = ["graph"]
+"boost::proto::detail::test_poly_function"                              = ["graph"]
+"boost::proto::detail::uncvref"                                         = ["graph"]
+"boost::proto::detail::undefined"                                       = ["graph"]
+"boost::proto::detail::unknown_function_t"                              = ["graph"]
+"boost::proto::detail::unpack_expr_"                                    = ["graph"]
+"boost::proto::detail::value_type"                                      = ["graph"]
+"boost::proto::detail::vararg_matches"                                  = ["graph"]
+"boost::proto::detail::vararg_matches_impl"                             = ["graph"]
+"boost::proto::detail::when_impl"                                       = ["graph"]
+"boost::proto::detail::wrap_t"                                          = ["graph"]
+"boost::proto::detail::yes_type"                                        = ["graph"]
+"boost::proto::divides"                                                 = ["graph"]
+"boost::proto::divides_assign"                                          = ["graph"]
+"boost::proto::domain"                                                  = ["graph"]
+"boost::proto::domain_of"                                               = ["graph"]
+"boost::proto::domainns_::base_expr"                                    = ["graph"]
+"boost::proto::domainns_::basic_default_domain"                         = ["graph"]
+"boost::proto::domainns_::deduce_domain"                                = ["graph"]
+"boost::proto::domainns_::default_domain"                               = ["graph"]
+"boost::proto::domainns_::domain"                                       = ["graph"]
+"boost::proto::domainns_::no_super_domain"                              = ["graph"]
+"boost::proto::empty_env"                                               = ["graph"]
+"boost::proto::empty_state"                                             = ["graph"]
+"boost::proto::env"                                                     = ["graph"]
+"boost::proto::env_var"                                                 = ["graph"]
+"boost::proto::envns_::data_type"                                       = ["graph"]
+"boost::proto::envns_::empty_env"                                       = ["graph"]
+"boost::proto::envns_::empty_state"                                     = ["graph"]
+"boost::proto::envns_::env"                                             = ["graph"]
+"boost::proto::envns_::key_not_found"                                   = ["graph"]
+"boost::proto::envns_::operator,"                                       = ["graph"]
+"boost::proto::envns_::transforms_type"                                 = ["graph"]
+"boost::proto::equal_to"                                                = ["graph"]
+"boost::proto::eval"                                                    = ["graph"]
+"boost::proto::eval_fun"                                                = ["graph"]
+"boost::proto::exact"                                                   = ["graph"]
+"boost::proto::expr"                                                    = ["graph"]
+"boost::proto::exprns_::basic_expr"                                     = ["graph"]
+"boost::proto::exprns_::expr"                                           = ["graph"]
+"boost::proto::exprns_::extends"                                        = ["graph"]
+"boost::proto::exprns_::if_else"                                        = ["graph"]
+"boost::proto::exprns_::is_proto_expr"                                  = ["graph"]
+"boost::proto::exprns_::operator!"                                      = ["graph"]
+"boost::proto::exprns_::operator!="                                     = ["graph"]
+"boost::proto::exprns_::operator%"                                      = ["graph"]
+"boost::proto::exprns_::operator%="                                     = ["graph"]
+"boost::proto::exprns_::operator&"                                      = ["graph"]
+"boost::proto::exprns_::operator&&"                                     = ["graph"]
+"boost::proto::exprns_::operator&="                                     = ["graph"]
+"boost::proto::exprns_::operator*"                                      = ["graph"]
+"boost::proto::exprns_::operator*="                                     = ["graph"]
+"boost::proto::exprns_::operator+"                                      = ["graph"]
+"boost::proto::exprns_::operator++"                                     = ["graph"]
+"boost::proto::exprns_::operator+="                                     = ["graph"]
+"boost::proto::exprns_::operator,"                                      = ["graph"]
+"boost::proto::exprns_::operator-"                                      = ["graph"]
+"boost::proto::exprns_::operator--"                                     = ["graph"]
+"boost::proto::exprns_::operator-="                                     = ["graph"]
+"boost::proto::exprns_::operator->*"                                    = ["graph"]
+"boost::proto::exprns_::operator/"                                      = ["graph"]
+"boost::proto::exprns_::operator/="                                     = ["graph"]
+"boost::proto::exprns_::operator<"                                      = ["graph"]
+"boost::proto::exprns_::operator<<"                                     = ["graph"]
+"boost::proto::exprns_::operator<<="                                    = ["graph"]
+"boost::proto::exprns_::operator<="                                     = ["graph"]
+"boost::proto::exprns_::operator=="                                     = ["graph"]
+"boost::proto::exprns_::operator>"                                      = ["graph"]
+"boost::proto::exprns_::operator>="                                     = ["graph"]
+"boost::proto::exprns_::operator>>"                                     = ["graph"]
+"boost::proto::exprns_::operator>>="                                    = ["graph"]
+"boost::proto::exprns_::operator^"                                      = ["graph"]
+"boost::proto::exprns_::operator^="                                     = ["graph"]
+"boost::proto::exprns_::operator|"                                      = ["graph"]
+"boost::proto::exprns_::operator|="                                     = ["graph"]
+"boost::proto::exprns_::operator||"                                     = ["graph"]
+"boost::proto::exprns_::operator~"                                      = ["graph"]
+"boost::proto::exprns_::virtual_member"                                 = ["graph"]
+"boost::proto::extends"                                                 = ["graph"]
+"boost::proto::external_transform"                                      = ["graph"]
+"boost::proto::external_transforms"                                     = ["graph"]
+"boost::proto::flatten"                                                 = ["graph"]
+"boost::proto::fold"                                                    = ["graph"]
+"boost::proto::fold_tree"                                               = ["graph"]
+"boost::proto::function"                                                = ["graph"]
+"boost::proto::functional::as_child"                                    = ["graph"]
+"boost::proto::functional::as_env"                                      = ["graph"]
+"boost::proto::functional::as_expr"                                     = ["graph"]
+"boost::proto::functional::at"                                          = ["graph"]
+"boost::proto::functional::child"                                       = ["graph"]
+"boost::proto::functional::child_c"                                     = ["graph"]
+"boost::proto::functional::deep_copy"                                   = ["graph"]
+"boost::proto::functional::env_var"                                     = ["graph"]
+"boost::proto::functional::eval"                                        = ["graph"]
+"boost::proto::functional::first"                                       = ["graph"]
+"boost::proto::functional::flatten"                                     = ["graph"]
+"boost::proto::functional::has_env_var"                                 = ["graph"]
+"boost::proto::functional::left"                                        = ["graph"]
+"boost::proto::functional::make_address_of"                             = ["graph"]
+"boost::proto::functional::make_assign"                                 = ["graph"]
+"boost::proto::functional::make_bitwise_and"                            = ["graph"]
+"boost::proto::functional::make_bitwise_and_assign"                     = ["graph"]
+"boost::proto::functional::make_bitwise_or"                             = ["graph"]
+"boost::proto::functional::make_bitwise_or_assign"                      = ["graph"]
+"boost::proto::functional::make_bitwise_xor"                            = ["graph"]
+"boost::proto::functional::make_bitwise_xor_assign"                     = ["graph"]
+"boost::proto::functional::make_comma"                                  = ["graph"]
+"boost::proto::functional::make_complement"                             = ["graph"]
+"boost::proto::functional::make_dereference"                            = ["graph"]
+"boost::proto::functional::make_divides"                                = ["graph"]
+"boost::proto::functional::make_divides_assign"                         = ["graph"]
+"boost::proto::functional::make_equal_to"                               = ["graph"]
+"boost::proto::functional::make_expr"                                   = ["graph"]
+"boost::proto::functional::make_function"                               = ["graph"]
+"boost::proto::functional::make_greater"                                = ["graph"]
+"boost::proto::functional::make_greater_equal"                          = ["graph"]
+"boost::proto::functional::make_if_else"                                = ["graph"]
+"boost::proto::functional::make_less"                                   = ["graph"]
+"boost::proto::functional::make_less_equal"                             = ["graph"]
+"boost::proto::functional::make_logical_and"                            = ["graph"]
+"boost::proto::functional::make_logical_not"                            = ["graph"]
+"boost::proto::functional::make_logical_or"                             = ["graph"]
+"boost::proto::functional::make_mem_ptr"                                = ["graph"]
+"boost::proto::functional::make_minus"                                  = ["graph"]
+"boost::proto::functional::make_minus_assign"                           = ["graph"]
+"boost::proto::functional::make_modulus"                                = ["graph"]
+"boost::proto::functional::make_modulus_assign"                         = ["graph"]
+"boost::proto::functional::make_multiplies"                             = ["graph"]
+"boost::proto::functional::make_multiplies_assign"                      = ["graph"]
+"boost::proto::functional::make_negate"                                 = ["graph"]
+"boost::proto::functional::make_not_equal_to"                           = ["graph"]
+"boost::proto::functional::make_pair"                                   = ["graph"]
+"boost::proto::functional::make_plus"                                   = ["graph"]
+"boost::proto::functional::make_plus_assign"                            = ["graph"]
+"boost::proto::functional::make_post_dec"                               = ["graph"]
+"boost::proto::functional::make_post_inc"                               = ["graph"]
+"boost::proto::functional::make_pre_dec"                                = ["graph"]
+"boost::proto::functional::make_pre_inc"                                = ["graph"]
+"boost::proto::functional::make_shift_left"                             = ["graph"]
+"boost::proto::functional::make_shift_left_assign"                      = ["graph"]
+"boost::proto::functional::make_shift_right"                            = ["graph"]
+"boost::proto::functional::make_shift_right_assign"                     = ["graph"]
+"boost::proto::functional::make_subscript"                              = ["graph"]
+"boost::proto::functional::make_terminal"                               = ["graph"]
+"boost::proto::functional::make_unary_plus"                             = ["graph"]
+"boost::proto::functional::pop_back"                                    = ["graph"]
+"boost::proto::functional::pop_front"                                   = ["graph"]
+"boost::proto::functional::push_back"                                   = ["graph"]
+"boost::proto::functional::push_front"                                  = ["graph"]
+"boost::proto::functional::reverse"                                     = ["graph"]
+"boost::proto::functional::right"                                       = ["graph"]
+"boost::proto::functional::second"                                      = ["graph"]
+"boost::proto::functional::unpack_expr"                                 = ["graph"]
+"boost::proto::functional::value"                                       = ["graph"]
+"boost::proto::generator"                                               = ["graph"]
+"boost::proto::greater"                                                 = ["graph"]
+"boost::proto::greater_equal"                                           = ["graph"]
+"boost::proto::has_env_var"                                             = ["graph"]
+"boost::proto::if_"                                                     = ["graph"]
+"boost::proto::if_else"                                                 = ["graph"]
+"boost::proto::if_else_"                                                = ["graph"]
+"boost::proto::ignore"                                                  = ["graph"]
+"boost::proto::int_"                                                    = ["graph"]
+"boost::proto::integral_c"                                              = ["graph"]
+"boost::proto::is_aggregate"                                            = ["graph"]
+"boost::proto::is_callable"                                             = ["graph"]
+"boost::proto::is_domain"                                               = ["graph"]
+"boost::proto::is_env"                                                  = ["graph"]
+"boost::proto::is_expr"                                                 = ["graph"]
+"boost::proto::is_extension"                                            = ["graph"]
+"boost::proto::is_proto_expr"                                           = ["graph"]
+"boost::proto::is_sub_domain_of"                                        = ["graph"]
+"boost::proto::is_transform"                                            = ["graph"]
+"boost::proto::key_not_found"                                           = ["graph"]
+"boost::proto::lazy"                                                    = ["graph"]
+"boost::proto::left"                                                    = ["graph"]
+"boost::proto::less"                                                    = ["graph"]
+"boost::proto::less_equal"                                              = ["graph"]
+"boost::proto::list1"                                                   = ["graph"]
+"boost::proto::list10"                                                  = ["graph"]
+"boost::proto::list2"                                                   = ["graph"]
+"boost::proto::list3"                                                   = ["graph"]
+"boost::proto::list4"                                                   = ["graph"]
+"boost::proto::list5"                                                   = ["graph"]
+"boost::proto::list6"                                                   = ["graph"]
+"boost::proto::list7"                                                   = ["graph"]
+"boost::proto::list8"                                                   = ["graph"]
+"boost::proto::list9"                                                   = ["graph"]
+"boost::proto::lit"                                                     = ["graph"]
+"boost::proto::literal"                                                 = ["graph"]
+"boost::proto::logical_and"                                             = ["graph"]
+"boost::proto::logical_not"                                             = ["graph"]
+"boost::proto::logical_or"                                              = ["graph"]
+"boost::proto::long_"                                                   = ["graph"]
+"boost::proto::make"                                                    = ["graph"]
+"boost::proto::make_expr"                                               = ["graph"]
+"boost::proto::matches"                                                 = ["graph"]
+"boost::proto::mem_ptr"                                                 = ["graph"]
+"boost::proto::member"                                                  = ["graph"]
+"boost::proto::minus"                                                   = ["graph"]
+"boost::proto::minus_assign"                                            = ["graph"]
+"boost::proto::modulus"                                                 = ["graph"]
+"boost::proto::modulus_assign"                                          = ["graph"]
+"boost::proto::multiplies"                                              = ["graph"]
+"boost::proto::multiplies_assign"                                       = ["graph"]
+"boost::proto::nary_expr"                                               = ["graph"]
+"boost::proto::negate"                                                  = ["graph"]
+"boost::proto::no_super_domain"                                         = ["graph"]
+"boost::proto::noinvoke"                                                = ["graph"]
+"boost::proto::not_"                                                    = ["graph"]
+"boost::proto::not_equal_to"                                            = ["graph"]
+"boost::proto::null_context"                                            = ["graph"]
+"boost::proto::null_eval"                                               = ["graph"]
+"boost::proto::nullary_expr"                                            = ["graph"]
+"boost::proto::or_"                                                     = ["graph"]
+"boost::proto::otherwise"                                               = ["graph"]
+"boost::proto::pack"                                                    = ["graph"]
+"boost::proto::pass_through"                                            = ["graph"]
+"boost::proto::plus"                                                    = ["graph"]
+"boost::proto::plus_assign"                                             = ["graph"]
+"boost::proto::pod_generator"                                           = ["graph"]
+"boost::proto::post_dec"                                                = ["graph"]
+"boost::proto::post_inc"                                                = ["graph"]
+"boost::proto::pre_dec"                                                 = ["graph"]
+"boost::proto::pre_inc"                                                 = ["graph"]
+"boost::proto::protect"                                                 = ["graph"]
+"boost::proto::result_of::as_child"                                     = ["graph"]
+"boost::proto::result_of::as_env"                                       = ["graph"]
+"boost::proto::result_of::as_expr"                                      = ["graph"]
+"boost::proto::result_of::child"                                        = ["graph"]
+"boost::proto::result_of::child_c"                                      = ["graph"]
+"boost::proto::result_of::deep_copy"                                    = ["graph"]
+"boost::proto::result_of::env_var"                                      = ["graph"]
+"boost::proto::result_of::eval"                                         = ["graph"]
+"boost::proto::result_of::flatten"                                      = ["graph"]
+"boost::proto::result_of::funop"                                        = ["graph"]
+"boost::proto::result_of::funop0"                                       = ["graph"]
+"boost::proto::result_of::funop1"                                       = ["graph"]
+"boost::proto::result_of::funop2"                                       = ["graph"]
+"boost::proto::result_of::funop3"                                       = ["graph"]
+"boost::proto::result_of::funop4"                                       = ["graph"]
+"boost::proto::result_of::funop5"                                       = ["graph"]
+"boost::proto::result_of::funop6"                                       = ["graph"]
+"boost::proto::result_of::funop7"                                       = ["graph"]
+"boost::proto::result_of::funop8"                                       = ["graph"]
+"boost::proto::result_of::funop9"                                       = ["graph"]
+"boost::proto::result_of::has_env_var"                                  = ["graph"]
+"boost::proto::result_of::left"                                         = ["graph"]
+"boost::proto::result_of::make_expr"                                    = ["graph"]
+"boost::proto::result_of::right"                                        = ["graph"]
+"boost::proto::result_of::unpack_expr"                                  = ["graph"]
+"boost::proto::result_of::value"                                        = ["graph"]
+"boost::proto::reverse_fold"                                            = ["graph"]
+"boost::proto::reverse_fold_tree"                                       = ["graph"]
+"boost::proto::right"                                                   = ["graph"]
+"boost::proto::shift_left"                                              = ["graph"]
+"boost::proto::shift_left_assign"                                       = ["graph"]
+"boost::proto::shift_right"                                             = ["graph"]
+"boost::proto::shift_right_assign"                                      = ["graph"]
+"boost::proto::size_t"                                                  = ["graph"]
+"boost::proto::subscript"                                               = ["graph"]
+"boost::proto::switch_"                                                 = ["graph"]
+"boost::proto::tag_of"                                                  = ["graph"]
+"boost::proto::tagns_::tag::address_of"                                 = ["graph"]
+"boost::proto::tagns_::tag::assign"                                     = ["graph"]
+"boost::proto::tagns_::tag::bitwise_and"                                = ["graph"]
+"boost::proto::tagns_::tag::bitwise_and_assign"                         = ["graph"]
+"boost::proto::tagns_::tag::bitwise_or"                                 = ["graph"]
+"boost::proto::tagns_::tag::bitwise_or_assign"                          = ["graph"]
+"boost::proto::tagns_::tag::bitwise_xor"                                = ["graph"]
+"boost::proto::tagns_::tag::bitwise_xor_assign"                         = ["graph"]
+"boost::proto::tagns_::tag::comma"                                      = ["graph"]
+"boost::proto::tagns_::tag::complement"                                 = ["graph"]
+"boost::proto::tagns_::tag::dereference"                                = ["graph"]
+"boost::proto::tagns_::tag::divides"                                    = ["graph"]
+"boost::proto::tagns_::tag::divides_assign"                             = ["graph"]
+"boost::proto::tagns_::tag::equal_to"                                   = ["graph"]
+"boost::proto::tagns_::tag::function"                                   = ["graph"]
+"boost::proto::tagns_::tag::greater"                                    = ["graph"]
+"boost::proto::tagns_::tag::greater_equal"                              = ["graph"]
+"boost::proto::tagns_::tag::if_else_"                                   = ["graph"]
+"boost::proto::tagns_::tag::less"                                       = ["graph"]
+"boost::proto::tagns_::tag::less_equal"                                 = ["graph"]
+"boost::proto::tagns_::tag::logical_and"                                = ["graph"]
+"boost::proto::tagns_::tag::logical_not"                                = ["graph"]
+"boost::proto::tagns_::tag::logical_or"                                 = ["graph"]
+"boost::proto::tagns_::tag::mem_ptr"                                    = ["graph"]
+"boost::proto::tagns_::tag::member"                                     = ["graph"]
+"boost::proto::tagns_::tag::minus"                                      = ["graph"]
+"boost::proto::tagns_::tag::minus_assign"                               = ["graph"]
+"boost::proto::tagns_::tag::modulus"                                    = ["graph"]
+"boost::proto::tagns_::tag::modulus_assign"                             = ["graph"]
+"boost::proto::tagns_::tag::multiplies"                                 = ["graph"]
+"boost::proto::tagns_::tag::multiplies_assign"                          = ["graph"]
+"boost::proto::tagns_::tag::negate"                                     = ["graph"]
+"boost::proto::tagns_::tag::not_equal_to"                               = ["graph"]
+"boost::proto::tagns_::tag::plus"                                       = ["graph"]
+"boost::proto::tagns_::tag::plus_assign"                                = ["graph"]
+"boost::proto::tagns_::tag::post_dec"                                   = ["graph"]
+"boost::proto::tagns_::tag::post_inc"                                   = ["graph"]
+"boost::proto::tagns_::tag::pre_dec"                                    = ["graph"]
+"boost::proto::tagns_::tag::pre_inc"                                    = ["graph"]
+"boost::proto::tagns_::tag::proto_expr"                                 = ["graph"]
+"boost::proto::tagns_::tag::proto_expr_iterator"                        = ["graph"]
+"boost::proto::tagns_::tag::proto_flat_view"                            = ["graph"]
+"boost::proto::tagns_::tag::shift_left"                                 = ["graph"]
+"boost::proto::tagns_::tag::shift_left_assign"                          = ["graph"]
+"boost::proto::tagns_::tag::shift_right"                                = ["graph"]
+"boost::proto::tagns_::tag::shift_right_assign"                         = ["graph"]
+"boost::proto::tagns_::tag::subscript"                                  = ["graph"]
+"boost::proto::tagns_::tag::terminal"                                   = ["graph"]
+"boost::proto::tagns_::tag::unary_plus"                                 = ["graph"]
+"boost::proto::term"                                                    = ["graph"]
+"boost::proto::terminal"                                                = ["graph"]
+"boost::proto::transform"                                               = ["graph"]
+"boost::proto::transform_impl"                                          = ["graph"]
+"boost::proto::transforms_type"                                         = ["graph"]
+"boost::proto::unary_expr"                                              = ["graph"]
+"boost::proto::unary_plus"                                              = ["graph"]
+"boost::proto::unexpr"                                                  = ["graph"]
+"boost::proto::unpack_expr"                                             = ["graph"]
+"boost::proto::use_basic_expr"                                          = ["graph"]
+"boost::proto::utility::literal"                                        = ["graph"]
+"boost::proto::value"                                                   = ["graph"]
+"boost::proto::vararg"                                                  = ["graph"]
+"boost::proto::wants_basic_expr"                                        = ["graph"]
+"boost::proto::when"                                                    = ["graph"]
+"boost::spirit::classic::fixed_size_queue"                              = ["graph"]
+"boost::spirit::classic::impl::fsq_iterator"                            = ["graph"]
+"boost::spirit::classic::impl::mp_swap"                                 = ["graph"]
+"boost::spirit::classic::iterator_::impl::iterator_base_creator"        = ["graph"]
+"boost::spirit::classic::look_ahead"                                    = ["graph"]
+"boost::spirit::classic::make_multi_pass"                               = ["graph"]
+"boost::spirit::classic::multi_pass"                                    = ["graph"]
+"boost::spirit::classic::multi_pass_policies::buf_id_check"             = ["graph"]
+"boost::spirit::classic::multi_pass_policies::first_owner"              = ["graph"]
+"boost::spirit::classic::multi_pass_policies::fixed_size_queue"         = ["graph"]
+"boost::spirit::classic::multi_pass_policies::functor_input"            = ["graph"]
+"boost::spirit::classic::multi_pass_policies::illegal_backtracking"     = ["graph"]
+"boost::spirit::classic::multi_pass_policies::input_iterator"           = ["graph"]
+"boost::spirit::classic::multi_pass_policies::lex_input"                = ["graph"]
+"boost::spirit::classic::multi_pass_policies::no_check"                 = ["graph"]
+"boost::spirit::classic::multi_pass_policies::ref_counted"              = ["graph"]
+"boost::spirit::classic::multi_pass_policies::std_deque"                = ["graph"]
+"boost::spirit::classic::operator!="                                    = ["graph"]
+"boost::spirit::classic::operator<="                                    = ["graph"]
+"boost::spirit::classic::operator>"                                     = ["graph"]
+"boost::spirit::classic::operator>="                                    = ["graph"]
+"boost::spirit::classic::swap"                                          = ["graph"]
+"boost::tti::detail::class_type"                                        = ["graph"]
+"boost::tti::detail::deftype"                                           = ["graph"]
+"boost::tti::detail::enclosing_type"                                    = ["graph"]
+"boost::tti::detail::ptmf_seq"                                          = ["graph"]
+"boost::xpressive::ActionableGrammar"                                   = ["graph"]
+"boost::xpressive::Grammar"                                             = ["graph"]
+"boost::xpressive::INVALID_REGULAR_EXPRESSION"                          = ["graph"]
+"boost::xpressive::_"                                                   = ["graph"]
+"boost::xpressive::_b"                                                  = ["graph"]
+"boost::xpressive::_d"                                                  = ["graph"]
+"boost::xpressive::_ln"                                                 = ["graph"]
+"boost::xpressive::_n"                                                  = ["graph"]
+"boost::xpressive::_s"                                                  = ["graph"]
+"boost::xpressive::_w"                                                  = ["graph"]
+"boost::xpressive::a1"                                                  = ["graph"]
+"boost::xpressive::a2"                                                  = ["graph"]
+"boost::xpressive::a3"                                                  = ["graph"]
+"boost::xpressive::a4"                                                  = ["graph"]
+"boost::xpressive::a5"                                                  = ["graph"]
+"boost::xpressive::a6"                                                  = ["graph"]
+"boost::xpressive::a7"                                                  = ["graph"]
+"boost::xpressive::a8"                                                  = ["graph"]
+"boost::xpressive::a9"                                                  = ["graph"]
+"boost::xpressive::after"                                               = ["graph"]
+"boost::xpressive::alnum"                                               = ["graph"]
+"boost::xpressive::alpha"                                               = ["graph"]
+"boost::xpressive::as_xpr"                                              = ["graph"]
+"boost::xpressive::basic_regex"                                         = ["graph"]
+"boost::xpressive::before"                                              = ["graph"]
+"boost::xpressive::blank"                                               = ["graph"]
+"boost::xpressive::bol"                                                 = ["graph"]
+"boost::xpressive::bos"                                                 = ["graph"]
+"boost::xpressive::bow"                                                 = ["graph"]
+"boost::xpressive::by_ref"                                              = ["graph"]
+"boost::xpressive::c_regex_traits"                                      = ["graph"]
+"boost::xpressive::cmatch"                                              = ["graph"]
+"boost::xpressive::cntrl"                                               = ["graph"]
+"boost::xpressive::compiler_traits"                                     = ["graph"]
+"boost::xpressive::cpp_regex_traits"                                    = ["graph"]
+"boost::xpressive::cregex"                                              = ["graph"]
+"boost::xpressive::cregex_compiler"                                     = ["graph"]
+"boost::xpressive::cregex_id_filter_predicate"                          = ["graph"]
+"boost::xpressive::cregex_iterator"                                     = ["graph"]
+"boost::xpressive::cregex_token_iterator"                               = ["graph"]
+"boost::xpressive::csub_match"                                          = ["graph"]
+"boost::xpressive::detail::ActionArgBinding"                            = ["graph"]
+"boost::xpressive::detail::Primitives"                                  = ["graph"]
+"boost::xpressive::detail::ReplaceAlgo"                                 = ["graph"]
+"boost::xpressive::detail::SkipGrammar"                                 = ["graph"]
+"boost::xpressive::detail::SubMatch"                                    = ["graph"]
+"boost::xpressive::detail::SubMatchList"                                = ["graph"]
+"boost::xpressive::detail::XpressiveLocaleModifier"                     = ["graph"]
+"boost::xpressive::detail::action_arg"                                  = ["graph"]
+"boost::xpressive::detail::action_args_type"                            = ["graph"]
+"boost::xpressive::detail::action_context"                              = ["graph"]
+"boost::xpressive::detail::action_matcher"                              = ["graph"]
+"boost::xpressive::detail::actionable"                                  = ["graph"]
+"boost::xpressive::detail::add_widths"                                  = ["graph"]
+"boost::xpressive::detail::adl_swap"                                    = ["graph"]
+"boost::xpressive::detail::advance_to"                                  = ["graph"]
+"boost::xpressive::detail::advance_to_impl"                             = ["graph"]
+"boost::xpressive::detail::alt_match"                                   = ["graph"]
+"boost::xpressive::detail::alt_match_pred"                              = ["graph"]
+"boost::xpressive::detail::alternate_end_matcher"                       = ["graph"]
+"boost::xpressive::detail::alternate_end_xpression"                     = ["graph"]
+"boost::xpressive::detail::alternate_matcher"                           = ["graph"]
+"boost::xpressive::detail::alternates_list"                             = ["graph"]
+"boost::xpressive::detail::alternates_vector"                           = ["graph"]
+"boost::xpressive::detail::any"                                         = ["graph"]
+"boost::xpressive::detail::any_dxpr"                                    = ["graph"]
+"boost::xpressive::detail::any_matcher"                                 = ["graph"]
+"boost::xpressive::detail::any_sxpr"                                    = ["graph"]
+"boost::xpressive::detail::any_type"                                    = ["graph"]
+"boost::xpressive::detail::assert_bol_matcher"                          = ["graph"]
+"boost::xpressive::detail::assert_bol_placeholder"                      = ["graph"]
+"boost::xpressive::detail::assert_bos_matcher"                          = ["graph"]
+"boost::xpressive::detail::assert_eol_matcher"                          = ["graph"]
+"boost::xpressive::detail::assert_eol_placeholder"                      = ["graph"]
+"boost::xpressive::detail::assert_eos_matcher"                          = ["graph"]
+"boost::xpressive::detail::assert_line_base"                            = ["graph"]
+"boost::xpressive::detail::assert_word_begin"                           = ["graph"]
+"boost::xpressive::detail::assert_word_boundary"                        = ["graph"]
+"boost::xpressive::detail::assert_word_end"                             = ["graph"]
+"boost::xpressive::detail::assert_word_matcher"                         = ["graph"]
+"boost::xpressive::detail::assert_word_placeholder"                     = ["graph"]
+"boost::xpressive::detail::attr_begin_matcher"                          = ["graph"]
+"boost::xpressive::detail::attr_context"                                = ["graph"]
+"boost::xpressive::detail::attr_end_matcher"                            = ["graph"]
+"boost::xpressive::detail::attr_matcher"                                = ["graph"]
+"boost::xpressive::detail::attribute_placeholder"                       = ["graph"]
+"boost::xpressive::detail::basic_chset"                                 = ["graph"]
+"boost::xpressive::detail::basic_chset_8bit"                            = ["graph"]
+"boost::xpressive::detail::basic_mark_tag"                              = ["graph"]
+"boost::xpressive::detail::binary_type"                                 = ["graph"]
+"boost::xpressive::detail::bind_args"                                   = ["graph"]
+"boost::xpressive::detail::boyer_moore"                                 = ["graph"]
+"boost::xpressive::detail::boyer_moore_finder"                          = ["graph"]
+"boost::xpressive::detail::case_converting_iterator"                    = ["graph"]
+"boost::xpressive::detail::char_cast"                                   = ["graph"]
+"boost::xpressive::detail::char_literal"                                = ["graph"]
+"boost::xpressive::detail::char_overflow_handler_"                      = ["graph"]
+"boost::xpressive::detail::char_sink"                                   = ["graph"]
+"boost::xpressive::detail::char_translate"                              = ["graph"]
+"boost::xpressive::detail::charset_matcher"                             = ["graph"]
+"boost::xpressive::detail::check_is_formatter"                          = ["graph"]
+"boost::xpressive::detail::check_tag"                                   = ["graph"]
+"boost::xpressive::detail::common_compile"                              = ["graph"]
+"boost::xpressive::detail::compound_charset"                            = ["graph"]
+"boost::xpressive::detail::core_access"                                 = ["graph"]
+"boost::xpressive::detail::counted_base"                                = ["graph"]
+"boost::xpressive::detail::counted_base_access"                         = ["graph"]
+"boost::xpressive::detail::cpp_regex_traits_base"                       = ["graph"]
+"boost::xpressive::detail::data_begin"                                  = ["graph"]
+"boost::xpressive::detail::data_end"                                    = ["graph"]
+"boost::xpressive::detail::default_regex_traits"                        = ["graph"]
+"boost::xpressive::detail::default_transmogrify"                        = ["graph"]
+"boost::xpressive::detail::dont_care"                                   = ["graph"]
+"boost::xpressive::detail::dynamic_xpression"                           = ["graph"]
+"boost::xpressive::detail::enable_reference_tracking"                   = ["graph"]
+"boost::xpressive::detail::end_matcher"                                 = ["graph"]
+"boost::xpressive::detail::end_xpression"                               = ["graph"]
+"boost::xpressive::detail::ensure_"                                     = ["graph"]
+"boost::xpressive::detail::epsilon_matcher"                             = ["graph"]
+"boost::xpressive::detail::fill"                                        = ["graph"]
+"boost::xpressive::detail::fill_t"                                      = ["graph"]
+"boost::xpressive::detail::filter_self"                                 = ["graph"]
+"boost::xpressive::detail::find_nth_if"                                 = ["graph"]
+"boost::xpressive::detail::finder"                                      = ["graph"]
+"boost::xpressive::detail::formatter_arity"                             = ["graph"]
+"boost::xpressive::detail::formatter_wrapper"                           = ["graph"]
+"boost::xpressive::detail::generic_quant_tag"                           = ["graph"]
+"boost::xpressive::detail::get_mark_number"                             = ["graph"]
+"boost::xpressive::detail::greedy_fast_tag"                             = ["graph"]
+"boost::xpressive::detail::greedy_slow_tag"                             = ["graph"]
+"boost::xpressive::detail::has_is_boost_xpressive_xpression_"           = ["graph"]
+"boost::xpressive::detail::hash_peek_bitset"                            = ["graph"]
+"boost::xpressive::detail::hash_peek_finder"                            = ["graph"]
+"boost::xpressive::detail::icase_modifier"                              = ["graph"]
+"boost::xpressive::detail::ignore_unused"                               = ["graph"]
+"boost::xpressive::detail::ignore_unused_icase"                         = ["graph"]
+"boost::xpressive::detail::ignore_unused_regex_primitives"              = ["graph"]
+"boost::xpressive::detail::independent_end_matcher"                     = ["graph"]
+"boost::xpressive::detail::independent_end_xpression"                   = ["graph"]
+"boost::xpressive::detail::intrusive_ptr_add_ref"                       = ["graph"]
+"boost::xpressive::detail::intrusive_ptr_release"                       = ["graph"]
+"boost::xpressive::detail::is_char"                                     = ["graph"]
+"boost::xpressive::detail::is_char_literal"                             = ["graph"]
+"boost::xpressive::detail::is_char_ptr"                                 = ["graph"]
+"boost::xpressive::detail::is_modifiable"                               = ["graph"]
+"boost::xpressive::detail::is_narrow_char"                              = ["graph"]
+"boost::xpressive::detail::is_null_terminated"                          = ["graph"]
+"boost::xpressive::detail::is_random"                                   = ["graph"]
+"boost::xpressive::detail::is_static_xpression"                         = ["graph"]
+"boost::xpressive::detail::is_string_iterator"                          = ["graph"]
+"boost::xpressive::detail::is_unknown"                                  = ["graph"]
+"boost::xpressive::detail::is_xpr"                                      = ["graph"]
+"boost::xpressive::detail::keeper_matcher"                              = ["graph"]
+"boost::xpressive::detail::keeper_tag"                                  = ["graph"]
+"boost::xpressive::detail::leading_simple_repeat_finder"                = ["graph"]
+"boost::xpressive::detail::let_"                                        = ["graph"]
+"boost::xpressive::detail::line_start_finder"                           = ["graph"]
+"boost::xpressive::detail::list"                                        = ["graph"]
+"boost::xpressive::detail::literal_matcher"                             = ["graph"]
+"boost::xpressive::detail::locale_modifier"                             = ["graph"]
+"boost::xpressive::detail::logical_newline_matcher"                     = ["graph"]
+"boost::xpressive::detail::logical_newline_placeholder"                 = ["graph"]
+"boost::xpressive::detail::logical_newline_xpression"                   = ["graph"]
+"boost::xpressive::detail::lookahead_matcher"                           = ["graph"]
+"boost::xpressive::detail::lookahead_tag"                               = ["graph"]
+"boost::xpressive::detail::lookbehind_matcher"                          = ["graph"]
+"boost::xpressive::detail::lookbehind_tag"                              = ["graph"]
+"boost::xpressive::detail::make_adaptor"                                = ["graph"]
+"boost::xpressive::detail::make_dynamic"                                = ["graph"]
+"boost::xpressive::detail::make_optional"                               = ["graph"]
+"boost::xpressive::detail::make_repeat"                                 = ["graph"]
+"boost::xpressive::detail::make_simple_repeat"                          = ["graph"]
+"boost::xpressive::detail::make_static"                                 = ["graph"]
+"boost::xpressive::detail::mark_begin_matcher"                          = ["graph"]
+"boost::xpressive::detail::mark_end_matcher"                            = ["graph"]
+"boost::xpressive::detail::mark_matcher"                                = ["graph"]
+"boost::xpressive::detail::mark_number"                                 = ["graph"]
+"boost::xpressive::detail::mark_placeholder"                            = ["graph"]
+"boost::xpressive::detail::mask_cast"                                   = ["graph"]
+"boost::xpressive::detail::match_context"                               = ["graph"]
+"boost::xpressive::detail::match_flags"                                 = ["graph"]
+"boost::xpressive::detail::match_next"                                  = ["graph"]
+"boost::xpressive::detail::match_state"                                 = ["graph"]
+"boost::xpressive::detail::matchable"                                   = ["graph"]
+"boost::xpressive::detail::matchable_ex"                                = ["graph"]
+"boost::xpressive::detail::matcher_wrapper"                             = ["graph"]
+"boost::xpressive::detail::memento"                                     = ["graph"]
+"boost::xpressive::detail::minus_one"                                   = ["graph"]
+"boost::xpressive::detail::modifier_op"                                 = ["graph"]
+"boost::xpressive::detail::modifier_tag"                                = ["graph"]
+"boost::xpressive::detail::named_mark"                                  = ["graph"]
+"boost::xpressive::detail::nested_results"                              = ["graph"]
+"boost::xpressive::detail::never_true"                                  = ["graph"]
+"boost::xpressive::detail::no_next"                                     = ["graph"]
+"boost::xpressive::detail::no_type"                                     = ["graph"]
+"boost::xpressive::detail::non_greedy_tag"                              = ["graph"]
+"boost::xpressive::detail::noop_output_iterator"                        = ["graph"]
+"boost::xpressive::detail::op_lower"                                    = ["graph"]
+"boost::xpressive::detail::op_none"                                     = ["graph"]
+"boost::xpressive::detail::op_upper"                                    = ["graph"]
+"boost::xpressive::detail::operator!="                                  = ["graph"]
+"boost::xpressive::detail::operator+"                                   = ["graph"]
+"boost::xpressive::detail::operator=="                                  = ["graph"]
+"boost::xpressive::detail::operator|"                                   = ["graph"]
+"boost::xpressive::detail::optimize_regex"                              = ["graph"]
+"boost::xpressive::detail::optional_mark_matcher"                       = ["graph"]
+"boost::xpressive::detail::optional_matcher"                            = ["graph"]
+"boost::xpressive::detail::or_widths"                                   = ["graph"]
+"boost::xpressive::detail::peeker_string"                               = ["graph"]
+"boost::xpressive::detail::pop_context_match"                           = ["graph"]
+"boost::xpressive::detail::posix_charset_matcher"                       = ["graph"]
+"boost::xpressive::detail::posix_charset_placeholder"                   = ["graph"]
+"boost::xpressive::detail::predicate_matcher"                           = ["graph"]
+"boost::xpressive::detail::push_back"                                   = ["graph"]
+"boost::xpressive::detail::push_context_match"                          = ["graph"]
+"boost::xpressive::detail::quant_enum"                                  = ["graph"]
+"boost::xpressive::detail::quant_fixed_width"                           = ["graph"]
+"boost::xpressive::detail::quant_none"                                  = ["graph"]
+"boost::xpressive::detail::quant_spec"                                  = ["graph"]
+"boost::xpressive::detail::quant_style"                                 = ["graph"]
+"boost::xpressive::detail::quant_style_assertion"                       = ["graph"]
+"boost::xpressive::detail::quant_style_fixed_unknown_width"             = ["graph"]
+"boost::xpressive::detail::quant_style_fixed_width"                     = ["graph"]
+"boost::xpressive::detail::quant_style_none"                            = ["graph"]
+"boost::xpressive::detail::quant_style_variable_width"                  = ["graph"]
+"boost::xpressive::detail::quant_type"                                  = ["graph"]
+"boost::xpressive::detail::quant_variable_width"                        = ["graph"]
+"boost::xpressive::detail::range"                                       = ["graph"]
+"boost::xpressive::detail::range_compare"                               = ["graph"]
+"boost::xpressive::detail::range_data"                                  = ["graph"]
+"boost::xpressive::detail::range_matcher"                               = ["graph"]
+"boost::xpressive::detail::range_placeholder"                           = ["graph"]
+"boost::xpressive::detail::range_run"                                   = ["graph"]
+"boost::xpressive::detail::read_attr"                                   = ["graph"]
+"boost::xpressive::detail::reclaim_sub_matches"                         = ["graph"]
+"boost::xpressive::detail::regex_byref_matcher"                         = ["graph"]
+"boost::xpressive::detail::regex_domain"                                = ["graph"]
+"boost::xpressive::detail::regex_id_filter_predicate"                   = ["graph"]
+"boost::xpressive::detail::regex_impl"                                  = ["graph"]
+"boost::xpressive::detail::regex_iterator_impl"                         = ["graph"]
+"boost::xpressive::detail::regex_match_impl"                            = ["graph"]
+"boost::xpressive::detail::regex_matcher"                               = ["graph"]
+"boost::xpressive::detail::regex_replace_impl"                          = ["graph"]
+"boost::xpressive::detail::regex_search_impl"                           = ["graph"]
+"boost::xpressive::detail::regex_token_iterator_impl"                   = ["graph"]
+"boost::xpressive::detail::regex_traits_type"                           = ["graph"]
+"boost::xpressive::detail::repeat_begin_matcher"                        = ["graph"]
+"boost::xpressive::detail::repeat_end_matcher"                          = ["graph"]
+"boost::xpressive::detail::restore_action_queue"                        = ["graph"]
+"boost::xpressive::detail::restore_sub_matches"                         = ["graph"]
+"boost::xpressive::detail::results_cache"                               = ["graph"]
+"boost::xpressive::detail::results_extras"                              = ["graph"]
+"boost::xpressive::detail::save_restore"                                = ["graph"]
+"boost::xpressive::detail::save_sub_matches"                            = ["graph"]
+"boost::xpressive::detail::scope_next"                                  = ["graph"]
+"boost::xpressive::detail::scope_rest"                                  = ["graph"]
+"boost::xpressive::detail::self_placeholder"                            = ["graph"]
+"boost::xpressive::detail::sequence"                                    = ["graph"]
+"boost::xpressive::detail::sequence_stack"                              = ["graph"]
+"boost::xpressive::detail::set_char"                                    = ["graph"]
+"boost::xpressive::detail::set_class"                                   = ["graph"]
+"boost::xpressive::detail::set_initializer"                             = ["graph"]
+"boost::xpressive::detail::set_initializer_type"                        = ["graph"]
+"boost::xpressive::detail::set_matcher"                                 = ["graph"]
+"boost::xpressive::detail::set_range"                                   = ["graph"]
+"boost::xpressive::detail::set_transform"                               = ["graph"]
+"boost::xpressive::detail::shared_matchable"                            = ["graph"]
+"boost::xpressive::detail::simple_repeat_matcher"                       = ["graph"]
+"boost::xpressive::detail::simple_repeat_traits"                        = ["graph"]
+"boost::xpressive::detail::skip_directive"                              = ["graph"]
+"boost::xpressive::detail::skip_primitives"                             = ["graph"]
+"boost::xpressive::detail::stacked_xpression"                           = ["graph"]
+"boost::xpressive::detail::stacked_xpression_cast"                      = ["graph"]
+"boost::xpressive::detail::static_compile"                              = ["graph"]
+"boost::xpressive::detail::static_compile_impl1"                        = ["graph"]
+"boost::xpressive::detail::static_compile_impl2"                        = ["graph"]
+"boost::xpressive::detail::static_xpression"                            = ["graph"]
+"boost::xpressive::detail::string_cast"                                 = ["graph"]
+"boost::xpressive::detail::string_cast_"                                = ["graph"]
+"boost::xpressive::detail::string_literal"                              = ["graph"]
+"boost::xpressive::detail::string_matcher"                              = ["graph"]
+"boost::xpressive::detail::string_type"                                 = ["graph"]
+"boost::xpressive::detail::sub_match_impl"                              = ["graph"]
+"boost::xpressive::detail::sub_match_iterator"                          = ["graph"]
+"boost::xpressive::detail::sub_match_vector"                            = ["graph"]
+"boost::xpressive::detail::swap"                                        = ["graph"]
+"boost::xpressive::detail::symbols"                                     = ["graph"]
+"boost::xpressive::detail::ternary_type"                                = ["graph"]
+"boost::xpressive::detail::throw_on_stack_error"                        = ["graph"]
+"boost::xpressive::detail::to_vector"                                   = ["graph"]
+"boost::xpressive::detail::toi"                                         = ["graph"]
+"boost::xpressive::detail::tracking_ptr"                                = ["graph"]
+"boost::xpressive::detail::traits"                                      = ["graph"]
+"boost::xpressive::detail::traits_cast"                                 = ["graph"]
+"boost::xpressive::detail::traits_holder"                               = ["graph"]
+"boost::xpressive::detail::transform_op"                                = ["graph"]
+"boost::xpressive::detail::transform_scope"                             = ["graph"]
+"boost::xpressive::detail::translate"                                   = ["graph"]
+"boost::xpressive::detail::transmogrify"                                = ["graph"]
+"boost::xpressive::detail::true_matcher"                                = ["graph"]
+"boost::xpressive::detail::true_xpression"                              = ["graph"]
+"boost::xpressive::detail::type_info_less"                              = ["graph"]
+"boost::xpressive::detail::uint_t"                                      = ["graph"]
+"boost::xpressive::detail::umask_t"                                     = ["graph"]
+"boost::xpressive::detail::umaskex_t"                                   = ["graph"]
+"boost::xpressive::detail::unary_binary_ternary"                        = ["graph"]
+"boost::xpressive::detail::unary_type"                                  = ["graph"]
+"boost::xpressive::detail::unknown_width"                               = ["graph"]
+"boost::xpressive::detail::unused_mask"                                 = ["graph"]
+"boost::xpressive::detail::use_simple_repeat"                           = ["graph"]
+"boost::xpressive::detail::use_simple_repeat_"                          = ["graph"]
+"boost::xpressive::detail::use_simple_repeat_assign"                    = ["graph"]
+"boost::xpressive::detail::use_simple_repeat_subscript"                 = ["graph"]
+"boost::xpressive::detail::use_simple_repeat_terminal"                  = ["graph"]
+"boost::xpressive::detail::weak_iterator"                               = ["graph"]
+"boost::xpressive::detail::widen_fun"                                   = ["graph"]
+"boost::xpressive::detail::width"                                       = ["graph"]
+"boost::xpressive::detail::width_of"                                    = ["graph"]
+"boost::xpressive::detail::width_of_assign"                             = ["graph"]
+"boost::xpressive::detail::width_of_subscript"                          = ["graph"]
+"boost::xpressive::detail::width_of_terminal"                           = ["graph"]
+"boost::xpressive::detail::word_begin"                                  = ["graph"]
+"boost::xpressive::detail::word_boundary"                               = ["graph"]
+"boost::xpressive::detail::word_end"                                    = ["graph"]
+"boost::xpressive::detail::xpression_adaptor"                           = ["graph"]
+"boost::xpressive::detail::xpression_linker"                            = ["graph"]
+"boost::xpressive::detail::xpression_peeker"                            = ["graph"]
+"boost::xpressive::detail::xpression_visitor"                           = ["graph"]
+"boost::xpressive::detail::xpression_visitor_base"                      = ["graph"]
+"boost::xpressive::digit"                                               = ["graph"]
+"boost::xpressive::eol"                                                 = ["graph"]
+"boost::xpressive::eos"                                                 = ["graph"]
+"boost::xpressive::eow"                                                 = ["graph"]
+"boost::xpressive::epsilon"                                             = ["graph"]
+"boost::xpressive::grammar_detail::ActionableCases"                     = ["graph"]
+"boost::xpressive::grammar_detail::Cases"                               = ["graph"]
+"boost::xpressive::grammar_detail::CharLiteral"                         = ["graph"]
+"boost::xpressive::grammar_detail::CheckAssertion"                      = ["graph"]
+"boost::xpressive::grammar_detail::DeepCopy"                            = ["graph"]
+"boost::xpressive::grammar_detail::FindAttr"                            = ["graph"]
+"boost::xpressive::grammar_detail::IndependentEndXpression"             = ["graph"]
+"boost::xpressive::grammar_detail::InsertAttrs"                         = ["graph"]
+"boost::xpressive::grammar_detail::InsertMark"                          = ["graph"]
+"boost::xpressive::grammar_detail::InvertibleCases"                     = ["graph"]
+"boost::xpressive::grammar_detail::IsMarkerOrRepeater"                  = ["graph"]
+"boost::xpressive::grammar_detail::ListSet"                             = ["graph"]
+"boost::xpressive::grammar_detail::MaxAttr"                             = ["graph"]
+"boost::xpressive::grammar_detail::NonGreedyRepeatCases"                = ["graph"]
+"boost::xpressive::grammar_detail::NotHasAction"                        = ["graph"]
+"boost::xpressive::grammar_detail::NotHasActionCases"                   = ["graph"]
+"boost::xpressive::grammar_detail::add_attrs"                           = ["graph"]
+"boost::xpressive::grammar_detail::add_hidden_mark"                     = ["graph"]
+"boost::xpressive::grammar_detail::as_action"                           = ["graph"]
+"boost::xpressive::grammar_detail::as_alternate_matcher"                = ["graph"]
+"boost::xpressive::grammar_detail::as_attr_matcher"                     = ["graph"]
+"boost::xpressive::grammar_detail::as_default_optional"                 = ["graph"]
+"boost::xpressive::grammar_detail::as_default_quantifier"               = ["graph"]
+"boost::xpressive::grammar_detail::as_default_quantifier_impl"          = ["graph"]
+"boost::xpressive::grammar_detail::as_inverse"                          = ["graph"]
+"boost::xpressive::grammar_detail::as_keeper"                           = ["graph"]
+"boost::xpressive::grammar_detail::as_list_set_matcher"                 = ["graph"]
+"boost::xpressive::grammar_detail::as_lookahead"                        = ["graph"]
+"boost::xpressive::grammar_detail::as_lookbehind"                       = ["graph"]
+"boost::xpressive::grammar_detail::as_mark_optional"                    = ["graph"]
+"boost::xpressive::grammar_detail::as_marker"                           = ["graph"]
+"boost::xpressive::grammar_detail::as_matcher"                          = ["graph"]
+"boost::xpressive::grammar_detail::as_modifier"                         = ["graph"]
+"boost::xpressive::grammar_detail::as_optional"                         = ["graph"]
+"boost::xpressive::grammar_detail::as_read_attr"                        = ["graph"]
+"boost::xpressive::grammar_detail::as_repeat"                           = ["graph"]
+"boost::xpressive::grammar_detail::as_set_matcher"                      = ["graph"]
+"boost::xpressive::grammar_detail::as_simple_quantifier"                = ["graph"]
+"boost::xpressive::grammar_detail::attr_nbr"                            = ["graph"]
+"boost::xpressive::grammar_detail::fill_list_set"                       = ["graph"]
+"boost::xpressive::grammar_detail::in_alternate_list"                   = ["graph"]
+"boost::xpressive::grammar_detail::in_sequence"                         = ["graph"]
+"boost::xpressive::grammar_detail::inverter"                            = ["graph"]
+"boost::xpressive::grammar_detail::make_optional_"                      = ["graph"]
+"boost::xpressive::grammar_detail::max_attr"                            = ["graph"]
+"boost::xpressive::grammar_detail::max_type"                            = ["graph"]
+"boost::xpressive::grammar_detail::merge_charset"                       = ["graph"]
+"boost::xpressive::grammar_detail::min_type"                            = ["graph"]
+"boost::xpressive::grammar_detail::optional_tag"                        = ["graph"]
+"boost::xpressive::graph"                                               = ["graph"]
+"boost::xpressive::has_fold_case"                                       = ["graph"]
+"boost::xpressive::icase"                                               = ["graph"]
+"boost::xpressive::imbue"                                               = ["graph"]
+"boost::xpressive::inf"                                                 = ["graph"]
+"boost::xpressive::is_valid_regex"                                      = ["graph"]
+"boost::xpressive::keep"                                                = ["graph"]
+"boost::xpressive::local"                                               = ["graph"]
+"boost::xpressive::lookup_classname"                                    = ["graph"]
+"boost::xpressive::lower"                                               = ["graph"]
+"boost::xpressive::mark_tag"                                            = ["graph"]
+"boost::xpressive::match_results"                                       = ["graph"]
+"boost::xpressive::nil"                                                 = ["graph"]
+"boost::xpressive::null_regex_traits"                                   = ["graph"]
+"boost::xpressive::op::as"                                              = ["graph"]
+"boost::xpressive::op::at"                                              = ["graph"]
+"boost::xpressive::op::back"                                            = ["graph"]
+"boost::xpressive::op::const_cast_"                                     = ["graph"]
+"boost::xpressive::op::construct"                                       = ["graph"]
+"boost::xpressive::op::dynamic_cast_"                                   = ["graph"]
+"boost::xpressive::op::first"                                           = ["graph"]
+"boost::xpressive::op::front"                                           = ["graph"]
+"boost::xpressive::op::insert"                                          = ["graph"]
+"boost::xpressive::op::length"                                          = ["graph"]
+"boost::xpressive::op::make_pair"                                       = ["graph"]
+"boost::xpressive::op::matched"                                         = ["graph"]
+"boost::xpressive::op::pop"                                             = ["graph"]
+"boost::xpressive::op::pop_back"                                        = ["graph"]
+"boost::xpressive::op::pop_front"                                       = ["graph"]
+"boost::xpressive::op::push"                                            = ["graph"]
+"boost::xpressive::op::push_back"                                       = ["graph"]
+"boost::xpressive::op::push_front"                                      = ["graph"]
+"boost::xpressive::op::second"                                          = ["graph"]
+"boost::xpressive::op::static_cast_"                                    = ["graph"]
+"boost::xpressive::op::str"                                             = ["graph"]
+"boost::xpressive::op::throw_"                                          = ["graph"]
+"boost::xpressive::op::top"                                             = ["graph"]
+"boost::xpressive::op::unwrap_reference"                                = ["graph"]
+"boost::xpressive::operator!="                                          = ["graph"]
+"boost::xpressive::operator+"                                           = ["graph"]
+"boost::xpressive::operator<"                                           = ["graph"]
+"boost::xpressive::operator<<"                                          = ["graph"]
+"boost::xpressive::operator<="                                          = ["graph"]
+"boost::xpressive::operator=="                                          = ["graph"]
+"boost::xpressive::operator>"                                           = ["graph"]
+"boost::xpressive::operator>="                                          = ["graph"]
+"boost::xpressive::optional"                                            = ["graph"]
+"boost::xpressive::placeholder"                                         = ["graph"]
+"boost::xpressive::print"                                               = ["graph"]
+"boost::xpressive::punct"                                               = ["graph"]
+"boost::xpressive::range"                                               = ["graph"]
+"boost::xpressive::range_begin"                                         = ["graph"]
+"boost::xpressive::range_end"                                           = ["graph"]
+"boost::xpressive::reference"                                           = ["graph"]
+"boost::xpressive::regex_compiler"                                      = ["graph"]
+"boost::xpressive::regex_constants::ECMAScript"                         = ["graph"]
+"boost::xpressive::regex_constants::collate"                            = ["graph"]
+"boost::xpressive::regex_constants::error_badarg"                       = ["graph"]
+"boost::xpressive::regex_constants::error_badattr"                      = ["graph"]
+"boost::xpressive::regex_constants::error_badbrace"                     = ["graph"]
+"boost::xpressive::regex_constants::error_badlookbehind"                = ["graph"]
+"boost::xpressive::regex_constants::error_badmark"                      = ["graph"]
+"boost::xpressive::regex_constants::error_badref"                       = ["graph"]
+"boost::xpressive::regex_constants::error_badrepeat"                    = ["graph"]
+"boost::xpressive::regex_constants::error_badrule"                      = ["graph"]
+"boost::xpressive::regex_constants::error_brace"                        = ["graph"]
+"boost::xpressive::regex_constants::error_brack"                        = ["graph"]
+"boost::xpressive::regex_constants::error_collate"                      = ["graph"]
+"boost::xpressive::regex_constants::error_complexity"                   = ["graph"]
+"boost::xpressive::regex_constants::error_ctype"                        = ["graph"]
+"boost::xpressive::regex_constants::error_escape"                       = ["graph"]
+"boost::xpressive::regex_constants::error_internal"                     = ["graph"]
+"boost::xpressive::regex_constants::error_paren"                        = ["graph"]
+"boost::xpressive::regex_constants::error_range"                        = ["graph"]
+"boost::xpressive::regex_constants::error_space"                        = ["graph"]
+"boost::xpressive::regex_constants::error_stack"                        = ["graph"]
+"boost::xpressive::regex_constants::error_subreg"                       = ["graph"]
+"boost::xpressive::regex_constants::error_type"                         = ["graph"]
+"boost::xpressive::regex_constants::format_all"                         = ["graph"]
+"boost::xpressive::regex_constants::format_default"                     = ["graph"]
+"boost::xpressive::regex_constants::format_first_only"                  = ["graph"]
+"boost::xpressive::regex_constants::format_literal"                     = ["graph"]
+"boost::xpressive::regex_constants::format_no_copy"                     = ["graph"]
+"boost::xpressive::regex_constants::format_perl"                        = ["graph"]
+"boost::xpressive::regex_constants::format_sed"                         = ["graph"]
+"boost::xpressive::regex_constants::icase"                              = ["graph"]
+"boost::xpressive::regex_constants::icase_"                             = ["graph"]
+"boost::xpressive::regex_constants::ignore_white_space"                 = ["graph"]
+"boost::xpressive::regex_constants::match_any"                          = ["graph"]
+"boost::xpressive::regex_constants::match_continuous"                   = ["graph"]
+"boost::xpressive::regex_constants::match_default"                      = ["graph"]
+"boost::xpressive::regex_constants::match_flag_type"                    = ["graph"]
+"boost::xpressive::regex_constants::match_not_bol"                      = ["graph"]
+"boost::xpressive::regex_constants::match_not_bow"                      = ["graph"]
+"boost::xpressive::regex_constants::match_not_eol"                      = ["graph"]
+"boost::xpressive::regex_constants::match_not_eow"                      = ["graph"]
+"boost::xpressive::regex_constants::match_not_null"                     = ["graph"]
+"boost::xpressive::regex_constants::match_partial"                      = ["graph"]
+"boost::xpressive::regex_constants::match_prev_avail"                   = ["graph"]
+"boost::xpressive::regex_constants::nosubs"                             = ["graph"]
+"boost::xpressive::regex_constants::not_dot_newline"                    = ["graph"]
+"boost::xpressive::regex_constants::not_dot_null"                       = ["graph"]
+"boost::xpressive::regex_constants::operator&"                          = ["graph"]
+"boost::xpressive::regex_constants::operator^"                          = ["graph"]
+"boost::xpressive::regex_constants::operator|"                          = ["graph"]
+"boost::xpressive::regex_constants::operator~"                          = ["graph"]
+"boost::xpressive::regex_constants::optimize"                           = ["graph"]
+"boost::xpressive::regex_constants::single_line"                        = ["graph"]
+"boost::xpressive::regex_constants::syntax_option_type"                 = ["graph"]
+"boost::xpressive::regex_error"                                         = ["graph"]
+"boost::xpressive::regex_id_filter_predicate"                           = ["graph"]
+"boost::xpressive::regex_id_type"                                       = ["graph"]
+"boost::xpressive::regex_iterator"                                      = ["graph"]
+"boost::xpressive::regex_match"                                         = ["graph"]
+"boost::xpressive::regex_replace"                                       = ["graph"]
+"boost::xpressive::regex_search"                                        = ["graph"]
+"boost::xpressive::regex_token_iterator"                                = ["graph"]
+"boost::xpressive::regex_traits"                                        = ["graph"]
+"boost::xpressive::regex_traits_version_1_case_fold_tag"                = ["graph"]
+"boost::xpressive::regex_traits_version_1_tag"                          = ["graph"]
+"boost::xpressive::regex_traits_version_2_tag"                          = ["graph"]
+"boost::xpressive::repeat"                                              = ["graph"]
+"boost::xpressive::repeat_max"                                          = ["graph"]
+"boost::xpressive::s0"                                                  = ["graph"]
+"boost::xpressive::s1"                                                  = ["graph"]
+"boost::xpressive::s2"                                                  = ["graph"]
+"boost::xpressive::s3"                                                  = ["graph"]
+"boost::xpressive::s4"                                                  = ["graph"]
+"boost::xpressive::s5"                                                  = ["graph"]
+"boost::xpressive::s6"                                                  = ["graph"]
+"boost::xpressive::s7"                                                  = ["graph"]
+"boost::xpressive::s8"                                                  = ["graph"]
+"boost::xpressive::s9"                                                  = ["graph"]
+"boost::xpressive::self"                                                = ["graph"]
+"boost::xpressive::set"                                                 = ["graph"]
+"boost::xpressive::skip"                                                = ["graph"]
+"boost::xpressive::smatch"                                              = ["graph"]
+"boost::xpressive::space"                                               = ["graph"]
+"boost::xpressive::sregex"                                              = ["graph"]
+"boost::xpressive::sregex_compiler"                                     = ["graph"]
+"boost::xpressive::sregex_id_filter_predicate"                          = ["graph"]
+"boost::xpressive::sregex_iterator"                                     = ["graph"]
+"boost::xpressive::sregex_token_iterator"                               = ["graph"]
+"boost::xpressive::ssub_match"                                          = ["graph"]
+"boost::xpressive::sub_match"                                           = ["graph"]
+"boost::xpressive::swap"                                                = ["graph"]
+"boost::xpressive::upper"                                               = ["graph"]
+"boost::xpressive::value"                                               = ["graph"]
+"boost::xpressive::wcmatch"                                             = ["graph"]
+"boost::xpressive::wcregex"                                             = ["graph"]
+"boost::xpressive::wcregex_compiler"                                    = ["graph"]
+"boost::xpressive::wcregex_id_filter_predicate"                         = ["graph"]
+"boost::xpressive::wcregex_iterator"                                    = ["graph"]
+"boost::xpressive::wcregex_token_iterator"                              = ["graph"]
+"boost::xpressive::wcsub_match"                                         = ["graph"]
+"boost::xpressive::wsmatch"                                             = ["graph"]
+"boost::xpressive::wsregex"                                             = ["graph"]
+"boost::xpressive::wsregex_compiler"                                    = ["graph"]
+"boost::xpressive::wsregex_id_filter_predicate"                         = ["graph"]
+"boost::xpressive::wsregex_iterator"                                    = ["graph"]
+"boost::xpressive::wsregex_token_iterator"                              = ["graph"]
+"boost::xpressive::wssub_match"                                         = ["graph"]
+"boost::xpressive::xdigit"                                              = ["graph"]
+
+[[unreachable]]
+reason = '''
+Boost.Interprocess 1.93.0 refactored internal atomic and winapi helpers.
+'''
+
+[unreachable.names]
+"boost::interprocess::ipcdetail::atomic_add_unless32"             = ["interprocess"]
+"boost::interprocess::ipcdetail::atomic_dec32"                    = ["interprocess"]
+"boost::interprocess::ipcdetail::atomic_inc32"                    = ["interprocess"]
+"boost::interprocess::ipcdetail::offset_ptr_to_offset"            = ["interprocess"]
+"boost::interprocess::ipcdetail::offset_ptr_to_offset_from_other" = ["interprocess"]
+"boost::interprocess::ipcdetail::offset_ptr_to_raw_pointer"       = ["interprocess"]
+"boost::interprocess::winapi::nt_query_mem_deleter"               = ["interprocess"]
+"boost::interprocess::winapi::ntquery_mem_t"                      = ["interprocess"]
+
+[[unreachable]]
+reason = '''
+Boost.Intrusive 1.93.0 refactored internal tree/hashtable helpers and
+typelist utilities.
+'''
+
+[unreachable.names]
+"boost::intrusive::bstbase"                                                       = ["intrusive"]
+"boost::intrusive::bstbase_hack"                                                  = ["intrusive"]
+"boost::intrusive::bucket_hash_t"                                                 = ["intrusive"]
+"boost::intrusive::build_number_seq"                                              = ["intrusive"]
+"boost::intrusive::detail::array_initializer"                                     = ["intrusive"]
+"boost::intrusive::detail::max_align"                                             = ["intrusive"]
+"boost::intrusive::function_detector::DetectMember_InstantiationKey_to_node_ptr"  = ["intrusive"]
+"boost::intrusive::function_detector::DetectMember_InstantiationKey_to_value_ptr" = ["intrusive"]
+"boost::intrusive::get_hashtable_size_wrapper_bucket"                             = ["intrusive"]
+"boost::intrusive::hash_to_bucket_split"                                          = ["intrusive"]
+"boost::intrusive::hashtable_equal_holder"                                        = ["intrusive"]
+"boost::intrusive::header_holder_plus_last"                                       = ["intrusive"]
+"boost::intrusive::index_tuple"                                                   = ["intrusive"]
+"boost::intrusive::invert_typelist"                                               = ["intrusive"]
+"boost::intrusive::invert_typelist_impl"                                          = ["intrusive"]
+"boost::intrusive::inverted_typelist"                                             = ["intrusive"]
+"boost::intrusive::sizeof_typelist"                                               = ["intrusive"]
+"boost::intrusive::typelist"                                                      = ["intrusive"]
+"boost::intrusive::typelist_element"                                              = ["intrusive"]
+
+[[unreachable]]
+reason = '''
+Boost.JSON 1.93.0 replaced internal conversion tag helpers with
+use_category-based conversion selection.
+'''
+
+[unreachable.names]
+"boost::json::detail::array_conversion_tag"            = ["json"]
+"boost::json::detail::bool_conversion_tag"             = ["json"]
+"boost::json::detail::context_conversion_tag"          = ["json"]
+"boost::json::detail::conversion_category"             = ["json"]
+"boost::json::detail::conversion_category_impl"        = ["json"]
+"boost::json::detail::conversion_category_impl_helper" = ["json"]
+"boost::json::detail::conversion_round_trips"          = ["json"]
+"boost::json::detail::conversion_round_trips_helper"   = ["json"]
+"boost::json::detail::described_class_conversion_tag"  = ["json"]
+"boost::json::detail::described_enum_conversion_tag"   = ["json"]
+"boost::json::detail::floating_point_conversion_tag"   = ["json"]
+"boost::json::detail::format_double"                   = ["json"]
+"boost::json::detail::full_context_conversion_tag"     = ["json"]
+"boost::json::detail::generic_conversion_category"     = ["json"]
+"boost::json::detail::integral_conversion_tag"         = ["json"]
+"boost::json::detail::map_like_conversion_tag"         = ["json"]
+"boost::json::detail::native_conversion_tag"           = ["json"]
+"boost::json::detail::no_conversion_tag"               = ["json"]
+"boost::json::detail::null_like_conversion_tag"        = ["json"]
+"boost::json::detail::number_conversion_tag"           = ["json"]
+"boost::json::detail::object_conversion_tag"           = ["json"]
+"boost::json::detail::optional_conversion_tag"         = ["json"]
+"boost::json::detail::path_conversion_tag"             = ["json"]
+"boost::json::detail::sequence_conversion_tag"         = ["json"]
+"boost::json::detail::string_conversion_tag"           = ["json"]
+"boost::json::detail::string_like_conversion_tag"      = ["json"]
+"boost::json::detail::tuple_conversion_tag"            = ["json"]
+"boost::json::detail::user_conversion_category"        = ["json"]
+"boost::json::detail::user_conversion_tag"             = ["json"]
+"boost::json::detail::value_conversion_tag"            = ["json"]
+"boost::json::detail::value_ref_tag"                   = ["json"]
+"boost::json::detail::variant_conversion_tag"          = ["json"]
+
+[[unreachable]]
+reason = '''
+Boost.Math 1.93.0 refactored internal Jacobi theta helpers and other
+implementation details.
+'''
+
+[unreachable.names]
+"boost::math::_IMAGINARY_jacobi_theta1tau"                               = ["math"]
+"boost::math::_IMAGINARY_jacobi_theta2tau"                               = ["math"]
+"boost::math::_IMAGINARY_jacobi_theta3tau"                               = ["math"]
+"boost::math::_IMAGINARY_jacobi_theta4tau"                               = ["math"]
+"boost::math::_jacobi_theta_converged"                                   = ["math"]
+"boost::math::_jacobi_theta_sum"                                         = ["math"]
+"boost::math::detail::kolmogorov_smirnov_complementary_quantile_functor" = ["math"]
+"boost::math::detail::kolmogorov_smirnov_negative_pdf_functor"           = ["math"]
+"boost::math::detail::kolmogorov_smirnov_quantile_functor"               = ["math"]
+"boost::math::detail::kolmogorov_smirnov_quantile_guess"                 = ["math"]
+"boost::math::detail::linear_interpolation"                              = ["math"]
+"boost::math::detail::matched_holder"                                    = ["math"]
+"boost::math::detail::round_x_from_p"                                    = ["math"]
+"boost::math::detail::round_x_from_q"                                    = ["math"]
+"boost::math::quadrature::detail::gauss_constant_category"               = ["math"]
+
+[[unreachable]]
+reason = '''
+Boost.Move 1.93.0 refactored unique_ptr metaprogramming (boost::move_upmu)
+and adaptive sort/merge internals.
+'''
+
+[unreachable.names]
+"boost::move_detail::is_reference_convertible_to_pointer"             = ["move"]
+"boost::move_upd::is_rvalue_convertible"                              = ["move"]
+"boost::move_upmu::add_const_lvalue_reference"                        = ["move"]
+"boost::move_upmu::add_lvalue_reference"                              = ["move"]
+"boost::move_upmu::enable_if"                                         = ["move"]
+"boost::move_upmu::enable_if_c"                                       = ["move"]
+"boost::move_upmu::extent"                                            = ["move"]
+"boost::move_upmu::has_pointer_type"                                  = ["move"]
+"boost::move_upmu::has_virtual_destructor"                            = ["move"]
+"boost::move_upmu::if_"                                               = ["move"]
+"boost::move_upmu::if_c"                                              = ["move"]
+"boost::move_upmu::is_array"                                          = ["move"]
+"boost::move_upmu::is_convertible"                                    = ["move"]
+"boost::move_upmu::is_lvalue_reference"                               = ["move"]
+"boost::move_upmu::is_pointer"                                        = ["move"]
+"boost::move_upmu::is_reference"                                      = ["move"]
+"boost::move_upmu::is_same"                                           = ["move"]
+"boost::move_upmu::is_unary_function"                                 = ["move"]
+"boost::move_upmu::is_unary_function_impl"                            = ["move"]
+"boost::move_upmu::nat"                                               = ["move"]
+"boost::move_upmu::natify"                                            = ["move"]
+"boost::move_upmu::nothrow_holder"                                    = ["move"]
+"boost::move_upmu::pointer_type"                                      = ["move"]
+"boost::move_upmu::pointer_type_imp"                                  = ["move"]
+"boost::move_upmu::remove_const"                                      = ["move"]
+"boost::move_upmu::remove_cv"                                         = ["move"]
+"boost::move_upmu::remove_extent"                                     = ["move"]
+"boost::move_upmu::remove_reference"                                  = ["move"]
+"boost::move_upmu::remove_volatile"                                   = ["move"]
+"boost::move_upmu::unique_ptr_if"                                     = ["move"]
+"boost::movelib::detail_adaptive::AdaptiveSortInsertionSortThreshold" = ["move"]
+"boost::movelib::detail_adaptive::ceil_sqrt"                          = ["move"]
+"boost::movelib::detail_adaptive::floor_sqrt"                         = ["move"]
+"boost::movelib::detail_adaptive::insertion_sort_step"                = ["move"]
+"boost::movelib::detail_adaptive::max_value"                          = ["move"]
+"boost::movelib::detail_adaptive::min_value"                          = ["move"]
+"boost::movelib::inplace_stable_sort"                                 = ["move"]
+"boost::movelib::insertion_sort_swap"                                 = ["move"]
+"boost::movelib::merge_bufferless"                                    = ["move"]
+"boost::movelib::merge_left"                                          = ["move"]
+"boost::movelib::merge_right"                                         = ["move"]
+"boost::movelib::merge_with_left_placed"                              = ["move"]
+"boost::movelib::swap_merge_left"                                     = ["move"]
+"boost::movelib::swap_merge_right"                                    = ["move"]
+"boost::movelib::swap_merge_with_right_placed"                        = ["move"]
+
+[[unreachable]]
+reason = '''
+Boost.uBLAS tensor was refactored in Boost 1.93.0: strides.hpp and old
+top-level aliases (tensor, basic_extents, basic_strides, first_order,
+last_order, shape, strides, storage_traits, array_to_vector) were replaced
+by tensor_core/tensor_dynamic/tensor_static/fixed_rank_strides.
+'''
+
+[unreachable.names]
+"boost::numeric::ublas::array_to_vector"              = ["numeric"]
+"boost::numeric::ublas::basic_extents"                = ["numeric"]
+"boost::numeric::ublas::basic_strides"                = ["numeric"]
+"boost::numeric::ublas::detail::access"               = ["numeric"]
+"boost::numeric::ublas::detail::array_to_vector_impl" = ["numeric"]
+"boost::numeric::ublas::first_order"                  = ["numeric"]
+"boost::numeric::ublas::last_order"                   = ["numeric"]
+"boost::numeric::ublas::shape"                        = ["numeric"]
+"boost::numeric::ublas::storage_traits"               = ["numeric"]
+"boost::numeric::ublas::strides"                      = ["numeric"]
+"boost::numeric::ublas::tensor"                       = ["numeric"]
+
+[[unreachable]]
+reason = '''
+Boost.PFR 1.93.0 refactored internal fields_count_dispatch_impl.
+'''
+
+[unreachable.names]
+"boost::pfr::detail::fields_count_dispatch_impl" = ["pfr"]
+
+[[unreachable]]
+reason = '''
+Boost.PolyCollection 1.93.0 refactored internal model and iterator helpers
+while adding unordered collections.
+'''
+
+[unreachable.names]
+"boost::poly_collection::detail::algorithm::std_copy_n"              = ["poly_collection"]
+"boost::poly_collection::detail::any_iterator"                       = ["poly_collection"]
+"boost::poly_collection::detail::any_model_enable_if_has_typeid_"    = ["poly_collection"]
+"boost::poly_collection::detail::any_model_is_terminal"              = ["poly_collection"]
+"boost::poly_collection::detail::any_model_make_reference"           = ["poly_collection"]
+"boost::poly_collection::detail::callable_wrapper_iterator"          = ["poly_collection"]
+"boost::poly_collection::detail::fixed_variant_alternative_iterator" = ["poly_collection"]
+"boost::poly_collection::detail::fixed_variant_iterator"             = ["poly_collection"]
+"boost::poly_collection::detail::function_model_is_terminal"         = ["poly_collection"]
+"boost::poly_collection::detail::is_moveable"                        = ["poly_collection"]
+"boost::poly_collection::detail::variant_model_is_subvariant"        = ["poly_collection"]
+
+[[unreachable]]
+reason = '''
+Boost.Serialization 1.93.0 removed internal/helper symbol U.
+'''
+
+[unreachable.names]
+"boost::serialization::U" = ["serialization"]
+
+[[unreachable]]
+reason = '''
+Boost.URL 1.93.0 refactored internal path detail helpers.
+'''
+
+[unreachable.names]
+"boost::urls::detail::path_ends_with"   = ["url"]
+"boost::urls::detail::path_pop_back"    = ["url"]
+"boost::urls::detail::path_starts_with" = ["url"]
+"boost::urls::detail::pop_last_segment" = ["url"]

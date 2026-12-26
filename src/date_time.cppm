@@ -19,6 +19,7 @@ export import mcpplibs.mwrap.boost.smart_ptr;
 export import mcpplibs.mwrap.boost.throw_exception;
 export import mcpplibs.mwrap.boost.tokenizer;
 export import mcpplibs.mwrap.boost.type_traits;
+export import mcpplibs.mwrap.boost.winapi;
 
 #include "../generated/exports/date_time.inc"
 

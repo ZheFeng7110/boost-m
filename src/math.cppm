@@ -22,7 +22,6 @@ module;
 #include <boost/math/interpolators/cardinal_quintic_b_spline.hpp>
 #include <boost/math/interpolators/catmull_rom.hpp>
 #include <boost/math/interpolators/cubic_b_spline.hpp>
-#include <boost/math/interpolators/cubic_hermite.hpp>
 #include <boost/math/interpolators/makima.hpp>
 #include <boost/math/interpolators/pchip.hpp>
 #include <boost/math/interpolators/quintic_hermite.hpp>
@@ -34,11 +33,12 @@ module;
 #include <boost/math/optimization/jso.hpp>
 #include <boost/math/optimization/minimizer.hpp>
 #include <boost/math/optimization/random_search.hpp>
-#include <boost/math/quadrature/gauss_kronrod.hpp>
+#include <boost/math/quadrature/gauss_hermite.hpp>
 #include <boost/math/quadrature/naive_monte_carlo.hpp>
 #include <boost/math/quadrature/ooura_fourier_integrals.hpp>
 #include <boost/math/quadrature/sinh_sinh.hpp>
-#include <boost/math/quadrature/tanh_sinh.hpp>
+#include <boost/math/quadrature/symplectic.hpp>
+#include <boost/math/quadrature/van_den_bos_unit_square.hpp>
 #include <boost/math/quadrature/wavelet_transforms.hpp>
 #include <boost/math/special_functions.hpp>
 #include <boost/math/special_functions/bessel_iterators.hpp>
@@ -48,6 +48,7 @@ module;
 #include <boost/math/special_functions/logsumexp.hpp>
 #include <boost/math/special_functions/nonfinite_num_facets.hpp>
 #include <boost/math/special_functions/prime.hpp>
+#include <boost/math/special_functions/prime_sieve.hpp>
 #include <boost/math/special_functions/rsqrt.hpp>
 #include <boost/math/statistics/anderson_darling.hpp>
 #include <boost/math/statistics/chatterjee_correlation.hpp>
@@ -60,22 +61,25 @@ module;
 #include <boost/math/tools/agm.hpp>
 #include <boost/math/tools/array.hpp>
 #include <boost/math/tools/atomic.hpp>
+#include <boost/math/tools/bit.hpp>
 #include <boost/math/tools/bivariate_statistics.hpp>
 #include <boost/math/tools/centered_continued_fraction.hpp>
 #include <boost/math/tools/cohen_acceleration.hpp>
-#include <boost/math/tools/color_maps.hpp>
 #include <boost/math/tools/concepts.hpp>
+#include <boost/math/tools/condition_numbers.hpp>
 #include <boost/math/tools/engel_expansion.hpp>
 #include <boost/math/tools/luroth_expansion.hpp>
+#include <boost/math/tools/minima.hpp>
 #include <boost/math/tools/norms.hpp>
 #include <boost/math/tools/numerical_differentiation.hpp>
 #include <boost/math/tools/polynomial.hpp>
+#include <boost/math/tools/polynomial_roots.hpp>
 #include <boost/math/tools/quartic_roots.hpp>
 #include <boost/math/tools/random_vector.hpp>
 #include <boost/math/tools/simple_continued_fraction.hpp>
 #include <boost/math/tools/stats.hpp>
 #include <boost/math/tools/test_value.hpp>
-#include <boost/math/tools/ulps_plot.hpp>
+#include <boost/math/tools/ulps_heatmap.hpp>
 #include <boost/math/tools/univariate_statistics.hpp>
 #include <boost/math/tr1.hpp>
 
@@ -85,6 +89,7 @@ export import mcpplibs.mwrap.boost.assert;
 export import mcpplibs.mwrap.boost.concept_check;
 export import mcpplibs.mwrap.boost.config;
 export import mcpplibs.mwrap.boost.core;
+export import mcpplibs.mwrap.boost.integer;
 export import mcpplibs.mwrap.boost.lexical_cast;
 export import mcpplibs.mwrap.boost.random;
 

@@ -8,3 +8,4 @@ mcpplibs.mwrap.boost.smart_ptr
 mcpplibs.mwrap.boost.throw_exception
 mcpplibs.mwrap.boost.tokenizer
 mcpplibs.mwrap.boost.type_traits
+mcpplibs.mwrap.boost.winapi

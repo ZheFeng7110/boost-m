@@ -101,6 +101,7 @@ export import mcpplibs.mwrap.boost.integer;
 export import mcpplibs.mwrap.boost.iterator;
 export import mcpplibs.mwrap.boost.math;
 export import mcpplibs.mwrap.boost.mp11;
+export import mcpplibs.mwrap.boost.multiprecision;
 export import mcpplibs.mwrap.boost.polygon;
 export import mcpplibs.mwrap.boost.qvm;
 export import mcpplibs.mwrap.boost.range;
@@ -113,8 +114,8 @@ export import mcpplibs.mwrap.boost.tuple;
 export import mcpplibs.mwrap.boost.type_traits;
 export import mcpplibs.mwrap.boost.unordered;
 export import mcpplibs.mwrap.boost.utility;
-export import mcpplibs.mwrap.boost.variant;
 export import mcpplibs.mwrap.boost.variant2;
+export import mcpplibs.mwrap.boost.variant;
 
 #include "../generated/exports/geometry.inc"
 

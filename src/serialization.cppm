@@ -43,6 +43,7 @@ module;
 #include <boost/serialization/export.hpp>
 #include <boost/serialization/extended_type_info_no_rtti.hpp>
 #include <boost/serialization/extended_type_info_typeid.hpp>
+#include <boost/serialization/filesystem.hpp>
 #include <boost/serialization/forward_list.hpp>
 #include <boost/serialization/hash_map.hpp>
 #include <boost/serialization/hash_set.hpp>
@@ -57,6 +58,7 @@ module;
 #include <boost/serialization/slist.hpp>
 #include <boost/serialization/stack.hpp>
 #include <boost/serialization/state_saver.hpp>
+#include <boost/serialization/std_variant.hpp>
 #include <boost/serialization/unique_ptr.hpp>
 #include <boost/serialization/unordered_map.hpp>
 #include <boost/serialization/unordered_set.hpp>
@@ -79,6 +81,8 @@ export import mcpplibs.mwrap.boost.smart_ptr;
 export import mcpplibs.mwrap.boost.throw_exception;
 export import mcpplibs.mwrap.boost.type_traits;
 export import mcpplibs.mwrap.boost.utility;
+export import mcpplibs.mwrap.boost.variant2;
+export import mcpplibs.mwrap.boost.variant;
 
 #include "../generated/exports/serialization.inc"
 

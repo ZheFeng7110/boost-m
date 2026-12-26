@@ -3,6 +3,7 @@ mcpplibs.mwrap.boost.concept_check
 mcpplibs.mwrap.boost.config
 mcpplibs.mwrap.boost.core
 mcpplibs.mwrap.boost.iterator
+mcpplibs.mwrap.boost.logic
 mcpplibs.mwrap.boost.math
 mcpplibs.mwrap.boost.range
 mcpplibs.mwrap.boost.serialization

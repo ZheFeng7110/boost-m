@@ -38,10 +38,10 @@ inline constexpr const char* lib_version_value = BOOST_LIB_VERSION;
 
 export namespace mcpplibs::mwrap::boost::macros {
 
-// `#define BOOST_VERSION 109200` — the numeric release of the vendored headers.
+// `#define BOOST_VERSION 109300` — the numeric release of the vendored headers.
 inline constexpr int BOOST_VERSION = detail::version_value;
 
-// `#define BOOST_LIB_VERSION "1_92"` — the tag Boost's own library names use.
+// `#define BOOST_LIB_VERSION "1_93"` — the tag Boost's own library names use.
 inline constexpr const char* BOOST_LIB_VERSION = detail::lib_version_value;
 
 } // namespace mcpplibs::mwrap::boost::macros

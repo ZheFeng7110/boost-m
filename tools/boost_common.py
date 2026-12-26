@@ -148,6 +148,7 @@ LIBS_T1A = [
     "histogram",
     "hof",
     "icl",
+    "int128",
     "integer",
     "intrusive",
     "lambda",

@@ -43,11 +43,11 @@ ROOT = Path(__file__).resolve().parents[2]
 MODULE_PREFIX = "mcpplibs.mwrap.boost."
 SKIPPED = "generated/meta/skipped.txt"
 
-# main before #1 (Boost 1.92.0), the surface issue #2 was measured against.
+# Last commit on main before the Boost 1.93.0 upgrade (origin/main).
 # A Boost upgrade removes names upstream removed: move BASELINE to the last
 # commit before the upgrade, declare what the upgrade removes, and move it to
 # the upgrade's own commit afterwards, dropping the entries it made moot.
-BASELINE = "99533232d06ea492303f10133d7609dffd53893c"
+BASELINE = "a29a178b212749c2c1150003a66e3738a878db3f"
 
 # {module: reason} of facades removed on purpose since BASELINE.
 REMOVED_MODULES = {}

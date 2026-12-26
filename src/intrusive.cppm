@@ -14,10 +14,12 @@ module;
 #include <boost/intrusive/splay_set.hpp>
 #include <boost/intrusive/treap_set.hpp>
 #include <boost/intrusive/trivial_value_traits.hpp>
+#include <boost/intrusive/unordered_bucket_manager.hpp>
 #include <boost/intrusive/unordered_set.hpp>
 
 export module mcpplibs.mwrap.boost.intrusive;
 
+export import mcpplibs.mwrap.boost.config;
 export import mcpplibs.mwrap.boost.move;
 
 #include "../generated/exports/intrusive.inc"

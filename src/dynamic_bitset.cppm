@@ -9,6 +9,7 @@ export module mcpplibs.mwrap.boost.dynamic_bitset;
 export import mcpplibs.mwrap.boost.assert;
 export import mcpplibs.mwrap.boost.container_hash;
 export import mcpplibs.mwrap.boost.core;
+export import mcpplibs.mwrap.boost.throw_exception;
 
 #include "../generated/exports/dynamic_bitset.inc"
 

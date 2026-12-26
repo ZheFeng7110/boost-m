@@ -12,6 +12,7 @@ module;
 #include <boost/container/experimental/segmented_count_if.hpp>
 #include <boost/container/experimental/segmented_equal.hpp>
 #include <boost/container/experimental/segmented_fill.hpp>
+#include <boost/container/experimental/segmented_find_end.hpp>
 #include <boost/container/experimental/segmented_find_last.hpp>
 #include <boost/container/experimental/segmented_find_last_if_not.hpp>
 #include <boost/container/experimental/segmented_for_each.hpp>
@@ -19,10 +20,11 @@ module;
 #include <boost/container/experimental/segmented_generate_n.hpp>
 #include <boost/container/experimental/segmented_is_partitioned.hpp>
 #include <boost/container/experimental/segmented_is_sorted.hpp>
+#include <boost/container/experimental/segmented_iterator_traits.hpp>
 #include <boost/container/experimental/segmented_merge.hpp>
+#include <boost/container/experimental/segmented_mismatch.hpp>
 #include <boost/container/experimental/segmented_partition.hpp>
 #include <boost/container/experimental/segmented_partition_copy.hpp>
-#include <boost/container/experimental/segmented_partition_point.hpp>
 #include <boost/container/experimental/segmented_remove.hpp>
 #include <boost/container/experimental/segmented_remove_if.hpp>
 #include <boost/container/experimental/segmented_replace.hpp>
@@ -35,7 +37,6 @@ module;
 #include <boost/container/experimental/segmented_set_intersection.hpp>
 #include <boost/container/experimental/segmented_set_symmetric_difference.hpp>
 #include <boost/container/experimental/segmented_set_union.hpp>
-#include <boost/container/experimental/segmented_stable_partition.hpp>
 #include <boost/container/experimental/segmented_swap_ranges.hpp>
 #include <boost/container/experimental/segmented_transform.hpp>
 #include <boost/container/experimental/wrapped_iterator.hpp>

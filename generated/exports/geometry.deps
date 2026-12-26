@@ -9,6 +9,7 @@ mcpplibs.mwrap.boost.graph
 mcpplibs.mwrap.boost.iterator
 mcpplibs.mwrap.boost.math
 mcpplibs.mwrap.boost.mp11
+mcpplibs.mwrap.boost.multiprecision
 mcpplibs.mwrap.boost.polygon
 mcpplibs.mwrap.boost.qvm
 mcpplibs.mwrap.boost.range
