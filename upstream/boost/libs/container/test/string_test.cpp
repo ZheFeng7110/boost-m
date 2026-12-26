@@ -8,8 +8,14 @@
 //
 //////////////////////////////////////////////////////////////////////////////
 
+#ifdef _MSC_VER
+#pragma warning(disable : 4530) // C++ exception handler used, but unwind semantics are not enabled
+#endif
+
 #include <boost/container/vector.hpp>
 #include <boost/container/string.hpp>
+#include "allocator_test.hpp"
+#include <boost/container/new_allocator.hpp>
 #include <string>
 #include <vector>
 #include <boost/container/detail/algorithm.hpp> //equal()
@@ -26,7 +32,9 @@
 #include "comparison_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
 #include <boost/utility/string_view.hpp>
-#include <boost/core/lightweight_test.hpp>
+#include "lightweight_test.hpp"
+#include "unqualified_swap_test.hpp"
+#include "shared_input_iterator.hpp"
 #include <boost/core/lightweight_test_trait.hpp>
 #if BOOST_CXX_VERSION >= 201103L
 #include <boost/functional/hash.hpp>
@@ -94,6 +102,26 @@ ForwardIt unique(ForwardIt first, ForwardIt const last)
    return first;
 }
 
+//Writes "number" as text without going through the CRT. std::sprintf is
+//deprecated in several compilers and there is no portable printf that is both
+//warning-free and available for every character type.
+template<class CharType>
+void write_number(CharType *buffer, unsigned long long number, const CharType *digits)
+{
+   CharType *buf = buffer;
+   bool go_ahead = true;
+   while(go_ahead){
+      const unsigned long long rem = number % 10u;
+      number = number / 10u;
+      *buf = digits[rem];
+      ++buf;
+      if(!number){
+         *buf = 0;
+         go_ahead = false;
+      }
+   }
+}
+
 template<class CharType>
 struct string_literals;
 
@@ -110,30 +138,8 @@ struct string_literals<char>
       {  return "LongLongLongLongLongLongLongLongLongLongLongLongLongString";  }
    static char Char()
       {  return 'C';  }
-   static void sprintf_number(char *buf, int number)
-   {
-      std::sprintf(buf, "%i", number);
-   }
-   static void sprintf_number(char *buf, unsigned number)
-   {
-      std::sprintf(buf, "%u", number);
-   }
-   static void sprintf_number(char *buf, long number)
-   {
-      std::sprintf(buf, "%li", number);
-   }
-   static void sprintf_number(char *buf, unsigned long number)
-   {
-      std::sprintf(buf, "%lu", number);
-   }
-   static void sprintf_number(char *buf, long long number)
-   {
-      std::sprintf(buf, "%lli", number);
-   }
-   static void sprintf_number(char *buf, unsigned long long number)
-   {
-      std::sprintf(buf, "%llu", number);
-   }
+   static void sprintf_number(char *buffer, unsigned long long number)
+   {  write_number(buffer, number, "0123456789");  }
 };
 
 template<>
@@ -150,25 +156,7 @@ struct string_literals<wchar_t>
    static wchar_t Char()
       {  return L'C';  }
    static void sprintf_number(wchar_t *buffer, unsigned long long number)
-   {
-      //For compilers without wsprintf, print it backwards
-      const wchar_t *digits = L"0123456789";
-      wchar_t *buf = buffer;
-
-      bool go_ahead = true;
-      while(go_ahead){
-         unsigned long long rem = number % 10;
-         number  = number / 10;
-
-         *buf = digits[rem];
-         ++buf;
-         if(!number){
-            *buf = 0;
-            go_ahead = false;
-         }
-      }
-
-   }
+   {  write_number(buffer, number, L"0123456789");  }
 };
 
 template<class CharType>
@@ -1201,6 +1189,28 @@ void test_shrink_to_fit()
    s.shrink_to_fit();
    // shrink_to_fit is non-binding, but capacity should be >= size
    BOOST_TEST(s.capacity() >= s.size());
+
+   //From a dynamic buffer to the internal one: the size and the characters are kept
+   string l(100u, 'x');
+   l.resize(10u);
+   l.shrink_to_fit();
+   BOOST_TEST(l.size() == 10u);
+   BOOST_TEST(l == string(10u, 'x'));
+   l.push_back('y');
+   BOOST_TEST(l.size() == 11u && l[10] == 'y');
+
+   //Version 2 allocator: a long buffer is shrunk in place
+   typedef basic_string<char, std::char_traits<char>, boost::container::allocator<char, 2> > v2_string;
+   v2_string v(100u, 'a');
+   v.resize(60u);
+   v.shrink_to_fit();
+   BOOST_TEST(v.capacity() >= v.size());
+   BOOST_TEST(v == v2_string(60u, 'a'));
+   //and a short one goes to the internal buffer
+   v.resize(5u);
+   v.shrink_to_fit();
+   BOOST_TEST(v.capacity() >= v.size());
+   BOOST_TEST(v == v2_string(5u, 'a'));
 }
 
 //==============================================================================
@@ -2398,8 +2408,384 @@ void test_with_lightweight_test()
 BOOST_CONTAINER_STATIC_ASSERT_MSG(3*sizeof(void*) == sizeof(string), "sizeof has an unexpected value");
 
 
+struct basic_string_data
+{
+   template<class S>
+   const char *operator()(const S &s) const
+   {  return reinterpret_cast<const char *>(s.data());  }
+};
+
+//"Short" here means the characters live inside the string object itself
+struct basic_string_is_short
+{
+   template<class S>
+   bool operator()(const S &s) const
+   {
+      const char *const d = reinterpret_cast<const char *>(s.data());
+      return d >= reinterpret_cast<const char *>(&s)
+          && d <  reinterpret_cast<const char *>(&s) + sizeof s;
+   }
+};
+
+bool test_unqualified_swap()
+{
+   namespace us = boost_container_test_unqualified_swap;
+   {  typedef boost::container::basic_string<char> str;
+      str a("abc");
+      str b("xyzw");
+      if(!us::test_unqualified_swap_internal_buffer
+            (a, b, basic_string_data(), basic_string_is_short()))
+         return false;
+   }
+   {  //Long strings take the heap path instead
+      typedef boost::container::basic_string<char> str;
+      str a(200u, 'a');
+      str b(300u, 'b');
+      if(!us::test_unqualified_swap(a, b))
+         return false;
+   }
+   {  typedef boost::container::basic_string<wchar_t> wstr;
+      wstr a(3u, L'a');
+      wstr b(4u, L'b');
+      if(!us::test_unqualified_swap(a, b))
+         return false;
+   }
+   return true;
+}
+
+//assign(basic_string&&) has the noexcept specification of operator=(basic_string&&):
+//without propagation and with unequal allocators the characters are copied
+bool test_move_assign_noexcept()
+{
+   //EqualIfEqualIds: allocators with different ids are unequal, and a block
+   //freed by an allocator that did not allocate it aborts the test
+   typedef test::propagation_test_allocator<char, false, false, false, false, true> copying_alloc_t;
+   typedef basic_string<char, std::char_traits<char>, copying_alloc_t>     copying_t;
+
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+   typedef test::propagation_test_allocator<char, false, true, false, false, true>  propagating_alloc_t;
+   typedef basic_string<char, std::char_traits<char>, propagating_alloc_t> propagating_t;
+   using boost::move_detail::declval;
+   BOOST_CONTAINER_STATIC_ASSERT((  noexcept(declval<propagating_t&>().assign(declval<propagating_t>())) ));
+   BOOST_CONTAINER_STATIC_ASSERT((  noexcept(declval<propagating_t&>() = declval<propagating_t>()) ));
+   BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(declval<copying_t&>().assign(declval<copying_t>())) ));
+   BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(declval<copying_t&>() = declval<copying_t>()) ));
+   #endif
+
+   //Longer than the internal buffer, so the characters are in an allocated block
+   const char *const text = "a string longer than the internal buffer of basic_string";
+   const copying_alloc_t a1, a2;
+   if(a1 == a2)
+      return false;
+   //Equal allocators: the block of the source is taken
+   {
+      copying_t dst("old", a1), src(text, a1);
+      const char *const src_data = src.data();
+      dst.assign(boost::move(src));
+      if(dst != text || dst.data() != src_data || dst.get_allocator() != a1)
+         return false;
+   }
+   //Unequal allocators: the characters are copied to a block of the allocator of dst
+   {
+      copying_t dst("old", a1), src(text, a2);
+      const char *const src_data = src.data();
+      dst.assign(boost::move(src));
+      if(dst != text || dst.data() == src_data || dst.get_allocator() != a1 || src.get_allocator() != a2)
+         return false;
+      //The source can be used again
+      src = "new";
+      if(src != "new")
+         return false;
+   }
+   return true;
+}
+
+//Range functions with a single-pass iterator whose copies share the position
+template<std::size_t N>
+void test_single_pass_iterator_n()
+{
+   typedef boost::container::string bstring;
+   typedef test::shared_input_range<char, N> range_t;
+   int values[N];
+   for(std::size_t i = 0; i != N; ++i)
+      values[i] = int('a' + int(i % 26u));
+   std::string str_values;
+   for(std::size_t i = 0; i != N; ++i)
+      str_values += char(values[i]);
+   const char *const init = "0123456789";
+
+   {  //basic_string(It, It)
+      range_t r(values);
+      const bstring s(r.begin(), r.end());
+      BOOST_TEST(r.read_once());
+      BOOST_TEST(s == str_values.c_str());
+   }
+   {  //basic_string(It, It, alloc)
+      range_t r(values);
+      const bstring s(r.begin(), r.end(), bstring::allocator_type());
+      BOOST_TEST(r.read_once());
+      BOOST_TEST(s == str_values.c_str());
+   }
+   //insert(pos, It, It) in an empty string, at the beginning, in the middle and at the end
+   for(std::size_t n = 0; n != 4; ++n){
+      const std::size_t size = n ? 10u : 0u;
+      const std::size_t pos  = n ? (n - 1u)*5u : 0u;
+      bstring s(init, size);
+      std::string ss(init, size);
+      range_t r(values);
+      s.insert(s.begin() + std::ptrdiff_t(pos), r.begin(), r.end());
+      ss.insert(pos, str_values);
+      BOOST_TEST(r.read_once());
+      BOOST_TEST(s == ss.c_str());
+   }
+   //assign(It, It) and append(It, It) in an empty string and in a string with elements
+   for(std::size_t n = 0; n != 2; ++n){
+      bstring s(init, n*10u);
+      range_t r(values);
+      s.assign(r.begin(), r.end());
+      BOOST_TEST(r.read_once());
+      BOOST_TEST(s == str_values.c_str());
+
+      bstring s2(init, n*10u);
+      std::string ss2(init, n*10u);
+      range_t r2(values);
+      s2.append(r2.begin(), r2.end());
+      ss2.append(str_values);
+      BOOST_TEST(r2.read_once());
+      BOOST_TEST(s2 == ss2.c_str());
+   }
+   //replace(i1, i2, It, It) of an empty, a shorter and a longer range
+   for(std::size_t n = 0; n != 3; ++n){
+      const std::size_t len = n*4u;
+      bstring s(init);
+      std::string ss(init);
+      range_t r(values);
+      s.replace(s.begin() + 2, s.begin() + 2 + std::ptrdiff_t(len), r.begin(), r.end());
+      ss.replace(2u, len, str_values);
+      BOOST_TEST(r.read_once());
+      BOOST_TEST(s == ss.c_str());
+   }
+}
+
+void test_single_pass_iterator()
+{
+   test_single_pass_iterator_n<3u>();
+   test_single_pass_iterator_n<50u>();
+}
+
+//getline of Boost.Container strings with other character types and traits
+struct getline_char_traits : std::char_traits<char> {};
+
+void test_getline_char_types()
+{
+   {
+      std::istringstream is("a\nbc\n\nd");
+      string s;
+      BOOST_TEST(static_cast<bool>(getline(is, s)) && s == "a");
+      BOOST_TEST(static_cast<bool>(getline(is, s)) && s == "bc");
+      BOOST_TEST(static_cast<bool>(getline(is, s)) && s.empty());
+      BOOST_TEST(static_cast<bool>(getline(is, s)) && s == "d" && is.eof());
+      BOOST_TEST(!getline(is, s));
+      std::istringstream is2("x,y");
+      BOOST_TEST(static_cast<bool>(getline(is2, s, ',')) && s == "x");
+   }
+   {
+      std::wistringstream is(L"a\nb,c");
+      wstring s;
+      BOOST_TEST(static_cast<bool>(getline(is, s)) && s == L"a");
+      BOOST_TEST(static_cast<bool>(getline(is, s, L',')) && s == L"b");
+      BOOST_TEST(static_cast<bool>(getline(is, s)) && s == L"c");
+   }
+   {
+      typedef boost::container::basic_string<char, getline_char_traits> traits_string;
+      std::basic_istringstream<char, getline_char_traits> is("p\nq");
+      traits_string s;
+      BOOST_TEST(static_cast<bool>(getline(is, s)) && s == "p");
+      BOOST_TEST(static_cast<bool>(getline(is, s)) && s == "q");
+   }
+}
+
+//Free erase and erase_if also for strings with options
+struct is_digit_pred
+{
+   bool operator()(char c) const {  return c >= '0' && c <= '9';  }
+};
+
+template<class String>
+void test_free_erase_impl()
+{
+   String s("a1b2a3a");
+   BOOST_TEST(boost::container::erase(s, 'a') == 3u);
+   BOOST_TEST(s == "1b23");
+   BOOST_TEST(boost::container::erase_if(s, is_digit_pred()) == 3u);
+   BOOST_TEST(s == "b");
+   BOOST_TEST(boost::container::erase(s, 'z') == 0u);
+   BOOST_TEST(s == "b");
+}
+
+void test_free_erase()
+{
+   typedef boost::container::string_options<boost::container::inline_chars<40> >::type options_t;
+   test_free_erase_impl<string>();
+   test_free_erase_impl< basic_string<char, std::char_traits<char>, void, options_t> >();
+   BOOST_CONTAINER_STATIC_ASSERT((boost::container::is_string
+      < basic_string<char, std::char_traits<char>, void, options_t> >::value));
+}
+
+//operator>> with a streambuf that has no putback position, with a large width
+//and with an exception while the word is stored
+class no_putback_streambuf
+   : public std::streambuf
+{
+   const char *m_p, *m_e;
+
+   public:
+   explicit no_putback_streambuf(const char *str)
+      : m_p(str), m_e(str + std::strlen(str))
+   {}
+
+   protected:
+   //No get area: every character comes from underflow/uflow and pbackfail fails
+   int_type underflow() BOOST_OVERRIDE
+   {  return m_p == m_e ? traits_type::eof() : traits_type::to_int_type(*m_p);  }
+
+   int_type uflow() BOOST_OVERRIDE
+   {  return m_p == m_e ? traits_type::eof() : traits_type::to_int_type(*m_p++);  }
+};
+
+#ifndef BOOST_NO_EXCEPTIONS
+
+//Throws an int when the character at position throw_pos is read
+class throwing_streambuf
+   : public std::streambuf
+{
+   const char *m_p, *m_e, *m_throw;
+
+   public:
+   throwing_streambuf(const char *str, std::size_t throw_pos)
+      : m_p(str), m_e(str + std::strlen(str)), m_throw(str + throw_pos)
+   {}
+
+   protected:
+   int_type underflow() BOOST_OVERRIDE
+   {
+      if(m_p == m_throw)
+         throw 1;
+      return m_p == m_e ? traits_type::eof() : traits_type::to_int_type(*m_p);
+   }
+
+   int_type uflow() BOOST_OVERRIDE
+   {
+      const int_type c = this->underflow();
+      if(!traits_type::eq_int_type(c, traits_type::eof()))
+         ++m_p;
+      return c;
+   }
+};
+
+#endif   //BOOST_NO_EXCEPTIONS
+
+void test_stream_input_extraction()
+{
+   {
+      no_putback_streambuf buf("hello world");
+      std::istream is(&buf);
+      string s;
+      is >> s;
+      BOOST_TEST(s == "hello" && !is.fail());
+      is >> s;
+      BOOST_TEST(s == "world" && !is.fail() && is.eof());
+   }
+   {
+      std::istringstream is("abc def");
+      string s;
+      is.width(std::numeric_limits<std::streamsize>::max());
+      is >> s;
+      BOOST_TEST(s == "abc" && !is.fail() && is.width() == 0);
+   }
+   #ifndef BOOST_NO_EXCEPTIONS
+   {
+      typedef boost::container::string_options
+         < boost::container::stored_size<unsigned char> >::type small_size_options_t;
+      typedef basic_string<char, std::char_traits<char>, void, small_size_options_t> small_string_t;
+      const std::string word(300u, 'x');
+      {
+         std::istringstream is(word);
+         small_string_t s;
+         is >> s;   //length_error when the word is stored: badbit, no exception
+         BOOST_TEST(is.bad());
+      }
+      {
+         std::istringstream is(word);
+         is.exceptions(std::ios_base::badbit);
+         small_string_t s;
+         bool thrown = false;
+         BOOST_CONTAINER_TRY{
+            is >> s;
+         }
+         BOOST_CONTAINER_CATCH(const boost::container::length_error_t &){
+            thrown = true;
+         }
+         BOOST_CONTAINER_CATCH_END
+         BOOST_TEST(thrown && is.bad());
+      }
+   }
+   {  //getline: an exception from the streambuf sets badbit
+      throwing_streambuf buf("abc\ndef", 2u);
+      std::istream is(&buf);
+      string s;
+      getline(is, s);
+      BOOST_TEST(is.bad());
+   }
+   {
+      throwing_streambuf buf("abc\ndef", 2u);
+      std::istream is(&buf);
+      is.exceptions(std::ios_base::badbit);
+      string s;
+      bool thrown = false;
+      BOOST_CONTAINER_TRY{
+         getline(is, s);
+      }
+      BOOST_CONTAINER_CATCH(int){
+         thrown = true;
+      }
+      BOOST_CONTAINER_CATCH_END
+      BOOST_TEST(thrown && is.bad());
+   }
+   #endif
+}
+
+//The string view constructor uses the allocator argument, not the result of
+//select_on_container_copy_construction(), which returns a new allocator here
+void test_string_view_constructor_allocator()
+{
+   typedef test::propagation_test_allocator<char, false, false, false, false, true> new_on_copy_alloc_t;
+   typedef basic_string<char, std::char_traits<char>, new_on_copy_alloc_t> string_t;
+   const new_on_copy_alloc_t a;
+   BOOST_TEST(!(a.select_on_container_copy_construction() == a));
+   const string_t s(boost::string_view("a string longer than the internal buffer of basic_string"), a);
+   BOOST_TEST(s.get_allocator() == a);
+   BOOST_TEST(s == "a string longer than the internal buffer of basic_string");
+}
+
+//The deduction guide with an allocator puts the allocator in the Allocator parameter
+void test_ctad_with_allocator()
+{
+   #ifndef BOOST_CONTAINER_NO_CXX17_CTAD
+   const char chars[] = "hello";
+   new_allocator<char> a;
+   basic_string s(chars, chars + 5, a);
+   BOOST_CONTAINER_STATIC_ASSERT
+      (( dtl::is_same<decltype(s), basic_string<char, std::char_traits<char>, new_allocator<char> > >::value ));
+   BOOST_TEST(s == "hello");
+   #endif
+}
+
 int main()
 {
+   if(!test_unqualified_swap())
+      return 1;
+
    if(string_test<char>()){
       return 1;
    }
@@ -2459,16 +2845,14 @@ int main()
 
    ////////////////////////////////////
    //    has_trivial_destructor_after_move testing
+   //
+   //    With an always-equal allocator a moved-from string does not own memory
    ////////////////////////////////////
    // default allocator
    {
       typedef boost::container::basic_string<char> cont;
-      typedef cont::allocator_type allocator_type;
-      typedef boost::container::allocator_traits<allocator_type>::pointer pointer;
       BOOST_CONTAINER_STATIC_ASSERT_MSG
-      (  (boost::has_trivial_destructor_after_move<cont>::value ==
-          (boost::has_trivial_destructor_after_move<allocator_type>::value &&
-           boost::has_trivial_destructor_after_move<pointer>::value)),
+      (  boost::has_trivial_destructor_after_move<cont>::value,
           "has_trivial_destructor_after_move(default allocator) test failed");
    }
    // std::allocator
@@ -2477,13 +2861,36 @@ int main()
       typedef cont::allocator_type allocator_type;
       typedef boost::container::allocator_traits<allocator_type>::pointer pointer;
       BOOST_CONTAINER_STATIC_ASSERT_MSG
-      (  (boost::has_trivial_destructor_after_move<cont>::value ==
-          (boost::has_trivial_destructor_after_move<allocator_type>::value &&
-           boost::has_trivial_destructor_after_move<pointer>::value)),
+      (  boost::has_trivial_destructor_after_move<cont>::value ==
+            (boost::has_trivial_destructor_after_move<allocator_type>::value &&
+             boost::has_trivial_destructor_after_move<pointer>::value),
           "has_trivial_destructor_after_move(std::allocator) test failed");
    }
 
    test_with_lightweight_test();
 
-   return boost::report_errors();
+   
+   ////////////////////////////////////
+   //    Void value_type allocator
+   ////////////////////////////////////
+   BOOST_TEST((test::test_void_allocator
+         < basic_string<char, std::char_traits<char>, new_allocator<void> >
+         , new_allocator<char> >()));
+
+   if(!test_move_assign_noexcept())
+      return 1;
+
+   test_single_pass_iterator();
+
+   test_getline_char_types();
+
+   test_free_erase();
+
+   test_stream_input_extraction();
+
+   test_string_view_constructor_allocator();
+
+   test_ctad_with_allocator();
+
+return boost::report_errors();
 }

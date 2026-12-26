@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """import_boost.py — import the pinned official Boost release into upstream/boost/.
 
-Fetches boost_1_92_0.tar.gz (verified against a pinned SHA-256), then extracts
+Fetches boost_1_93_0.tar.gz (verified against a pinned SHA-256), then extracts
 into upstream/boost/ only the content needed for a module packaging build:
 the aggregated include root boost/, the library sources libs/ (pruned of
 docs/examples/Jamfiles/CI files), tools/cmake, CMakeLists.txt, LICENSE and
@@ -24,10 +24,10 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
-VERSION = "1.92.0"
+VERSION = "1.93.0"
 TARBALL_NAME = "boost_{}.tar.gz".format(VERSION.replace(".", "_"))
 DEFAULT_URL = f"https://archives.boost.io/release/{VERSION}/source/{TARBALL_NAME}"
-PIN_SHA256 = "c4a3b310ddd2472416e091067166b0713be97c63f38c212c484ada022fd296ce"
+PIN_SHA256 = "63439228b95bae035ca1c61c3e30fce9d85ffd1adb3ccb759ef99f017b9aa9c2"
 
 ROOT = Path(__file__).resolve().parent.parent
 DST = ROOT / "upstream" / "boost"
@@ -198,6 +198,9 @@ def write_source_md(actual_sha256: str, url: str) -> None:
             title, "\n".join(f"- `{i}`" for i in sorted(items))
         )
 
+    major, minor, patch = (int(part) for part in VERSION.split("."))
+    boost_version_int = major * 100000 + minor * 100 + patch
+
     text = """# Vendored Boost source
 
 This directory is the pinned official Boost release, pruned for a wrapper
@@ -207,7 +210,7 @@ wrapper TUs and headers in `port/`, adaptations in `patches/`.
 | Field | Value |
 | --- | --- |
 | Upstream project | Boost |
-| Upstream version | {version} (BOOST_VERSION 109200) |
+| Upstream version | {version} (BOOST_VERSION {version_int}) |
 | Source URL | {url} |
 | Archive | `{tarball}` |
 | Archive SHA-256 | `{sha}` |
@@ -230,6 +233,7 @@ Reported layout: every member below the archive's wrapping directory that is not
 listed as pruned is copied byte-for-byte, except the normalized files above.
 """.format(
         version=VERSION,
+        version_int=boost_version_int,
         url=url,
         tarball=TARBALL_NAME,
         sha=actual_sha256,

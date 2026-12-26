@@ -1,7 +1,10 @@
-// Copyright (c) 2018-2025 Jean-Louis Leroy
+// Copyright (c) 2017-2026 Jean-Louis Leroy
 // Distributed under the Boost Software License, Version 1.0.
 // See accompanying file LICENSE_1_0.txt
 // or copy at http://www.boost.org/LICENSE_1_0.txt)
+
+// Expected diagnostic, as a CMake regex (see CMakeLists.txt).
+// expected-error: std::shared_ptr cannot be passed by non-const lvalue reference
 
 #include <boost/openmethod.hpp>
 #include <boost/openmethod/interop/std_shared_ptr.hpp>
@@ -22,5 +25,6 @@ BOOST_OPENMETHOD_OVERRIDE(poke, (shared_virtual_ptr<Cat>&), void) {
 int main() {
     Cat felix;
     poke(felix);
+
     return 0;
 }

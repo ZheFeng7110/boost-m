@@ -1,4 +1,4 @@
-// Copyright (c) 2018-2025 Jean-Louis Leroy
+// Copyright (c) 2017-2026 Jean-Louis Leroy
 // Distributed under the Boost Software License, Version 1.0.
 // See accompanying file LICENSE_1_0.txt
 // or copy at http://www.boost.org/LICENSE_1_0.txt)
@@ -6,13 +6,16 @@
 #include <boost/openmethod.hpp>
 #include <boost/openmethod/initialize.hpp>
 
+#include "test_classes.hpp"
+
 #define BOOST_TEST_MODULE test_rolex
 #include <boost/test/unit_test.hpp>
 
 using boost::openmethod::virtual_ptr;
 
 struct Role {
-    virtual ~Role() {}
+    virtual ~Role() {
+    }
 };
 
 struct Employee : Role {
@@ -26,7 +29,8 @@ struct Manager : Employee {
 struct Founder : Role {};
 
 struct Expense {
-    virtual ~Expense() {}
+    virtual ~Expense() {
+    }
 };
 
 struct Public : Expense {};
@@ -35,7 +39,7 @@ struct Metro : Public {};
 struct Taxi : Expense {};
 struct PrivateJet : Expense {};
 
-BOOST_OPENMETHOD_CLASSES(
+BOOST_OPENMETHOD_TEST_CLASSES(
     Role, Employee, Manager, Founder, Expense, Public, Bus, Metro, Taxi,
     PrivateJet);
 
@@ -182,3 +186,5 @@ BOOST_AUTO_TEST_CASE(approve_via_wrapper) {
     BOOST_TEST(call_approve(m, taxi, 10) == true);
     BOOST_TEST(call_approve(f, taxi, 10) == true);
 }
+
+BOOST_OPENMETHOD_TEST_REGISTER_CLASSES();

@@ -9,6 +9,9 @@
 //////////////////////////////////////////////////////////////////////////////
 #include <memory>
 #include <deque>
+#ifdef _MSC_VER
+#pragma warning(disable : 4530) // C++ exception handler used, but unwind semantics are not enabled
+#endif
 #include <iostream>
 #include <list>
 
@@ -27,11 +30,13 @@
 #include <string>
 #include "emplace_test.hpp"
 #include "propagate_allocator_test.hpp"
+#include "allocator_test.hpp"
 #include "vector_test.hpp"
 #include "default_init_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
 
-#include <boost/core/lightweight_test.hpp>
+#include "lightweight_test.hpp"
+#include "unqualified_swap_test.hpp"
 
 using namespace boost::container;
 
@@ -155,7 +160,9 @@ bool do_test()
          IntType move_me(i);
          cntc.insert(cntc.end(), boost::move(move_me));
          stdc.insert(stdc.end(), i);
-         if(!test::CheckEqualContainers(cntc, stdc))
+         //A full comparison after each insertion is quadratic and slow in debug
+         //so the containers are compared each "max" insertions
+         if((i % max) == 0 && !test::CheckEqualContainers(cntc, stdc))
             return false;
       }
       if(!test::CheckEqualContainers(cntc, stdc)) return false;
@@ -167,7 +174,8 @@ bool do_test()
          IntType move_me(i);
          cntc.push_back(boost::move(move_me));
          stdc.push_back(i);
-         if(!test::CheckEqualContainers(cntc, stdc)) return false;
+         if((i % max) == 0 && !test::CheckEqualContainers(cntc, stdc))
+            return false;
       }
       if(!test::CheckEqualContainers(cntc, stdc)) return false;
 
@@ -178,7 +186,7 @@ bool do_test()
          IntType move_me(i);
          cntc.push_front(boost::move(move_me));
          stdc.push_front(i);
-         if(!test::CheckEqualContainers(cntc, stdc))
+         if((i % max) == 0 && !test::CheckEqualContainers(cntc, stdc))
             return false;
       }
       if(!test::CheckEqualContainers(cntc, stdc)) return false;
@@ -326,6 +334,11 @@ bool test_ctad()  //Older clang versions suffer from ICE here
       deque<int>  test = deque<int>(gold.begin(), gold.end(), new_allocator<int>());
       if (!test::CheckEqualContainers(gold, test)) return false;
    }
+   {
+      deque test(5, 3);
+      deque test2(5, 3, new_allocator<int>());
+      if (test.size() != 5u || test2.size() != 5u || test[4] != 3 || test2[4] != 3) return false;
+   }
    return true;
 }
 #else
@@ -423,8 +436,78 @@ struct alloc_propagate_base<boost_container_deque>
 //Test the expected sizeof()
 BOOST_CONTAINER_STATIC_ASSERT_MSG(4*sizeof(void*) == sizeof(deque<int>), "sizeof has an unexpected value");
 
+bool test_unqualified_swap()
+{
+   namespace us = boost_container_test_unqualified_swap;
+   {  typedef boost::container::deque<int> cont;
+      cont a;  a.push_back(1);  a.push_back(2);
+      cont b;  b.push_back(7);  b.push_back(8);  b.push_back(9);
+      if(!us::test_unqualified_swap(a, b))
+         return false;
+   }
+   return true;
+}
+
+//A size whose number of blocks times the block size overflows size_type must throw
+template<bool Reservable>
+bool test_huge_size_length_error()
+{
+   #ifndef BOOST_NO_EXCEPTIONS
+   typedef typename boost::container::deque_options<boost::container::reservable<Reservable> >::type options_t;
+   boost::container::deque<char, void, options_t> d(10u, 'a');
+   //Sizes above max_size(): a smaller size can throw bad_alloc instead
+   const std::size_t max = d.max_size();
+   const std::size_t sizes[] = { std::size_t(-1), std::size_t(-1) - 1u, max == std::size_t(-1) ? max : std::size_t(max + 1u) };
+   for(std::size_t i = 0; i != sizeof(sizes)/sizeof(sizes[0]); ++i){
+      bool length_error_thrown = false;
+      try{
+         d.resize(sizes[i]);
+      }
+      catch(const boost::container::length_error_t &){
+         length_error_thrown = true;
+      }
+      catch(...){
+      }
+      if(!length_error_thrown || d.size() != 10u)
+         return false;
+   }
+   #endif   //BOOST_NO_EXCEPTIONS
+   return true;
+}
+
+bool test_reserve_capacity()
+{
+   //reserve_back and reserve_front reach the requested capacity also when the
+   //missing capacity is not bigger than the free slots
+   typedef deque<int, void, deque_options< reservable<true>, block_size<8u> >::type> deque_t;
+   deque_t d;
+   d.reserve_back(10u);
+   if(d.back_capacity() < 10u)
+      return false;
+   const deque_t::size_type c = d.back_capacity();
+   d.reserve_back(c + 5u);
+   if(d.back_capacity() < c + 5u)
+      return false;
+   d.push_back(1);
+   d.push_back(2);
+   d.reserve_front(13u);
+   if(d.front_capacity() < 13u)
+      return false;
+   const deque_t::size_type cf = d.front_capacity();
+   d.reserve_front(cf + 5u);
+   if(d.front_capacity() < cf + 5u)
+      return false;
+   return d.size() == 2u && d.front() == 1 && d.back() == 2;
+}
+
 int main ()
 {
+   if(!test_huge_size_length_error<false>() || !test_huge_size_length_error<true>())
+      return 1;
+
+   if(!test_unqualified_swap())
+      return 1;
+
    if(!do_recursive_deque_test())
       return 1;
 
@@ -457,6 +540,16 @@ int main ()
       d.resize(1);
    }
 
+
+   ////////////////////////////////////
+   //    Void value_type allocator
+   ////////////////////////////////////
+   if(!test::test_void_allocator
+         < deque<int, new_allocator<void> >
+         , new_allocator<int> >()) {
+      std::cerr << "test_void_allocator deque failed" << std::endl;
+      return 1;
+   }
 
    ////////////////////////////////////
    //    Allocator implementations
@@ -542,6 +635,9 @@ int main ()
                                boost::has_trivial_destructor_after_move<pointer>::value)
                              , "has_trivial_destructor_after_move(std::allocator) test failed");
    }
+
+   if(!test_reserve_capacity())
+      return 1;
 
    return 0;
 }

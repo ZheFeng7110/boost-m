@@ -11,14 +11,19 @@
 #include <boost/container/adaptive_pool.hpp>
 
 #include <map>
+#include <vector>
+#include <string>
+#include <iostream>
 
 #include "print_container.hpp"
 #include "movable_int.hpp"
 #include "dummy_test_allocator.hpp"
 #include "map_test.hpp"
 #include "propagate_allocator_test.hpp"
+#include "allocator_test.hpp"
 #include "emplace_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
+#include "unqualified_swap_test.hpp"
 
 using namespace boost::container;
 
@@ -390,8 +395,75 @@ bool constructor_template_auto_deduction_test()
 BOOST_CONTAINER_STATIC_ASSERT_MSG(4*sizeof(void*) == sizeof(map<int, int>), "sizeof has an unexpected value");
 BOOST_CONTAINER_STATIC_ASSERT_MSG(4*sizeof(void*) == sizeof(multimap<int, int>), "sizeof has an unexpected value");
 
+bool test_unqualified_swap()
+{
+   namespace us = boost_container_test_unqualified_swap;
+   {  typedef boost::container::map<int, int> cont;
+      cont a;  a.insert(cont::value_type(1, 10));  a.insert(cont::value_type(2, 20));
+      cont b;  b.insert(cont::value_type(7, 70));  b.insert(cont::value_type(8, 80));
+      if(!us::test_unqualified_swap(a, b))
+         return false;
+   }
+   {  typedef boost::container::multimap<int, int> cont;
+      cont a;  a.insert(cont::value_type(1, 10));  a.insert(cont::value_type(2, 20));
+      cont b;  b.insert(cont::value_type(7, 70));  b.insert(cont::value_type(8, 80));
+      if(!us::test_unqualified_swap(a, b))
+         return false;
+   }
+   return true;
+}
+
+//A key type that can only be explicitly constructed from int
+struct explicit_int_key
+{
+   int v;
+   explicit explicit_int_key(int x) : v(x) {}
+   friend bool operator<(const explicit_int_key &a, const explicit_int_key &b)
+   {  return a.v < b.v;  }
+};
+
+//The range constructor and range insert of unique maps accept pairs
+//whose first member is only convertible to the key type
+bool test_range_of_convertible_pairs()
+{
+   {
+      std::vector<std::pair<const char*, int> > v;
+      v.push_back(std::pair<const char*, int>("b", 2));
+      v.push_back(std::pair<const char*, int>("a", 1));
+      v.push_back(std::pair<const char*, int>("b", 3));
+      typedef map<std::string, int> map_t;
+      map_t m(v.begin(), v.end());
+      if(m.size() != 2u || m["a"] != 1 || m["b"] != 2)
+         return false;
+      map_t m2;
+      m2.insert(v.begin(), v.end());
+      m2.insert(v.begin(), v.end());
+      if(m2 != m)
+         return false;
+   }
+   {
+      std::vector<std::pair<int, int> > v;
+      v.push_back(std::pair<int, int>(2, 2));
+      v.push_back(std::pair<int, int>(1, 1));
+      v.push_back(std::pair<int, int>(2, 3));
+      typedef map<explicit_int_key, int> map_t;
+      map_t m(v.begin(), v.end());
+      if(m.size() != 2u || m.begin()->first.v != 1 || m.rbegin()->second != 2)
+         return false;
+      map_t m2;
+      m2.insert(v.begin(), v.end());
+      if(m2.size() != 2u || m2.begin()->first.v != 1 || m2.rbegin()->second != 2)
+         return false;
+   }
+   return true;
+}
+
 int main ()
 {
+   if(!test_unqualified_swap())
+      return 1;
+
+
    using namespace boost::container::test;
    //Recursive container instantiation
    {
@@ -416,6 +488,16 @@ int main ()
       std::pair<const pair_t,pair_t> p;
       s.insert(p);
       s.emplace(p);
+   }
+
+   ////////////////////////////////////
+   //    Void value_type allocator
+   ////////////////////////////////////
+   if(!test::test_void_allocator
+         < map<int, int, std::less<int>, new_allocator<void> >
+         , new_allocator< std::pair<const int, int> > >()) {
+      std::cerr << "test_void_allocator map failed" << std::endl;
+      return 1;
    }
 
    ////////////////////////////////////
@@ -560,6 +642,15 @@ int main ()
    if (!boost::container::test::instantiate_constructors<map<int, int>, multimap<int, int> >())
       return 1;
 
+   if (!boost::container::test::test_comparator_operations< map<int, int>, multimap<int, int> >())
+      return 1;
+
+   if (!boost::container::test::test_function_pointer_comparator
+         < map<int, int, bool(*)(int, int)>
+         , multimap<int, int, bool(*)(int, int)>
+         >())
+      return 1;
+
    test::test_merge_from_different_comparison();
 
    if (!test::test_heterogeneous_lookup
@@ -644,6 +735,9 @@ int main ()
            , "has_trivial_destructor_after_move(multimap, std::allocator) test failed");
       }
    }
+
+   if(!test_range_of_convertible_pairs())
+      return 1;
 
    return 0;
 }

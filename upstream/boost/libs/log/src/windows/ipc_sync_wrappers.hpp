@@ -1,5 +1,5 @@
 /*
- *              Copyright Andrey Semashev 2016.
+ *          Copyright Andrey Semashev 2016 - 2026.
  * Distributed under the Boost Software License, Version 1.0.
  *    (See accompanying file LICENSE_1_0.txt or copy at
  *          http://www.boost.org/LICENSE_1_0.txt)
@@ -126,20 +126,27 @@ public:
 class interprocess_semaphore
 {
 private:
-    typedef boost::winapi::DWORD_ NTSTATUS_;
+    using NTSTATUS_ = boost::winapi::DWORD_;
     struct semaphore_basic_information
     {
         boost::winapi::ULONG_ current_count; // current semaphore count
         boost::winapi::ULONG_ maximum_count; // max semaphore count
     };
-    typedef NTSTATUS_ (__stdcall *nt_query_semaphore_t)(boost::winapi::HANDLE_ h, unsigned int info_class, semaphore_basic_information* pinfo, boost::winapi::ULONG_ info_size, boost::winapi::ULONG_* ret_len);
-    typedef bool (*is_semaphore_zero_count_t)(boost::winapi::HANDLE_ h);
+    using nt_query_semaphore_t = NTSTATUS_ (__stdcall *)
+    (
+        boost::winapi::HANDLE_ h,
+        unsigned int info_class,
+        semaphore_basic_information* pinfo,
+        boost::winapi::ULONG_ info_size,
+        boost::winapi::ULONG_* ret_len
+    );
+    using is_semaphore_zero_count_t = bool (*)(boost::winapi::HANDLE_ h);
 
 private:
     auto_handle m_sem;
 
     static boost::atomic< is_semaphore_zero_count_t > is_semaphore_zero_count;
-    static nt_query_semaphore_t nt_query_semaphore;
+    static boost::atomic< nt_query_semaphore_t > nt_query_semaphore;
 
 public:
     void create_or_open(const wchar_t* name, permissions const& perms = permissions());
@@ -398,8 +405,17 @@ private:
         bool m_checked_for_zero;
         //! The semaphore id
         const uint32_t m_id;
+        //! Number of threads in the current process blocked on the semaphore
+        uint32_t m_local_waiters;
+        //! Number of threads in the current process that failed to re-lock the mutex after blocking on the semaphore. Must not be greater than `m_local_waiters`.
+        boost::atomic< uint32_t > m_local_failed_waiters;
 
-        explicit semaphore_info(uint32_t id) BOOST_NOEXCEPT : m_last_check_for_zero(0u), m_id(id)
+        explicit semaphore_info(uint32_t id) BOOST_NOEXCEPT :
+            m_last_check_for_zero(0u),
+            m_checked_for_zero(false),
+            m_id(id),
+            m_local_waiters(0u),
+            m_local_failed_waiters(0u)
         {
         }
 
@@ -414,6 +430,14 @@ private:
             }
 
             return (now - m_last_check_for_zero) >= 2000u;
+        }
+
+        //! Recovers the actual number of local waiters after a failed wait
+        void recover_local_waiters() BOOST_NOEXCEPT
+        {
+            // Do a fast load first for the fast path
+            if (BOOST_UNLIKELY(m_local_failed_waiters.load(boost::memory_order_relaxed) > 0u))
+                m_local_waiters -= m_local_failed_waiters.exchange(0u, boost::memory_order_relaxed);
         }
 
         BOOST_DELETED_FUNCTION(semaphore_info(semaphore_info const&))

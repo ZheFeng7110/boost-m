@@ -17,6 +17,7 @@
 
 #include <boost/asio/detail/config.hpp>
 #include <exception>
+#include <boost/asio/detail/native_executors.hpp>
 #include <boost/asio/detail/non_const_lvalue.hpp>
 #include <boost/asio/detail/type_traits.hpp>
 #include <boost/asio/execution/blocking.hpp>
@@ -188,11 +189,11 @@ public:
   }
 #endif // !defined(BOOST_ASIO_NO_TS_EXECUTORS)
 
-#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+#if !defined(GENERATING_DOCUMENTATION)
 private:
   friend struct BOOST_ASIO_VERSIONED_NAME(require_fn)::impl;
   friend struct BOOST_ASIO_VERSIONED_NAME(prefer_fn)::impl;
-#endif // !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+#endif // !defined(GENERATING_DOCUMENTATION)
 
   /// Obtain an executor with the @c blocking.possibly property.
   /**
@@ -336,6 +337,9 @@ private:
         can_prefer<const Executor&, Property>::value
       > = 0,
       constraint_t<
+        !is_identity_prefer<const Executor&, Property>::value
+      > = 0,
+      constraint_t<
         !is_convertible<Property, execution::blocking_t>::value
       > = 0,
       constraint_t<
@@ -348,7 +352,7 @@ private:
         Blocking, InlineExceptionHandling>(boost::asio::prefer(executor_, p));
   }
 
-#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+#if !defined(GENERATING_DOCUMENTATION)
 private:
   friend struct BOOST_ASIO_VERSIONED_NAME(query_fn)::impl;
   friend struct boost::asio::execution::detail::blocking_t<0>;
@@ -606,6 +610,39 @@ inline_or(ExecutionContext& ctx,
 
 #if !defined(GENERATING_DOCUMENTATION)
 
+namespace detail {
+
+template <typename Executor, typename Blocking,
+    typename InlineExceptionHandling>
+struct native_execute_kind<
+    inline_or_executor<Executor, Blocking, InlineExceptionHandling>>
+{
+  using type = conditional_t<
+      (is_same<Blocking, execution::blocking_t::always_t>::value
+          || is_same<Blocking, execution::blocking_t::possibly_t>::value)
+        && is_same<InlineExceptionHandling,
+          execution::inline_exception_handling_t::propagate_t>::value,
+      native_execute_kinds::native,
+      native_execute_kinds::none
+    >;
+};
+
+template <typename Executor, typename Blocking,
+    typename InlineExceptionHandling>
+struct native_outstanding_work_kind<
+    inline_or_executor<Executor, Blocking, InlineExceptionHandling>>
+{
+  using type = conditional_t<
+      is_same<
+        native_outstanding_work_kind_t<Executor>,
+        native_outstanding_work_kinds::native
+      >::value,
+      native_outstanding_work_kinds::native,
+      native_outstanding_work_kinds::none
+    >;
+};
+
+} // namespace detail
 namespace traits {
 
 #if !defined(BOOST_ASIO_HAS_DEDUCED_EQUALITY_COMPARABLE_TRAIT)
@@ -810,6 +847,7 @@ struct prefer_member<
     inline_or_executor<Executor, Blocking, InlineExceptionHandling>, Property,
     enable_if_t<
       can_prefer<const Executor&, Property>::value
+        && !is_identity_prefer<const Executor&, Property>::value
         && !is_convertible<Property, execution::blocking_t::always_t>::value
     >
   >

@@ -19,17 +19,7 @@
 #include <boost/asio/detail/socket_types.hpp>
 #if defined(BOOST_ASIO_USE_WOLFSSL)
 # include <wolfssl/options.h>
-# include <wolfssl/openssl/conf.h>
-# include <wolfssl/openssl/ssl.h>
-# if !defined(OPENSSL_NO_ENGINE)
-#  include <wolfssl/openssl/engine.h>
-# endif // !defined(OPENSSL_NO_ENGINE)
-# include <wolfssl/openssl/dh.h>
-# include <wolfssl/openssl/err.h>
-# include <wolfssl/openssl/rsa.h>
-# include <wolfssl/openssl/x509.h>
-# include <wolfssl/openssl/x509v3.h>
-#else // defined(BOOST_ASIO_USE_WOLFSSL)
+#endif // defined(BOOST_ASIO_USE_WOLFSSL)
 #include <openssl/conf.h>
 #include <openssl/ssl.h>
 #if !defined(OPENSSL_NO_ENGINE)
@@ -40,6 +30,5 @@
 #include <openssl/rsa.h>
 #include <openssl/x509.h>
 #include <openssl/x509v3.h>
-#endif // defined(BOOST_ASIO_USE_WOLFSSL)
 
 #endif // BOOST_ASIO_SSL_DETAIL_OPENSSL_TYPES_HPP

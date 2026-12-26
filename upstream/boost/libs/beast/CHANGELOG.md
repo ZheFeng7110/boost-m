@@ -1,3 +1,33 @@
+Version 362:
+
+* `http::ext_list` does not carry parameters from the previous extension into one that has none
+* `detail::base64::decoded_size` accounts for unpadded input
+* Fixed the `@tparam` name in the `buffers_iterator_type` documentation
+* `zlib::deflate_stream` and `zlib::inflate_stream` are ported from zlib 1.3.2
+* `zlib::deflate_stream::reset` rejects `windowBits` 8
+* `zlib::deflate_stream::write` returns `error::stream_error` for null buffer pointers
+* `zlib::deflate_stream` uses `memLevel` 8 by default
+* `zlib::inflate_stream::write` returns `error::stream_error` for null buffer pointers
+* `zlib::inflate_stream::write` errors from corrupt input are sticky until the stream is reset
+* `websocket::stream` answers a permessage-deflate `server_max_window_bits=8` offer with 8 instead of 9
+* `websocket::stream` fails the client handshake with `error::bad_sec_extensions` when the permessage-deflate response is malformed, was not offered, or exceeds the offered `server_max_window_bits`
+* `websocket::stream` compresses with the offered `client_max_window_bits` when the permessage-deflate response omits it or returns a larger value
+* `websocket::stream` omits `server_max_window_bits` from the permessage-deflate offer when it is the default of 15
+* `websocket::stream` offers `client_max_window_bits` without a value when it is the default of 15
+* `http::message::chunked` reports the framing of the last `Transfer-Encoding` field, matching the parser
+* `http::message::chunked` combines repeated `Transfer-Encoding` fields when setting or clearing the chunked encoding
+* `http::basic_parser` rejects a `Transfer-Encoding` value that is not a valid token list
+* The example root certificates are regenerated from NSS 3.132 and exclude the eMudhra emSign roots
+* `http::async_read` honors cancellation between intermediate reads
+* `http::async_read_some` does not complete inside the initiating function on `error::buffer_overflow`
+* `websocket::stream` honors cancellation between intermediate operations
+* `beast::async_write` honors cancellation between intermediate writes
+* `saved_handler` move construction and move assignment accept an empty source
+* `http::basic_chunk_extensions` is empty after `clear` or a failed `parse`
+* `http::basic_chunk_extensions::insert` accepts default-constructed `string_view` arguments
+
+--------------------------------------------------------------------------------
+
 Version 361:
 
 * `websocket::stream` accepts close code 1014 (bad gateway)

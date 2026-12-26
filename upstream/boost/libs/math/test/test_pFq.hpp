@@ -24,6 +24,7 @@
 
 #include <boost/math/special_functions/hypergeometric_pFq.hpp>
 #include <boost/math/special_functions/relative_difference.hpp>
+#include <vector>
 
 #ifdef _MSC_VER
 #pragma warning(disable:4127)
@@ -251,6 +252,44 @@ void test_spots_2F1(T, const char*)
 }
 
 template <class T>
+void test_cancellation_2F1(T, const char*)
+{
+   //
+   // https://github.com/boostorg/math/issues/1522
+   // The series here cancel so badly that most of the digits in the result are wrong.  The error estimate
+   // says so if it is requested, and if it's not then an exception must be raised rather than returning a
+   // value that is wrong in most of its digits.  Reference values calculated with Arb:
+   //
+   static const std::array<std::array<T, 5>, 2> data = { {
+      { SC_(9.0625), SC_(13.625), SC_(4.5), SC_(-0.6875), SC_(2.107503713242693781171923454116933960691675630871e-5) },
+      { SC_(45.5), SC_(0.125), SC_(4.5), SC_(-0.6875), SC_(0.762999969577181178354134721632979164888521564591) },
+   } };
+   for (auto row = data.begin(); row != data.end(); ++row)
+   {
+      T norm;
+      T result = boost::math::hypergeometric_pFq({ (*row)[0], (*row)[1] }, { (*row)[2] }, (*row)[3], &norm);
+      BOOST_CHECK_LE(fabs(result - (*row)[4]), norm);
+      // norm is scaled by the epsilon of T, but the series is summed (and the decision to throw made) in the
+      // evaluation type, which is more precise when T is promoted, e.g. double to a quad precision long double:
+      typedef typename boost::math::policies::evaluation<T, boost::math::policies::policy<> >::type value_type;
+      T eval_norm = norm * T(boost::math::tools::epsilon<value_type>() / boost::math::tools::epsilon<T>());
+      // Types of up to 64 bits lose more than half their digits; a quad precision long double keeps more than half:
+      if (boost::math::tools::digits<value_type>() <= 64)
+      {
+         BOOST_CHECK_GT(eval_norm, boost::math::tools::root_epsilon<T>() * fabs(result));
+      }
+      if (eval_norm > boost::math::tools::root_epsilon<T>() * fabs(result))
+      {
+         BOOST_CHECK_THROW(boost::math::hypergeometric_pFq({ (*row)[0], (*row)[1] }, { (*row)[2] }, (*row)[3]), boost::math::evaluation_error);
+      }
+      else
+      {
+         BOOST_CHECK_EQUAL(boost::math::hypergeometric_pFq({ (*row)[0], (*row)[1] }, { (*row)[2] }, (*row)[3]), result);
+      }
+   }
+}
+
+template <class T>
 void test_spots_0F2(T, const char*)
 {
 #include "hypergeometric_0F2.ipp"
@@ -323,6 +362,27 @@ void test_special_cases(T, const char*)
     }
 }
 
+// Issue #1643: more than BOOST_MATH_PFQ_MAX_B_TERMS b terms is a domain error. When the policy
+// doesn't throw, the series must return NaN rather than overrun its fixed size crossover buffer.
+template <class T>
+void test_too_many_b_terms(T, const char*)
+{
+   using nothrow_policy = boost::math::policies::policy<boost::math::policies::domain_error<boost::math::policies::ignore_error>, boost::math::policies::evaluation_error<boost::math::policies::ignore_error>>;
+
+   const std::vector<T> a {T(1)};
+   std::vector<T> b {};
+   for (auto i {1}; i <= BOOST_MATH_PFQ_MAX_B_TERMS + 1; ++i)
+   {
+      b.push_back(T(i));
+   }
+
+   BOOST_CHECK_THROW(boost::math::hypergeometric_pFq(a, b, T(0.5)), std::domain_error);
+   BOOST_MATH_IF_CONSTEXPR(std::numeric_limits<T>::has_quiet_NaN)
+   {
+      BOOST_CHECK((boost::math::isnan)(boost::math::hypergeometric_pFq(a, b, T(0.5), static_cast<T*>(nullptr), nothrow_policy())));
+   }
+}
+
 template <class T>
 void test_spots(T z, const char* type_name)
 {
@@ -334,5 +394,7 @@ void test_spots(T z, const char* type_name)
    test_spots_1F2(z, type_name);
    test_spots_2F2(z, type_name);
    test_spots_2F1(z, type_name);
+   test_cancellation_2F1(z, type_name);
    test_special_cases(z, type_name);
+   test_too_many_b_terms(z, type_name);
 }

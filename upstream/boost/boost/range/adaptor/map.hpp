@@ -157,16 +157,14 @@ namespace boost
 
     namespace adaptors
     {
-        // boost-module vendor patch: this forwarder used to live in an
-        // anonymous namespace (internal linkage, no qualified name), so a
-        // module could not re-export the pipe-syntax entity
-        // boost::adaptors::<name>. An inline const object keeps the public
-        // spelling and gives external linkage with cross-TU dedup.
-            inline const range_detail::map_keys_forwarder map_keys =
+        namespace
+        {
+            const range_detail::map_keys_forwarder map_keys =
                                             range_detail::map_keys_forwarder();
 
-            inline const range_detail::map_values_forwarder map_values =
+            const range_detail::map_values_forwarder map_values =
                                            range_detail::map_values_forwarder();
+        }
 
         template<class StdPairRange>
         inline select_first_range<StdPairRange>

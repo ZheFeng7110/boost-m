@@ -1,4 +1,4 @@
-// Copyright (c) 2018-2025 Jean-Louis Leroy
+// Copyright (c) 2017-2026 Jean-Louis Leroy
 // Distributed under the Boost Software License, Version 1.0.
 // See accompanying file LICENSE_1_0.txt
 // or copy at http://www.boost.org/LICENSE_1_0.txt)
@@ -29,9 +29,14 @@ class Dolphin : public interfaces::Animal {};
 #include <boost/openmethod.hpp>
 #include <boost/openmethod/initialize.hpp>
 
+#include "test_classes.hpp"
+
 using boost::openmethod::virtual_;
 
-BOOST_OPENMETHOD_CLASSES(
+// Dolphin has no overrider of its own and is named in no method signature,
+// but it is a namespace-scope class deriving publicly from a class the methods
+// below dispatch on, so the scan finds it like the others.
+BOOST_OPENMETHOD_TEST_CLASSES(
     interfaces::Animal, canis::Dog, canis::Bulldog, felis::Cat,
     delphinus::Dolphin);
 
@@ -45,7 +50,7 @@ BOOST_OPENMETHOD_OVERRIDE(poke, (Dog&), std::string) {
 }
 
 // implement 'poke' for bulldogs
-BOOST_OPENMETHOD_OVERRIDE(poke, (Bulldog & dog), std::string) {
+BOOST_OPENMETHOD_OVERRIDE(poke, (Bulldog& dog), std::string) {
     return next(dog) + " and bite";
 }
 } // namespace canis
@@ -102,3 +107,5 @@ auto main() -> int {
     std::cout << "hector meets flipper: " << meet(*hector, *flipper)
               << "\n"; // ignore
 }
+
+BOOST_OPENMETHOD_TEST_REGISTER_CLASSES();

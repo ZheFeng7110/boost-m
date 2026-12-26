@@ -24,6 +24,10 @@
 namespace boost {
 namespace asio {
 BOOST_ASIO_INLINE_NAMESPACE_BEGIN
+namespace detail
+{
+  class executor_function;
+}
 
 class system_context;
 
@@ -46,11 +50,11 @@ public:
   {
   }
 
-#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+#if !defined(GENERATING_DOCUMENTATION)
 private:
   friend struct BOOST_ASIO_VERSIONED_NAME(require_fn)::impl;
   friend struct BOOST_ASIO_VERSIONED_NAME(prefer_fn)::impl;
-#endif // !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+#endif // !defined(GENERATING_DOCUMENTATION)
 
   /// Obtain an executor with the @c blocking.possibly property.
   /**
@@ -177,7 +181,7 @@ private:
         Relationship, std::allocator<void>>();
   }
 
-#if !defined(GENERATING_DOCUMENTATION) && !defined(BOOST_ASIO_MSVC)
+#if !defined(GENERATING_DOCUMENTATION)
 private:
   friend struct BOOST_ASIO_VERSIONED_NAME(query_fn)::impl;
   friend struct boost::asio::execution::detail::blocking_t<0>;
@@ -420,19 +424,24 @@ private:
   {
   }
 
-  /// Execution helper implementation for the possibly blocking property.
+  // Execution helper implementation for the possibly blocking property.
   template <typename Function>
   void do_execute(Function&& f,
       execution::blocking_t::possibly_t) const;
 
-  /// Execution helper implementation for the always blocking property.
+  // Execution helper implementation for the always blocking property.
   template <typename Function>
   void do_execute(Function&& f,
       execution::blocking_t::always_t) const;
 
-  /// Execution helper implementation for the never blocking property.
+  // Execution helper implementation for the never blocking property.
   template <typename Function>
   void do_execute(Function&& f,
+      execution::blocking_t::never_t) const;
+
+  // Execution helper implementation for the never blocking property, for when
+  // a type-erased function is passed.
+  void do_execute(detail::executor_function&& f,
       execution::blocking_t::never_t) const;
 
   // The allocator used for execution functions.

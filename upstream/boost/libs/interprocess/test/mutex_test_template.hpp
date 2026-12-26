@@ -106,7 +106,7 @@ struct test_timedlock
       // Test the lock's constructors.
       {
          // Construct and initialize an ptime for a fast time out.
-         timed_lock_type lock(interprocess_mutex, ptime_delay_ms(unsigned(1*BaseMs)));
+         timed_lock_type lock(interprocess_mutex, ptime_delay_ms(SuccessTimeoutMs));
          BOOST_INTERPROCESS_CHECK(lock ? true : false);
       }
       {
@@ -123,7 +123,7 @@ struct test_timedlock
       BOOST_INTERPROCESS_CHECK(lock ? true : false);
       lock.unlock();
       BOOST_INTERPROCESS_CHECK(!lock);
-      BOOST_INTERPROCESS_CHECK(lock.timed_lock(boost_systemclock_delay_ms(1*BaseMs)));
+      BOOST_INTERPROCESS_CHECK(lock.timed_lock(boost_systemclock_delay_ms(SuccessTimeoutMs)));
       BOOST_INTERPROCESS_CHECK(lock ? true : false);
    }
 };
@@ -158,15 +158,15 @@ struct test_recursive_lock
       }
       {
          //This should always lock
-         lock_twice_timed<lock_type>(mx, ptime_delay_ms(2*BaseMs));
+         lock_twice_timed<lock_type>(mx, ptime_delay_ms(SuccessTimeoutMs));
       }
       {
          //This should always lock
-         lock_twice_timed<lock_type>(mx, boost_systemclock_delay_ms(2*BaseMs));
+         lock_twice_timed<lock_type>(mx, boost_systemclock_delay_ms(SuccessTimeoutMs));
       }
       {
          //This should always lock
-         lock_twice_timed<lock_type>(mx, std_systemclock_delay_ms(2*BaseMs));
+         lock_twice_timed<lock_type>(mx, std_systemclock_delay_ms(SuccessTimeoutMs));
       }
    }
 };
@@ -178,12 +178,19 @@ template<typename M>
 void lock_and_sleep(void *arg, M &sm)
 {
    data<M> *pdata = static_cast<data<M>*>(arg);
+   //Announce the lock is about to be taken, so that a peer holding it knows
+   //when it can release it and still be sure this thread found it owned
+   pdata->m_locking.signal();
    boost::interprocess::scoped_lock<M> l(sm);
-   if(pdata->m_msecs){
-      boost::interprocess::ipcdetail::thread_sleep_ms(unsigned(pdata->m_msecs));
+   //Announce the lock is owned, so that the launcher does not need to guess it
+   //with a sleep, which is unreliable under heavy CPU load
+   pdata->m_acquired.signal();
+   if(pdata->m_block){
+      //Keep the lock until the test says otherwise
+      BOOST_INTERPROCESS_CHECK(pdata->m_release.wait());
    }
-   else{
-      boost::interprocess::ipcdetail::thread_sleep_ms(unsigned(2*BaseMs));
+   else if(pdata->m_msecs){
+      boost::interprocess::ipcdetail::thread_sleep_ms(unsigned(pdata->m_msecs));
    }
 
    ++shared_val;
@@ -193,13 +200,17 @@ void lock_and_sleep(void *arg, M &sm)
 template<typename M>
 void lock_and_catch_errors(void *arg, M &sm)
 {
+   data<M>* pdata = static_cast<data<M>*>(arg);
+   const boost::uint64_t start_us = elapsed_now_us();
    BOOST_INTERPROCESS_TRY
    {
       lock_and_sleep(arg, sm);
    }
    BOOST_INTERPROCESS_CATCH(interprocess_exception const & e)
    {
-      data<M>* pdata = static_cast<data<M>*>(arg);
+      //Record how long the locking attempt took, so that the test can tell a
+      //failure caused by the timeout from a failure happening right away
+      pdata->m_elapsed_us = elapsed_now_us() - start_us;
       pdata->m_error = e.get_error_code();
    } BOOST_INTERPROCESS_CATCH_END
 }
@@ -208,9 +219,14 @@ template<typename M>
 void try_lock_and_sleep(void *arg, M &sm)
 {
    data<M> *pdata = static_cast<data<M>*>(arg);
+   pdata->m_locking.signal();
    boost::interprocess::scoped_lock<M> l(sm, boost::interprocess::defer_lock);
    if (l.try_lock()){
-      boost::interprocess::ipcdetail::thread_sleep_ms(unsigned(2*BaseMs));
+      pdata->m_acquired.signal();
+      if(pdata->m_block){
+         //Keep the lock until the test says otherwise
+         BOOST_INTERPROCESS_CHECK(pdata->m_release.wait());
+      }
       ++shared_val;
       pdata->m_value = shared_val;
    }
@@ -231,6 +247,7 @@ void timed_lock_and_sleep(void *arg, M &sm)
    boost::interprocess::scoped_lock<M>
       l (sm, boost::interprocess::defer_lock);
    bool r = false;
+   pdata->m_locking.signal();
    if(pdata->m_flags == (int)TimedLock){
       r = l.timed_lock(std_systemclock_delay_ms(unsigned(pdata->m_msecs)));
    }
@@ -242,7 +259,11 @@ void timed_lock_and_sleep(void *arg, M &sm)
    }
 
    if (r){
-      boost::interprocess::ipcdetail::thread_sleep_ms(unsigned(2*BaseMs));
+      pdata->m_acquired.signal();
+      if(pdata->m_block){
+         //Keep the lock until the test says otherwise
+         BOOST_INTERPROCESS_CHECK(pdata->m_release.wait());
+      }
       ++shared_val;
       pdata->m_value = shared_val;
    }
@@ -255,19 +276,27 @@ void test_mutex_lock()
 
    M mtx;
 
-   data<M> d1(1);
+   //tm1 keeps the lock until tm2 is about to take it, so that tm2 provably
+   //blocks on an owned mutex. Holding it for a fixed time can't guarantee
+   //that: on a loaded machine launching tm2 can take longer than the hold
+   data<M> d1(1, 0, 0, true);
    data<M> d2(2);
 
-   // Locker one launches, holds the lock for 2*BaseMs seconds.
+   // Locker one launches and holds the lock until released.
    boost::interprocess::ipcdetail::OS_thread_t tm1;
    boost::interprocess::ipcdetail::thread_launch(tm1, thread_adapter<M>(&lock_and_sleep, &d1, mtx));
 
-   //Wait 1*BaseMs
-   boost::interprocess::ipcdetail::thread_sleep_ms(unsigned(1*BaseMs));
+   //Wait until tm1 really owns the lock, so that the order in which both
+   //threads take it is guaranteed no matter how loaded the machine is
+   BOOST_INTERPROCESS_CHECK(d1.m_acquired.wait());
 
-   // Locker two launches, but it won't hold the lock for 2*BaseMs seconds.
+   // Locker two launches and has to wait for the first one to release.
    boost::interprocess::ipcdetail::OS_thread_t tm2;
    boost::interprocess::ipcdetail::thread_launch(tm2, thread_adapter<M>(&lock_and_sleep, &d2, mtx));
+
+   //Only once tm2 is about to lock the mutex can tm1 release it
+   BOOST_INTERPROCESS_CHECK(d2.m_locking.wait());
+   d1.m_release.signal();
 
    //Wait completion
    boost::interprocess::ipcdetail::thread_join(tm1);
@@ -286,28 +315,34 @@ void test_mutex_lock_timeout()
 
    unsigned wait_time_ms = BOOST_INTERPROCESS_TIMEOUT_WHEN_LOCKING_DURATION_MS;
 
-   data<M> d1(1, (int)wait_time_ms * 3);
+   //tm1 keeps the lock until tm2 is done, so that tm2 provably tries to lock
+   //an owned mutex and the library timeout is what makes it fail
+   data<M> d1(1, 0, 0, true);
    data<M> d2(2, (int)wait_time_ms * 1);
 
-   // Locker one launches, and holds the lock for wait_time_ms * 3.
+   // Locker one launches, and holds the lock until released.
    boost::interprocess::ipcdetail::OS_thread_t tm1;
    boost::interprocess::ipcdetail::thread_launch(tm1, thread_adapter<M>(&lock_and_sleep, &d1, mtx));
 
-   //Wait until tm1 acquires the lock
-   boost::interprocess::ipcdetail::thread_sleep_ms(wait_time_ms);
+   //Wait until tm1 really owns the lock
+   BOOST_INTERPROCESS_CHECK(d1.m_acquired.wait());
 
-   // Locker two launches, and attempts to hold the lock for wait_time_ms * 2.
+   // Locker two launches, and should fail to lock after the library timeout.
    boost::interprocess::ipcdetail::OS_thread_t tm2;
    boost::interprocess::ipcdetail::thread_launch(tm2, thread_adapter<M>(&lock_and_catch_errors, &d2, mtx));
 
-   //Wait completion
+   //Wait completion. Only once tm2 is done the lock can be released
    boost::interprocess::ipcdetail::thread_join(tm2);
+   d1.m_release.signal();
    boost::interprocess::ipcdetail::thread_join(tm1);
 
    BOOST_INTERPROCESS_CHECK(d1.m_value == 1);
    BOOST_INTERPROCESS_CHECK(d2.m_value == -1);
    BOOST_INTERPROCESS_CHECK(d1.m_error == no_error);
    BOOST_INTERPROCESS_CHECK(d2.m_error == boost::interprocess::timeout_when_locking_error);
+   //The error must come from waiting for the timeout, not from giving up at
+   //once, which the error code alone can't tell apart
+   BOOST_INTERPROCESS_CHECK(waited_at_least(d2.m_elapsed_us, wait_time_ms));
 }
 
 template<typename M>
@@ -317,23 +352,26 @@ void test_mutex_try_lock()
 
    M mtx;
 
-   data<M> d1(1);
+   //tm1 keeps the lock until tm2 is done, so that tm2 provably tries to lock
+   //an owned mutex instead of relying on tm1 still sleeping by then
+   data<M> d1(1, 0, 0, true);
    data<M> d2(2);
 
-   // Locker one launches, holds the lock for 2*BaseMs seconds.
+   // Locker one launches, holds the lock until released.
    boost::interprocess::ipcdetail::OS_thread_t tm1;
    boost::interprocess::ipcdetail::thread_launch(tm1, thread_adapter<M>(&try_lock_and_sleep, &d1, mtx));
 
-   //Wait 1*BaseMs
-   boost::interprocess::ipcdetail::thread_sleep_ms(unsigned(1*BaseMs));
+   //Wait until tm1 really owns the lock
+   BOOST_INTERPROCESS_CHECK(d1.m_acquired.wait());
 
    // Locker two launches, but it should fail acquiring the lock
    boost::interprocess::ipcdetail::OS_thread_t tm2;
    boost::interprocess::ipcdetail::thread_launch(tm2, thread_adapter<M>(&try_lock_and_sleep, &d2, mtx));
 
-   //Wait completion
-   boost::interprocess::ipcdetail::thread_join(tm1);
+   //Wait completion. Only once tm2 is done the lock can be released
    boost::interprocess::ipcdetail::thread_join(tm2);
+   d1.m_release.signal();
+   boost::interprocess::ipcdetail::thread_join(tm1);
 
    //Only the first should succeed locking
    BOOST_INTERPROCESS_CHECK(d1.m_value == 1);
@@ -350,19 +388,28 @@ void test_mutex_timed_lock()
 
       M mtx, m2;
 
-      data<M> d1(1, 2*BaseMs, flag);
-      data<M> d2(2, 2*BaseMs, flag);
+      //tm1 keeps the lock until tm2 is about to take it, so that tm2 provably
+      //has to wait for it. Both lockers must succeed, so both use a timeout
+      //that must not expire, not scaled with any hold time, so that a loaded
+      //machine can't make it fire
+      data<M> d1(1, SuccessTimeoutMs, flag, true);
+      data<M> d2(2, SuccessTimeoutMs, flag);
 
-      // Locker one launches, holds the lock for 2*BaseMs seconds.
+      // Locker one launches and holds the lock until released.
       boost::interprocess::ipcdetail::OS_thread_t tm1;
       boost::interprocess::ipcdetail::thread_launch(tm1, thread_adapter<M>(&timed_lock_and_sleep, &d1, mtx));
 
-      //Wait 1*BaseMs
-      boost::interprocess::ipcdetail::thread_sleep_ms(unsigned(1*BaseMs));
+      //Wait until tm1 really owns the lock, so that the order in which both
+      //threads take it is guaranteed no matter how loaded the machine is
+      BOOST_INTERPROCESS_CHECK(d1.m_acquired.wait());
 
-      // Locker two launches, holds the lock for 2*BaseMs seconds.
+      // Locker two launches and waits until the first one releases.
       boost::interprocess::ipcdetail::OS_thread_t tm2;
       boost::interprocess::ipcdetail::thread_launch(tm2, thread_adapter<M>(&timed_lock_and_sleep, &d2, mtx));
+
+      //Only once tm2 is about to lock the mutex can tm1 release it
+      BOOST_INTERPROCESS_CHECK(d2.m_locking.wait());
+      d1.m_release.signal();
 
       //Wait completion
       boost::interprocess::ipcdetail::thread_join(tm1);

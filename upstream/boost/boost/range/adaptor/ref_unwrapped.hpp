@@ -77,13 +77,11 @@ namespace boost
 
     namespace adaptors
     {
-        // boost-module vendor patch: this forwarder used to live in an
-        // anonymous namespace (internal linkage, no qualified name), so a
-        // module could not re-export the pipe-syntax entity
-        // boost::adaptors::<name>. An inline const object keeps the public
-        // spelling and gives external linkage with cross-TU dedup.
-            inline const range_detail::ref_unwrapped_forwarder ref_unwrapped =
+        namespace
+        {
+            const range_detail::ref_unwrapped_forwarder ref_unwrapped =
                                        range_detail::ref_unwrapped_forwarder();
+        }
 
         template<class SinglePassRange>
         inline unwrap_ref_range<SinglePassRange>

@@ -21,6 +21,7 @@
 #include <type_traits>
 #include <vector>
 #include <boost/sort/common/util/traits.hpp>
+#include <boost/core/addressof.hpp>
 
 namespace boost
 {
@@ -47,7 +48,7 @@ namespace util
 //
 //----------------------------------------------------------------------------
 //
-// inline uint32_t nbits32 (uint32_t num) noexcept
+// static inline uint32_t nbits32 (uint32_t num) noexcept
 //
 // static inline uint32_t nbits64 (uint64_t num)
 //
@@ -85,7 +86,7 @@ namespace util
 //
 // this array represent the number of bits needed for to represent the
 // first 256 numbers
-inline constexpr const uint32_t tmsb[256] =
+static constexpr const uint32_t tmsb[256] =
 { 0, 1, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5,
                 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,
                 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7,
@@ -111,7 +112,7 @@ inline constexpr const uint32_t tmsb[256] =
 /// @param num : Number to examine
 /// @return Number of bits
 //---------------------------------------------------------------------------
-inline uint32_t nbits32 (uint32_t num) noexcept
+static inline uint32_t nbits32 (uint32_t num) noexcept
 {
     int Pos = (num & 0xffff0000U) ? 16 : 0;
     if ((num >> Pos) & 0xff00U) Pos += 8;
@@ -125,7 +126,7 @@ inline uint32_t nbits32 (uint32_t num) noexcept
 /// @exception none
 /// @return Number of bits
 //---------------------------------------------------------------------------
-inline uint32_t nbits64(uint64_t num)noexcept
+static inline uint32_t nbits64(uint64_t num)noexcept
 {
     uint32_t Pos = (num & 0xffffffff00000000ULL) ? 32 : 0;
     if ((num >> Pos) & 0xffff0000ULL) Pos += 16;
@@ -179,12 +180,12 @@ inline void initialize (Iter_t first, Iter_t last, Value_t & val)
     //                 Code
     //------------------------------------------------------------------------
     if (first == last) return;
-    construct_object(&(*first), std::move(val));
+    construct_object(boost::addressof(*first), std::move(val));
 
     Iter_t it1 = first, it2 = first + 1;
     while (it2 != last)
     {
-        construct_object(&(*(it2++)), std::move(*(it1++)));
+        construct_object(boost::addressof(*(it2++)), std::move(*(it1++)));
     }
     val = std::move(*(last - 1));
 }
@@ -285,7 +286,7 @@ template<class Iter_t>
 inline void destroy(Iter_t first, const Iter_t last)
 {
     while (first != last)
-        destroy_object(&(*(first++)));
+        destroy_object(boost::addressof(*(first++)));
 }
 //
 //-----------------------------------------------------------------------------

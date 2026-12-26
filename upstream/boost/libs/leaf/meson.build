@@ -105,6 +105,7 @@ leaf = declare_dependency( include_directories: 'include', compile_args: defines
 if option_enable_unit_tests
 
     tests = [
+        'activate_context_test',
         'BOOST_LEAF_ASSIGN_test',
         'BOOST_LEAF_AUTO_test',
         'BOOST_LEAF_CHECK_test',
@@ -116,7 +117,6 @@ if option_enable_unit_tests
         'capture_result_async_test',
         'capture_result_state_test',
         'capture_result_unload_test',
-        'context_activator_test',
         'context_deduction_test',
         'ctx_handle_all_test',
         'ctx_handle_some_test',
@@ -131,6 +131,7 @@ if option_enable_unit_tests
         'e_errno_test',
         'error_code_test',
         'error_id_test',
+        'error_monitor_test',
         'exception_test',
         'exception_to_result_test',
         'function_traits_test',
@@ -180,6 +181,7 @@ if option_enable_unit_tests
         'tls_array_alloc_test1',
         'tls_array_alloc_test2',
         'tls_array_alloc_test3',
+        'tls_array_size_test',
         'tls_array_test',
         'to_variant_test',
         'try_capture_all_test',

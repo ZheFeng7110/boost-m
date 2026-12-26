@@ -26,6 +26,7 @@ using boost::move_detail::nanosecond_type;
 
 #include "order_type.hpp"
 #include "random_shuffle.hpp"
+#include "bench_util.hpp"
 
 //#define BOOST_MOVE_ADAPTIVE_SORT_STATS
 //#define BOOST_MOVE_ADAPTIVE_SORT_INVARIANTS
@@ -72,6 +73,14 @@ void adaptive_sort_buffered(T *elements, std::size_t element_count, Compare comp
    boost::movelib::adaptive_sort(elements, elements + element_count, comp, boost::move_detail::force_ptr<T*>(mem.get()), BufLen);
 }
 
+//Same as above but with no stack buffer, to measure what the stack buffer is worth
+template<class T, class Compare>
+void adaptive_sort_buffered_nostack(T *elements, std::size_t element_count, Compare comp, std::size_t BufLen)
+{
+   boost::movelib::unique_ptr<char[]> mem(new char[sizeof(T)*BufLen]);
+   boost::movelib::adaptive_sort<0>(elements, elements + element_count, comp, boost::move_detail::force_ptr<T*>(mem.get()), BufLen);
+}
+
 template<class T, class Compare>
 void std_like_adaptive_stable_sort_buffered(T *elements, std::size_t element_count, Compare comp, std::size_t BufLen)
 {
@@ -89,59 +98,63 @@ void merge_sort_buffered(T *elements, std::size_t element_count, Compare comp)
 enum AlgoType
 {
    MergeSort,
-   StableSort,
+   StdStableSort,
    PdQsort,
    StdSort,
    AdaptiveSort,
+   AdaptiveSortNoStk,
    SqrtHAdaptiveSort,
+   SqrtHAdaptiveSortNoStk,
    SqrtAdaptiveSort,
+   SqrtAdaptiveSortNoStk,
    Sqrt2AdaptiveSort,
+   Sqrt2AdaptiveSortNoStk,
    QuartAdaptiveSort,
-   InplaceStableSort,
-   StdSqrtHAdpSort,
-   StdSqrtAdpSort,
-   StdSqrt2AdpSort,
-   StdQuartAdpSort,
-   SlowStableSort,
+   QuartAdaptiveSortNoStk,
+   StableSortBuflessRec,
+   StdLkSqrtHAdpSort,
+   StdLkSqrtAdpSort,
+   StdLkSqrt2AdpSort,
+   StdLkQuartAdpSort,
+   StableSortBufless,
    HeapSort,
    MaxSort
 };
 
-const char *AlgoNames [] = { "MergeSort      "
-                           , "StableSort     "
-                           , "PdQsort        "
-                           , "StdSort        "
-                           , "AdaptSort      "
-                           , "SqrtHAdaptSort "
-                           , "SqrtAdaptSort  "
-                           , "Sqrt2AdaptSort "
-                           , "QuartAdaptSort "
-                           , "InplStableSort "
-                           , "StdSqrtHAdpSort"
-                           , "StdSqrtAdpSort "
-                           , "StdSqrt2AdpSort"
-                           , "StdQuartAdpSort"
-                           , "SlowSort       "
-                           , "HeapSort       "
+const char *AlgoNames [] = { "MergeSort           "
+                           , "StdStableSort       "
+                           , "PdQsort             "
+                           , "StdSort             "
+                           , "AdaptSort           "
+                           , "AdaptSortNoStk      "
+                           , "SqrtHAdaptSort      "
+                           , "SqrtHAdaptSortNoStk "
+                           , "SqrtAdaptSort       "
+                           , "SqrtAdaptSortNoStk  "
+                           , "Sqrt2AdaptSort      "
+                           , "Sqrt2AdaptSortNoStk "
+                           , "QuartAdaptSort      "
+                           , "QuartAdaptSortNoStk "
+                           , "StblSortBuflessRec  "
+                           , "StdLkSqrtHAdpSort   "
+                           , "StdLkSqrtAdpSort    "
+                           , "StdLkSqrt2AdpSort   "
+                           , "StdLkQuartAdpSort   "
+                           , "StblSortBufless     "
+                           , "HeapSort            "
                            };
 
 BOOST_MOVE_STATIC_ASSERT((sizeof(AlgoNames)/sizeof(*AlgoNames)) == MaxSort);
 
 template<class T>
-bool measure_algo(T *elements, std::size_t element_count, std::size_t alg, nanosecond_type &prev_clock)
+void run_sort_algo(T *elements, std::size_t element_count, std::size_t alg)
 {
-   std::printf("%s ", AlgoNames[alg]);
-   order_perf_type::num_compare=0;
-   order_perf_type::num_copy=0;
-   order_perf_type::num_elements = element_count;
-   cpu_timer timer;
-   timer.resume();
    switch(alg)
    {
       case MergeSort:
          merge_sort_buffered(elements, element_count, order_type_less());
       break;
-      case StableSort:
+      case StdStableSort:
          std::stable_sort(elements,elements+element_count,order_type_less());
       break;
       case PdQsort:
@@ -153,43 +166,62 @@ bool measure_algo(T *elements, std::size_t element_count, std::size_t alg, nanos
       case AdaptiveSort:
          boost::movelib::adaptive_sort(elements, elements+element_count, order_type_less());
       break;
+      case AdaptiveSortNoStk:
+         boost::movelib::adaptive_sort<0>(elements, elements+element_count, order_type_less());
+      break;
       case SqrtHAdaptiveSort:
          adaptive_sort_buffered( elements, element_count, order_type_less()
+                            , boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count)/2+1);
+      break;
+      case SqrtHAdaptiveSortNoStk:
+         adaptive_sort_buffered_nostack( elements, element_count, order_type_less()
                             , boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count)/2+1);
       break;
       case SqrtAdaptiveSort:
          adaptive_sort_buffered( elements, element_count, order_type_less()
                             , boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count));
       break;
+      case SqrtAdaptiveSortNoStk:
+         adaptive_sort_buffered_nostack( elements, element_count, order_type_less()
+                            , boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count));
+      break;
       case Sqrt2AdaptiveSort:
          adaptive_sort_buffered( elements, element_count, order_type_less()
+                            , 2*boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count));
+      break;
+      case Sqrt2AdaptiveSortNoStk:
+         adaptive_sort_buffered_nostack( elements, element_count, order_type_less()
                             , 2*boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count));
       break;
       case QuartAdaptiveSort:
          adaptive_sort_buffered( elements, element_count, order_type_less()
                             , (element_count-1)/4+1);
       break;
-      case InplaceStableSort:
-         boost::movelib::inplace_stable_sort(elements, elements+element_count, order_type_less());
+      case QuartAdaptiveSortNoStk:
+         adaptive_sort_buffered_nostack( elements, element_count, order_type_less()
+                            , (element_count-1)/4+1);
       break;
-      case StdSqrtHAdpSort:
+      case StableSortBuflessRec:
+         boost::movelib::stable_sort_bufferless_ONlogN2_recursive(elements, elements+element_count, order_type_less());
+      break;
+      case StdLkSqrtHAdpSort:
          std_like_adaptive_stable_sort_buffered( elements, element_count, order_type_less()
                                               , boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count)/2+1);
       break;
-      case StdSqrtAdpSort:
+      case StdLkSqrtAdpSort:
          std_like_adaptive_stable_sort_buffered( elements, element_count, order_type_less()
                                                , boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count));
       break;
-      case StdSqrt2AdpSort:
+      case StdLkSqrt2AdpSort:
          std_like_adaptive_stable_sort_buffered( elements, element_count, order_type_less()
                                                , 2*boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count));
       break;
-      case StdQuartAdpSort:
+      case StdLkQuartAdpSort:
          std_like_adaptive_stable_sort_buffered( elements, element_count, order_type_less()
                                                , (element_count-1)/4+1);
       break;
-      case SlowStableSort:
-         boost::movelib::detail_adaptive::slow_stable_sort(elements, elements+element_count, order_type_less());
+      case StableSortBufless:
+         boost::movelib::stable_sort_bufferless_ONlogN2(elements, elements+element_count, order_type_less());
       break;
       case HeapSort:
          boost::movelib::heap_sort(elements, elements+element_count, order_type_less());
@@ -197,41 +229,73 @@ bool measure_algo(T *elements, std::size_t element_count, std::size_t alg, nanos
 
       break;
    }
-   timer.stop();
+}
 
-   if(order_perf_type::num_elements == element_count){
+//Restores the input and runs one algorithm on it, so that the timing loop can
+//repeat the measurement
+template<class T>
+struct sort_runner
+{
+   sort_runner(std::size_t n, std::size_t a)
+      : element_count(n), alg(a)
+      , num_compare(0), num_copy(0), num_elements(0)
+   {}
+
+   void reset()
+   {
+      order_perf_type::num_compare = 0;
+      order_perf_type::num_copy = 0;
+      order_perf_type::num_elements = element_count;
+   }
+
+   //Only the first run is measured for counters, the rest add to them
+   void record()
+   {
+      num_compare  = order_perf_type::num_compare;
+      num_copy     = order_perf_type::num_copy;
+      num_elements = order_perf_type::num_elements;
+   }
+
+   void operator()(T *elements) const
+   {  run_sort_algo(elements, element_count, alg);  }
+
+   std::size_t element_count;
+   std::size_t alg;
+
+   boost::ulong_long_type num_compare;
+   boost::ulong_long_type num_copy;
+   boost::ulong_long_type num_elements;
+};
+
+template<class Vector>
+bool measure_algo( Vector &elements, const Vector &original
+                 , std::size_t element_count, std::size_t alg, nanosecond_type &prev_clock)
+{
+   typedef typename Vector::value_type T;
+   std::printf("%s ", AlgoNames[alg]);
+
+   sort_runner<T> runner(element_count, alg);
+   bench_util::bench_result const r = bench_util::measure_best_of(elements, original, runner);
+
+   if(runner.num_elements == element_count){
       std::printf(" Tmp Ok ");
    } else{
       std::printf(" Tmp KO ");
    }
-   nanosecond_type new_clock = timer.elapsed().wall;
 
-   //std::cout << "Cmp:" << order_perf_type::num_compare << " Cpy:" << order_perf_type::num_copy;   //for old compilers without ll size argument
-   std::printf("Cmp:%7.03f Cpy:%8.03f", double(order_perf_type::num_compare)/double(element_count), double(order_perf_type::num_copy)/double(element_count) );
-
-   double time = double(new_clock);
-
-   const char *units = "ns";
-   if(time >= 1000000000.0){
-      time /= 1000000000.0;
-      units = " s";
-   }
-   else if(time >= 1000000.0){
-      time /= 1000000.0;
-      units = "ms";
-   }
-   else if(time >= 1000.0){
-      time /= 1000.0;
-      units = "us";
-   }
-
-   std::printf(" %6.02f%s (%6.02f)\n"
-              , time
-              , units
-              , prev_clock ? double(new_clock)/double(prev_clock): 1.0);
-   prev_clock = new_clock;
-   bool res = is_order_type_ordered(elements, element_count, alg != HeapSort && alg != PdQsort && alg != StdSort);
-   return res;
+   //The counters are read before the order check, which compares elements too
+   std::printf( "Cmp:%7.03f Cpy:%8.03f "
+              , double(runner.num_compare)/double(element_count)
+              , double(runner.num_copy)/double(element_count) );
+   bench_util::print_time(r.best);
+   //"n" is the number of runs the best time comes from, and the last value is
+   //how far the median is above it, that is, how noisy the measurement was
+   std::printf( " (%6.02f) n=%-2u +%.01f%%\n"
+              , prev_clock ? double(r.best)/double(prev_clock) : 1.0
+              , r.runs
+              , r.noise());
+   prev_clock = r.best;
+   return is_order_type_ordered(elements.data(), element_count, alg != HeapSort && alg != PdQsort && alg != StdSort);
 }
 
 template<class T>
@@ -244,69 +308,68 @@ bool measure_all(std::size_t L, std::size_t NK)
    nanosecond_type prev_clock = 0;
    nanosecond_type back_clock;
    bool res = true;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L,MergeSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L,MergeSort, prev_clock);
    back_clock = prev_clock;
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L,StableSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L,StdStableSort, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L,PdQsort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L,PdQsort, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L,StdSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L,StdSort, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L,HeapSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L,HeapSort, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L,QuartAdaptiveSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L,QuartAdaptiveSort, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, StdQuartAdpSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L,QuartAdaptiveSortNoStk, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L,Sqrt2AdaptiveSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, StdLkQuartAdpSort, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, StdSqrt2AdpSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L,Sqrt2AdaptiveSort, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L,SqrtAdaptiveSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L,Sqrt2AdaptiveSortNoStk, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, StdSqrtAdpSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, StdLkSqrt2AdpSort, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L,SqrtHAdaptiveSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L,SqrtAdaptiveSort, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, StdSqrtHAdpSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L,SqrtAdaptiveSortNoStk, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L,AdaptiveSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, StdLkSqrtAdpSort, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L,InplaceStableSort, prev_clock);
+   res = res && measure_algo(elements, original_elements, L,SqrtHAdaptiveSort, prev_clock);
    //
-   //prev_clock = back_clock;
-   //elements = original_elements;
-   //res = res && measure_algo(elements.data(), L,SlowStableSort, prev_clock);
+   prev_clock = back_clock;
+   res = res && measure_algo(elements, original_elements, L,SqrtHAdaptiveSortNoStk, prev_clock);
+   //
+   prev_clock = back_clock;
+   res = res && measure_algo(elements, original_elements, L, StdLkSqrtHAdpSort, prev_clock);
+   //
+   prev_clock = back_clock;
+   res = res && measure_algo(elements, original_elements, L,AdaptiveSort, prev_clock);
+   //
+   prev_clock = back_clock;
+   res = res && measure_algo(elements, original_elements, L,AdaptiveSortNoStk, prev_clock);
+   //
+   prev_clock = back_clock;
+   res = res && measure_algo(elements, original_elements, L,StableSortBuflessRec, prev_clock);
+   //
+   prev_clock = back_clock;
+   res = res && measure_algo(elements, original_elements, L,StableSortBufless, prev_clock);
 
    if(!res)
       std::abort();
@@ -314,7 +377,9 @@ bool measure_all(std::size_t L, std::size_t NK)
 }
 
 //Undef it to run the long test
+#ifndef LONG_BENCH
 #define BENCH_SORT_SHORT
+#endif
 #define BENCH_SORT_UNIQUE_VALUES
 
 int main()
@@ -370,7 +435,7 @@ int main()
    measure_all<order_perf_type>(10000001, 1048576);
    measure_all<order_perf_type>(10000001, 4194304);
    #endif
-   measure_all<order_perf_type>(1000001,0);
+   measure_all<order_perf_type>(10000001,0);
    #endif   //#ifndef BENCH_SORT_SHORT
    #endif   //NDEBUG
 

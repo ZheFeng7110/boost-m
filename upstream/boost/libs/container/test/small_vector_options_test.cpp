@@ -9,7 +9,8 @@
 //////////////////////////////////////////////////////////////////////////////
 #include <boost/container/small_vector.hpp>
 #include <boost/container/allocator.hpp>
-#include <boost/core/lightweight_test.hpp>
+#include "lightweight_test.hpp"
+#include "container_common_tests.hpp"
 #include <boost/assert.hpp>
 using namespace boost::container;
 
@@ -104,11 +105,13 @@ void test_growth_factor_100()
 template<class Unsigned, class VectorType>
 void test_stored_size_type_impl()
 {
+   BOOST_TEST(VectorType().max_size() == typename VectorType::size_type(Unsigned(-1)));
    #ifndef BOOST_NO_EXCEPTIONS
    VectorType v;
    typedef typename VectorType::size_type    size_type;
    typedef typename VectorType::value_type   value_type;
    size_type const max = Unsigned(-1);
+   BOOST_TEST(v.max_size() == max);
    v.resize(5);
    v.resize(max);
    BOOST_TEST_THROWS(v.resize(max+1),                    std::exception);
@@ -143,6 +146,11 @@ void test_stored_size_type()
       typedef small_vector<unsigned char, Unsigned(-1), allocator<unsigned char>, options_t> small_vector_t;
       test_stored_size_type_impl<Unsigned, small_vector_t>();
       BOOST_CONTAINER_STATIC_ASSERT(sizeof(normal_small_vector_t) > sizeof(small_vector_t));
+   }
+   //Test growth up to max_size()
+   {
+      typedef small_vector<unsigned char, 10u, void, options_t> small_vector_t;
+      test::test_stored_size_reach_back<small_vector_t>(0u);
    }
 }
 

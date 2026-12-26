@@ -305,6 +305,67 @@ struct url_test
             url u1b(s);
             BOOST_TEST_EQ(u0, u1b);
         }
+
+        {
+            // issue #1004
+            // round-trip a pct-encoded zone_id
+            auto check = [](
+                core::string_view s,
+                core::string_view eh,
+                core::string_view h)
+            {
+                url u0 = parse_uri(s).value();
+                BOOST_TEST_EQ(u0.host_type(), host_type::ipv6);
+                BOOST_TEST_EQ(u0.encoded_host(), eh);
+                BOOST_TEST_EQ(u0.host(), h);
+
+                // Round-trip zone_id
+                std::string z = u0.zone_id();
+                u0.set_zone_id(z);
+                BOOST_TEST_CSTR_EQ(u0.buffer(), s);
+                BOOST_TEST_EQ(u0.host(), h);
+
+                // Round-trip encoded_zone_id
+                pct_string_view ez = u0.encoded_zone_id();
+                u0.set_encoded_zone_id(ez);
+                BOOST_TEST_CSTR_EQ(u0.buffer(), s);
+                BOOST_TEST_EQ(u0.host(), h);
+
+                // Round-trip host
+                std::string hs = u0.host();
+                u0.set_host(hs);
+                BOOST_TEST_CSTR_EQ(u0.buffer(), s);
+                BOOST_TEST_EQ(u0.host(), h);
+
+                // Round-trip encoded host
+                pct_string_view ehs = u0.encoded_host();
+                u0.set_encoded_host(ehs);
+                BOOST_TEST_CSTR_EQ(u0.buffer(), s);
+                BOOST_TEST_EQ(u0.host(), h);
+
+                // Round-trip host_address
+                std::string ha = u0.host_address();
+                BOOST_TEST_EQ(ha.size(), h.size() - 2);
+                BOOST_TEST_EQ(ha, h.substr(1, h.size() - 2));
+                u0.set_host_address(ha);
+                BOOST_TEST_CSTR_EQ(u0.buffer(), s);
+                BOOST_TEST_EQ(u0.host(), h);
+
+                // Round-trip encoded_host_address
+                pct_string_view eha = u0.encoded_host_address();
+                u0.set_encoded_host_address(eha);
+                BOOST_TEST_CSTR_EQ(u0.buffer(), s);
+                BOOST_TEST_EQ(u0.host(), h);
+
+                // Copy constructor
+                url u1(s);
+                BOOST_TEST_EQ(u0, u1);
+                BOOST_TEST_EQ(u1.host(), h);
+            };
+            check("http://[fe80::1%25eth0%5E]/", "[fe80::1%25eth0%5E]", "[fe80::1%eth0^]");
+            check("http://[fe80::1%25eth0%25]/", "[fe80::1%25eth0%25]", "[fe80::1%eth0%]");
+            check("http://[fe80::1%25eth0%25%5E]/", "[fe80::1%25eth0%25%5E]", "[fe80::1%eth0%^]");
+        }
     }
 
     //--------------------------------------------
@@ -1433,6 +1494,150 @@ struct url_test
             check("../a/b", "..%2Fa/b", 1);
             check("../a/b", "%2E%2E%2Fa/b", 1);
             check("../a/b", "%2E%2E/a/b", 0);
+        }
+
+        // issue #1003
+        // compare() hung on relative paths whose
+        // dot segments cancel out, and disagreed
+        // with normalize() when the last segment
+        // is "." or a ".." that removes a segment
+        {
+            auto check = [](core::string_view e1,
+                            core::string_view e2,
+                            int cmp) {
+                url_view u1 = parse_uri_reference(e1).value();
+                url_view u2 = parse_uri_reference(e2).value();
+                BOOST_TEST_EQ(u1.compare(u2), cmp);
+                BOOST_TEST_EQ(u2.compare(u1), -cmp);
+                BOOST_TEST_EQ(u1 == u2, cmp == 0);
+                if (cmp == 0)
+                {
+                    std::hash<url_view> h;
+                    BOOST_TEST_EQ(h(u1), h(u2));
+                    h = std::hash<url_view>(10);
+                    BOOST_TEST_EQ(h(u1), h(u2));
+                }
+            };
+
+            // inputs that used to hang
+            check(".", ".", 0);
+            check("a/..", "b", -1);
+            check("http:.", "http:x", -1);
+
+            // relative paths whose segments all
+            // cancel out are the empty path
+            check(".", "", 0);
+            check("a/..", "", 0);
+            check("./", "", 0);
+            check("a/../", "", 0);
+            check("a/./..", "", 0);
+
+            // a trailing "." or a ".." that removes
+            // a segment leaves a trailing slash
+            check("/.", "/", 0);
+            check("/a/..", "/", 0);
+            check("/a/b/..", "/a/", 0);
+            check("x/./y/..", "x/", 0);
+            check("/./", "/", 0);
+            check("/a/../", "/", 0);
+            check("a/b/..", "a/", 0);
+            check("../a/..", "../", 0);
+            check("/a/b/%2E%2E", "/a/", 0);
+            check("/a/b/%2E", "/a/b/", 0);
+            check("/a/b/..", "/a", +1);
+
+            // unmatched ".." segments are kept
+            check("..", "..", 0);
+            check("a/../..", "..", 0);
+            check("/a/../..", "/..", 0);
+            check("/../a/..", "/../", 0);
+            check("../..", "..", +1);
+            check("/..", "/", +1);
+
+            // an encoded slash is not a separator
+            check("a%2Fb", "a/b", -1);
+            check("a%2Fb", "a%2fb", 0);
+            check("/a%2Fb", "/a/b", -1);
+
+            // a relative path left with a leading
+            // empty segment keeps its "./" shield
+            check(".//b", "/b", -1);
+            check("/./b", "a/..//b", +1);
+            check(".//", "/", -1);
+        }
+
+        // two URLs compare equal exactly when
+        // they normalize to the same string
+        {
+            auto check = [](
+                core::string_view a,
+                core::string_view b)
+            {
+                url na = parse_uri_reference(a).value();
+                na.normalize();
+                url nb = parse_uri_reference(b).value();
+                nb.normalize();
+                bool const same_buffer =
+                    na.buffer() == nb.buffer();
+                url_view ua = parse_uri_reference(a).value();
+                url_view ub = parse_uri_reference(b).value();
+                BOOST_TEST_EQ(ua.compare(ub) == 0, same_buffer);
+                BOOST_TEST_EQ(ub.compare(ua) == 0, same_buffer);
+                BOOST_TEST_EQ(ua == ub, same_buffer);
+            };
+
+            // ".//b" is not "/b"
+            check(".//b", "/b");
+            check(".//b", "/./b");
+            check("a/..//b", "/b");
+            check("a/..//b", "/./b");
+
+            // ".//" is not "/"
+            check(".//", "/");
+            check(".//", "/.");
+            check(".//", "/./");
+            check(".//", "/a/..");
+            check(".//", "/a/../");
+            check("a/..//", "/");
+            check("a/..//", "/.");
+            check("a/..//", "/./");
+            check("a/..//", "/a/..");
+            check("a/..//", "/a/../");
+        }
+
+        // normalize() keeps a "/." or "./" prefix
+        // in front of a path that starts with "//",
+        // and the segment count does not include it
+        {
+            auto check = [](core::string_view s,
+                            core::string_view after,
+                            std::size_t nseg)
+            {
+                url u = parse_uri_reference(s).value();
+                u.normalize();
+                BOOST_TEST_EQ(u.buffer(), after);
+                auto segs = u.encoded_segments();
+                BOOST_TEST_EQ(segs.size(), nseg);
+                BOOST_TEST_EQ(
+                    url_view(after).encoded_segments().size(),
+                    nseg);
+                std::size_t n = 0;
+                for (auto it = segs.end();
+                     it != segs.begin(); --it)
+                    ++n;
+                BOOST_TEST_EQ(n, nseg);
+            };
+
+            check("/.//b", "/.//b", 2);
+            check("/././/b", "/.//b", 2);
+            check("/a/..//b", "/.//b", 2);
+            check(".//b", ".//b", 2);
+            check("././/b", ".//b", 2);
+            check("a/..//b", ".//b", 2);
+            check("a/..//", ".//", 2);
+            check("/./b", "/b", 1);
+            check("/a/..", "/", 0);
+            check("a/..", "", 0);
         }
 
         // resolve preconditions

@@ -9,6 +9,7 @@
 //
 //////////////////////////////////////////////////////////////////////////////
 #include <set>
+#include <iostream>
 #include <boost/container/set.hpp>
 #include <boost/container/adaptive_pool.hpp>
 
@@ -17,8 +18,10 @@
 #include "dummy_test_allocator.hpp"
 #include "set_test.hpp"
 #include "propagate_allocator_test.hpp"
+#include "allocator_test.hpp"
 #include "emplace_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
+#include "unqualified_swap_test.hpp"
 #include <utility> //for std::pair
 
 using namespace boost::container;
@@ -384,8 +387,30 @@ void test_merge_from_different_comparison()
 BOOST_CONTAINER_STATIC_ASSERT_MSG(4*sizeof(void*) == sizeof(set<int>), "sizeof has an unexpected value");
 BOOST_CONTAINER_STATIC_ASSERT_MSG(4*sizeof(void*) == sizeof(multiset<int>), "sizeof has an unexpected value");
 
+bool test_unqualified_swap()
+{
+   namespace us = boost_container_test_unqualified_swap;
+   {  typedef boost::container::set<int> cont;
+      cont a;  a.insert(1);  a.insert(2);
+      cont b;  b.insert(7);  b.insert(8);  b.insert(9);
+      if(!us::test_unqualified_swap(a, b))
+         return false;
+   }
+   {  typedef boost::container::multiset<int> cont;
+      cont a;  a.insert(1);  a.insert(2);
+      cont b;  b.insert(7);  b.insert(8);  b.insert(9);
+      if(!us::test_unqualified_swap(a, b))
+         return false;
+   }
+   return true;
+}
+
 int main ()
 {
+   if(!test_unqualified_swap())
+      return 1;
+
+
    using namespace boost::container::test;
    //Recursive container instantiation
    {
@@ -414,6 +439,15 @@ int main ()
    if (!boost::container::test::instantiate_constructors<set<int>, multiset<int> >())
       return 1;
 
+   if (!boost::container::test::test_comparator_operations< set<int>, multiset<int> >())
+      return 1;
+
+   if (!boost::container::test::test_function_pointer_comparator
+         < set<int, bool(*)(int, int)>
+         , multiset<int, bool(*)(int, int)>
+         >())
+      return 1;
+
    test_merge_from_different_comparison();
 
    ////////////////////////////////////
@@ -433,6 +467,16 @@ int main ()
          < set<test::movable_int, less_transparent>
          >())
       return 1;
+
+   ////////////////////////////////////
+   //    Void value_type allocator
+   ////////////////////////////////////
+   if(!test::test_void_allocator
+         < set<int, std::less<int>, new_allocator<void> >
+         , new_allocator<int> >()) {
+      std::cerr << "test_void_allocator set failed" << std::endl;
+      return 1;
+   }
 
    ////////////////////////////////////
    //    Testing allocator implementations

@@ -9,13 +9,8 @@
 /// \brief Combine the (transformed) elements of a sequence (or two) into a single value.
 /// \author Marshall Clow
 
-// boost-m vendored edit: upstream reuses transform_reduce.hpp's include guard
-// here, so whichever of the two headers comes second is skipped and its
-// algorithm silently vanishes from any TU that includes both (the module GMF
-// lists them alphabetically, so boost::algorithm::transform_reduce was
-// never exported). Replay after re-running import_boost.
-#ifndef BOOST_ALGORITHM_TRANSFORM_INCLUSIVE_SCAN_HPP
-#define BOOST_ALGORITHM_TRANSFORM_INCLUSIVE_SCAN_HPP
+#ifndef BOOST_ALGORITHM_TRANSFORM_REDUCE_HPP
+#define BOOST_ALGORITHM_TRANSFORM_REDUCE_HPP
 
 #include <functional>     // for std::plus
 #include <iterator>       // for std::iterator_traits
@@ -91,4 +86,4 @@ OutputIterator transform_inclusive_scan(InputIterator first, InputIterator last,
 
 }} // namespace boost and algorithm
 
-#endif // BOOST_ALGORITHM_TRANSFORM_INCLUSIVE_SCAN_HPP
+#endif // BOOST_ALGORITHM_TRANSFORM_REDUCE_HPP

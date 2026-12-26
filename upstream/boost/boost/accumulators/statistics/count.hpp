@@ -75,7 +75,7 @@ namespace tag
 //
 namespace extract
 {
-    inline extractor<tag::count> const count = {};
+    extractor<tag::count> const count = {};
 
     BOOST_ACCUMULATORS_IGNORE_GLOBAL(count)
 }

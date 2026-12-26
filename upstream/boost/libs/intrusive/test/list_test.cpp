@@ -54,7 +54,9 @@ struct test_list
    static void test_insert(ValueContainer&);
    static void test_shift(ValueContainer&);
    static void test_swap(ValueContainer&);
+   static void test_splice(ValueContainer&);
    static void test_clone(ValueContainer&);
+   static void test_moved_from(ValueContainer&);
    static void test_container_from_end(ValueContainer&, detail::true_type);
    static void test_container_from_end(ValueContainer&, detail::false_type) {}
 };
@@ -81,7 +83,9 @@ void test_list< ListType, ValueContainer >::test_all(ValueContainer& values)
    test_insert(values);
    test_shift(values);
    test_swap(values);
+   test_splice(values);
    test_clone(values);
+   test_moved_from(values);
    test_container_from_end(values, detail::bool_< ListType::has_container_from_iterator >());
 }
 
@@ -118,6 +122,50 @@ template < class ListType, typename ValueContainer >
 void test_list< ListType, ValueContainer >
    ::test_sort(ValueContainer& values)
 {
+   //Lists with less than two elements
+   {
+      list_type emptylist;
+      emptylist.sort();
+      emptylist.sort(even_odd());
+      BOOST_TEST(emptylist.empty());
+      BOOST_TEST(emptylist.begin() == emptylist.end());
+
+      list_type onelist;
+      onelist.push_back(values[0]);
+      onelist.sort();
+      onelist.sort(even_odd());
+      BOOST_TEST(onelist.size() == 1u);
+      BOOST_TEST(&onelist.front() == &values[0]);
+      BOOST_TEST(&onelist.back() == &values[0]);
+      //The list is still usable after sorting
+      onelist.push_front(values[1]);
+      onelist.sort();
+      {  int init_values [] = { 1, 2 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, onelist.begin() );  }
+      onelist.clear();
+   }
+   //A power of two number of elements (the last merge of the sort
+   //algorithm merges an empty list)
+   {
+      list_type fourlist(values.begin(), values.begin() + 4);
+      fourlist.reverse();
+      {  int init_values [] = { 4, 3, 2, 1 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, fourlist.begin() );  }
+      fourlist.sort();
+      {  int init_values [] = { 1, 2, 3, 4 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, fourlist.begin() );  }
+      fourlist.sort(even_odd());
+      {  int init_values [] = { 2, 4, 1, 3 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, fourlist.begin() );  }
+      //Predicate with a non-const operator()
+      fourlist.sort();
+      fourlist.sort(test::make_nonconst_pred(even_odd()));
+      {  int init_values [] = { 2, 4, 1, 3 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, fourlist.begin() );  }
+      BOOST_TEST(fourlist.size() == 4u);
+      fourlist.clear();
+   }
+
    list_type testlist(values.begin(), values.end());
 
    {  int init_values [] = { 1, 2, 3, 4, 5 };
@@ -149,7 +197,7 @@ void test_list< ListType, ValueContainer >
    {
       list_type list(values.begin(), values.end());
       const std::size_t old_size = list.size();
-      const std::size_t removed  = list.remove_if(is_odd());
+      const std::size_t removed  = list.remove_if(test::make_nonconst_pred(is_odd()));
       const std::size_t new_size = list.size();
       BOOST_TEST(removed == (old_size - new_size));
       int init_values [] = { 2, 4 };
@@ -167,7 +215,7 @@ void test_list< ListType, ValueContainer >
    {
       list_type list(values.begin(), values.end());
       const std::size_t old_size = list.size();
-      const std::size_t removed  = list.remove_and_dispose_if(is_odd(), test::empty_noexcept_disposer());
+      const std::size_t removed  = list.remove_and_dispose_if(test::make_nonconst_pred(is_odd()), test::empty_noexcept_disposer());
       const std::size_t new_size = list.size();
       BOOST_TEST(removed == (old_size - new_size));
       int init_values [] = { 2, 4 };
@@ -182,6 +230,20 @@ void test_list< ListType, ValueContainer >
       TEST_INTRUSIVE_SEQUENCE( init_values, list.begin() );
       const std::size_t old_size = list.size();
       const std::size_t removed  = list.unique();
+      const std::size_t new_size = list.size();
+      BOOST_TEST(removed == (old_size - new_size));
+      int init_values2 [] = { 1, 2, 3, 4, 5 };
+      TEST_INTRUSIVE_SEQUENCE( init_values2, list.begin() );
+   }
+   {
+      ValueContainer values2(values);
+      list_type list(values.begin(), values.end());
+      list.insert(list.end(), values2.begin(), values2.end());
+      list.sort();
+      int init_values [] = { 1, 1, 2, 2, 3, 3, 4, 4, 5, 5 };
+      TEST_INTRUSIVE_SEQUENCE( init_values, list.begin() );
+      const std::size_t old_size = list.size();
+      const std::size_t removed  = list.unique(test::make_nonconst_pred(test::any_equal()));
       const std::size_t new_size = list.size();
       BOOST_TEST(removed == (old_size - new_size));
       int init_values2 [] = { 1, 2, 3, 4, 5 };
@@ -217,6 +279,48 @@ void test_list< ListType, ValueContainer >
 
    int init_values [] = { 1, 3, 4, 5 };
    TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );
+   testlist1.clear();
+
+   //Merge with itself has no effects
+   {
+      list_type l (values.begin(), values.begin() + 5);
+      l.merge(l);
+      std::size_t count = 0;
+      test::counting_less less = { &count };
+      l.merge(l, less);
+      BOOST_TEST(count == 0u);
+      BOOST_TEST(l.size() == 5u);
+      int self_values [] = { 1, 2, 3, 4, 5 };
+      TEST_INTRUSIVE_SEQUENCE( self_values, l.begin() );
+      l.clear();
+   }
+
+   //The merge performs at most size() + x.size() - 1 comparisons,
+   //also with a predicate with a non-const operator() (nc == 1)
+   {
+      static const int first [4][4] = { {0, 2, 4, -1}, {1, 3, -1, -1}, {0, 1, -1, -1}, {2, 3, 4, -1} };
+      static const int second[4][4] = { {1, 3, -1, -1}, {0, 2, 4, -1}, {2, 3, 4, -1}, {0, 1, -1, -1} };
+      for(int nc = 0; nc != 2; ++nc)
+      for(int c = 0; c != 4; ++c){
+         list_type l1, l2;
+         for(int i = 0; first[c][i] >= 0; ++i)
+            l1.insert(l1.end(), values[std::size_t(first[c][i])]);
+         for(int i = 0; second[c][i] >= 0; ++i)
+            l2.insert(l2.end(), values[std::size_t(second[c][i])]);
+         const std::size_t bound = l1.size() + l2.size() - 1u;
+         std::size_t count = 0;
+         test::counting_less less = { &count };
+         if(nc)
+            l1.merge(l2, test::make_nonconst_pred(less));
+         else
+            l1.merge(l2, less);
+         BOOST_TEST(count <= bound);
+         BOOST_TEST(l2.empty());
+         int merged_values [] = { 1, 2, 3, 4, 5 };
+         TEST_INTRUSIVE_SEQUENCE( merged_values, l1.begin() );
+         l1.clear();
+      }
+   }
 }
 
 //test: assign, insert, const_iterator, const_reverse_iterator, erase, s_iterator_to:
@@ -228,6 +332,13 @@ void test_list< ListType, ValueContainer >
    testlist.assign (values.begin() + 2, values.begin() + 5);
 
    const list_type& const_testlist = testlist;
+   {  int init_values [] = { 3, 4, 5 };
+      TEST_INTRUSIVE_SEQUENCE( init_values, const_testlist.begin() );  }
+
+   testlist.dispose_and_assign (test::empty_disposer(), values.begin(), values.begin() + 2);
+   {  int init_values [] = { 1, 2 };
+      TEST_INTRUSIVE_SEQUENCE( init_values, const_testlist.begin() );  }
+   testlist.dispose_and_assign (test::empty_disposer(), values.begin() + 2, values.begin() + 5);
    {  int init_values [] = { 3, 4, 5 };
       TEST_INTRUSIVE_SEQUENCE( init_values, const_testlist.begin() );  }
 
@@ -297,21 +408,131 @@ void test_list< ListType, ValueContainer >
    }
 }
 
-//test: insert (seq-version), swap, splice, erase (seq-version):
+//test: swap, swap_nodes:
 template < class ListType, typename ValueContainer >
 void test_list< ListType, ValueContainer >
    ::test_swap(ValueContainer& values)
 {
-   {  //splice between two lists
+   {  //swap
       list_type testlist1 (values.begin(), values.begin() + 2);
       list_type testlist2;
       testlist2.insert (testlist2.end(), values.begin() + 2, values.begin() + 5);
       testlist1.swap (testlist2);
+      #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+      BOOST_INTRUSIVE_STATIC_ASSERT(( noexcept(testlist1.swap(testlist2)) ));
+      BOOST_INTRUSIVE_STATIC_ASSERT(( noexcept(swap(testlist1, testlist2)) ));
+      BOOST_INTRUSIVE_STATIC_ASSERT(( noexcept(list_type(boost::move(testlist1))) ));
+      BOOST_INTRUSIVE_STATIC_ASSERT(( noexcept(testlist1 = boost::move(testlist2)) ));
+      #endif
 
       {  int init_values [] = { 3, 4, 5 };
          TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
       {  int init_values [] = { 1, 2 };
          TEST_INTRUSIVE_SEQUENCE( init_values, testlist2.begin() );  }
+   }
+   {  //swap with itself has no effects
+      list_type testlist1 (values.begin(), values.begin() + 3);
+      testlist1.swap(testlist1);
+      BOOST_TEST(testlist1.size() == 3u);
+      {  int init_values [] = { 1, 2, 3 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+   }
+   {
+      list_type testlist1 (values.begin(), values.begin() + 2);
+      list_type testlist2 (values.begin() + 3, values.begin() + 5);
+
+      swap_nodes< node_algorithms >(values[0], values[2]);
+      {  int init_values [] = { 3, 2 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+
+      swap_nodes< node_algorithms >(values[2], values[4]);
+      {  int init_values [] = { 5, 2 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+      {  int init_values [] = { 4, 3 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist2.begin() );  }
+   }
+   {  //Swap adjacent nodes of the same list, in both orders
+      list_type testlist1 (values.begin(), values.begin() + 3);
+
+      //this_node (values[0]) precedes other_node (values[1])
+      swap_nodes< node_algorithms >(values[0], values[1]);
+      {  int init_values [] = { 2, 1, 3 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+      {  int init_values [] = { 3, 1, 2 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.rbegin() );  }
+      BOOST_TEST(testlist1.size() == 3u);
+
+      //other_node (values[1]) now precedes this_node (values[0])
+      swap_nodes< node_algorithms >(values[0], values[1]);
+      {  int init_values [] = { 1, 2, 3 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+      {  int init_values [] = { 3, 2, 1 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.rbegin() );  }
+      BOOST_TEST(testlist1.size() == 3u);
+
+      //Adjacent nodes at the end of the list
+      swap_nodes< node_algorithms >(values[1], values[2]);
+      {  int init_values [] = { 1, 3, 2 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+      {  int init_values [] = { 2, 3, 1 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.rbegin() );  }
+      BOOST_TEST(testlist1.size() == 3u);
+
+      swap_nodes< node_algorithms >(values[2], values[1]);
+      {  int init_values [] = { 1, 2, 3 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+      {  int init_values [] = { 3, 2, 1 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.rbegin() );  }
+      BOOST_TEST(testlist1.size() == 3u);
+   }
+   {  //Swap the only two nodes of a list
+      list_type testlist1 (values.begin(), values.begin() + 2);
+
+      swap_nodes< node_algorithms >(values[0], values[1]);
+      {  int init_values [] = { 2, 1 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+      {  int init_values [] = { 1, 2 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.rbegin() );  }
+      BOOST_TEST(testlist1.size() == 2u);
+
+      swap_nodes< node_algorithms >(values[1], values[0]);
+      {  int init_values [] = { 1, 2 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+      {  int init_values [] = { 2, 1 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.rbegin() );  }
+      BOOST_TEST(testlist1.size() == 2u);
+   }
+   {
+      list_type testlist1 (values.begin(), values.begin() + 1);
+
+      {  int init_values [] = { 1 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+
+      swap_nodes< node_algorithms >(values[1], values[2]);
+
+      {  int init_values [] = { 1 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+
+      swap_nodes< node_algorithms >(values[0], values[2]);
+
+      {  int init_values [] = { 3 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+
+      swap_nodes< node_algorithms >(values[0], values[2]);
+
+      {  int init_values [] = { 1 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+   }
+}
+
+//test: splice between two lists and in the same list
+template < class ListType, typename ValueContainer >
+void test_list< ListType, ValueContainer >
+   ::test_splice(ValueContainer& values)
+{
+   {  //splice between two lists, erase (seq-version)
+      list_type testlist1 (values.begin() + 2, values.begin() + 5);
+      list_type testlist2 (values.begin(), values.begin() + 2);
 
       testlist2.splice (++testlist2.begin(), testlist1);
       {  int init_values [] = { 1, 3, 4, 5, 2 };
@@ -372,40 +593,57 @@ void test_list< ListType, ValueContainer >
          TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
    }
 
-   {
-      list_type testlist1 (values.begin(), values.begin() + 2);
-      list_type testlist2 (values.begin() + 3, values.begin() + 5);
-
-      swap_nodes< node_algorithms >(values[0], values[2]);
-      {  int init_values [] = { 3, 2 };
-         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
-
-      swap_nodes< node_algorithms >(values[2], values[4]);
-      {  int init_values [] = { 5, 2 };
-         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
-      {  int init_values [] = { 4, 3 };
-         TEST_INTRUSIVE_SEQUENCE( init_values, testlist2.begin() );  }
+   //splice in the same list of a range that ends in the last element
+   {  //range version: move { 3, 4 } before 2
+      list_type testlist (values.begin(), values.begin() + 4);
+      typename list_type::iterator f = testlist.begin();
+      ++f;
+      ++f;
+      testlist.splice(++testlist.begin(), testlist, f, testlist.end());
+      {  int init_values [] = { 1, 3, 4, 2 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist.begin() );  }
+      {  int init_values [] = { 2, 4, 3, 1 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist.rbegin() );  }
+      BOOST_TEST (&testlist.back() == &values[1]);
+      testlist.push_back(values[4]);
+      {  int init_values [] = { 1, 3, 4, 2, 5 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist.begin() );  }
+      BOOST_TEST (testlist.size() == 5u);
+      testlist.check();
    }
-   {
-      list_type testlist1 (values.begin(), values.begin() + 1);
-
-      {  int init_values [] = { 1 };
-         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
-
-      swap_nodes< node_algorithms >(values[1], values[2]);
-
-      {  int init_values [] = { 1 };
-         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
-
-      swap_nodes< node_algorithms >(values[0], values[2]);
-
-      {  int init_values [] = { 3 };
-         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
-
-      swap_nodes< node_algorithms >(values[0], values[2]);
-
-      {  int init_values [] = { 1 };
-         TEST_INTRUSIVE_SEQUENCE( init_values, testlist1.begin() );  }
+   {  //single element version: move 4 before 2
+      list_type testlist (values.begin(), values.begin() + 4);
+      testlist.splice(++testlist.begin(), testlist, --testlist.end());
+      {  int init_values [] = { 1, 4, 2, 3 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist.begin() );  }
+      {  int init_values [] = { 3, 2, 4, 1 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist.rbegin() );  }
+      BOOST_TEST (&testlist.back() == &values[2]);
+      testlist.push_back(values[4]);
+      {  int init_values [] = { 1, 4, 2, 3, 5 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist.begin() );  }
+      BOOST_TEST (testlist.size() == 5u);
+      testlist.check();
+   }
+   {  //no-op splices of the last element(s) must not change it
+      list_type testlist (values.begin(), values.begin() + 2);
+      typename list_type::iterator last = --testlist.end();
+      //p == e
+      testlist.splice(testlist.end(), testlist, last, testlist.end());
+      //p == f
+      testlist.splice(last, testlist, last, testlist.end());
+      //p is the next element of the moved one
+      testlist.splice(testlist.end(), testlist, last);
+      //p is the moved element
+      testlist.splice(last, testlist, last);
+      {  int init_values [] = { 1, 2 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist.begin() );  }
+      BOOST_TEST (&testlist.back() == &values[1]);
+      BOOST_TEST (testlist.size() == 2u);
+      testlist.push_back(values[4]);
+      {  int init_values [] = { 1, 2, 5 };
+         TEST_INTRUSIVE_SEQUENCE( init_values, testlist.begin() );  }
+      testlist.check();
    }
 }
 
@@ -425,10 +663,92 @@ void test_list< ListType, ValueContainer >
       list_type testlist1 (values.begin(), values.begin() + std::ptrdiff_t(values.size()));
       list_type testlist2;
 
+      //clone_from itself has no effects
+      testlist1.clone_from(testlist1, test::new_cloner<value_type>(), test::delete_disposer<value_type>());
+      testlist1.clone_from(boost::move(testlist1), test::new_nonconst_cloner<value_type>(), test::delete_disposer<value_type>());
+      BOOST_TEST (testlist1.size() == values.size());
+      BOOST_TEST (std::equal(testlist1.begin(), testlist1.end(), values.begin()));
+
       testlist2.clone_from(testlist1, test::new_cloner<value_type>(), test::delete_disposer<value_type>());
       BOOST_TEST (testlist2 == testlist1);
       testlist2.clear_and_dispose(test::delete_disposer<value_type>());
       BOOST_TEST (testlist2.empty());
+
+      //Empty source, with an empty and a non-empty target
+      list_type empty_list;
+      testlist2.clone_from(empty_list, test::new_cloner<value_type>(), test::delete_disposer<value_type>());
+      BOOST_TEST (testlist2.empty());
+      BOOST_TEST (testlist2.begin() == testlist2.end());
+      testlist2.clone_from(testlist1, test::new_cloner<value_type>(), test::delete_disposer<value_type>());
+      testlist2.clone_from(empty_list, test::new_cloner<value_type>(), test::delete_disposer<value_type>());
+      BOOST_TEST (testlist2.empty());
+      BOOST_TEST (testlist2.begin() == testlist2.end());
+      testlist2.clone_from(testlist1, test::new_cloner<value_type>(), test::delete_disposer<value_type>());
+      testlist2.clone_from(boost::move(empty_list), test::new_nonconst_cloner<value_type>(), test::delete_disposer<value_type>());
+      BOOST_TEST (testlist2.empty());
+      BOOST_TEST (testlist2.begin() == testlist2.end());
+      //The target is still usable
+      testlist2.clone_from(testlist1, test::new_cloner<value_type>(), test::delete_disposer<value_type>());
+      BOOST_TEST (testlist2 == testlist1);
+      testlist2.clear_and_dispose(test::delete_disposer<value_type>());
+      BOOST_TEST (testlist2.empty());
+}
+
+//test: the moved-from container is empty and can be used again
+template < class ListType, typename ValueContainer >
+void test_list< ListType, ValueContainer >
+   ::test_moved_from(ValueContainer& values)
+{
+   typedef typename list_type::size_type size_type;
+   typedef typename list_type::iterator  iterator;
+
+   list_type src (values.begin(), values.end());
+   const size_type size = src.size();
+   list_type dst (boost::move(src));
+   BOOST_TEST (dst.size() == size);
+
+   //Observers, iteration and clear
+   BOOST_TEST (src.empty());
+   BOOST_TEST (src.size() == 0u);
+   BOOST_TEST (src.begin() == src.end());
+   src.clear();
+   BOOST_TEST (src.empty());
+
+   //clone_from to and from a moved-from container
+   src.clone_from(dst, test::new_cloner<value_type>(), test::delete_disposer<value_type>());
+   BOOST_TEST (src == dst);
+   {
+      list_type moved_from (boost::move(src));
+      BOOST_TEST (src.empty());
+      moved_from.clone_from(src, test::new_cloner<value_type>(), test::delete_disposer<value_type>());
+      BOOST_TEST (moved_from.empty());
+   }
+
+   //swap
+   src.swap(dst);
+   BOOST_TEST (src.size() == size);
+   BOOST_TEST (dst.empty());
+   src.swap(dst);
+   BOOST_TEST (dst.size() == size);
+
+   //Insertions in a moved-from container
+   dst.clear();
+   src.insert(src.end(), values.begin(), values.end());
+   BOOST_TEST (src.size() == size);
+   {
+      std::size_t i = 0;
+      for(iterator it = src.begin(), itend = src.end(); it != itend; ++it, ++i){
+         BOOST_TEST (&*it == &values[i]);
+      }
+   }
+
+   //Move assignment to a moved-from container
+   list_type moved (boost::move(src));
+   BOOST_TEST (src.empty());
+   src = boost::move(moved);
+   BOOST_TEST (src.size() == size);
+   BOOST_TEST (moved.empty());
+   src.clear();
 }
 
 template < typename ValueTraits, bool ConstantTimeSize, bool Default_Holder, typename ValueContainer >
@@ -448,81 +768,60 @@ struct make_and_test_list< ValueTraits, ConstantTimeSize, false, ValueContainer 
                       value_traits< ValueTraits >,
                       size_type< std::size_t >,
                       constant_time_size< ConstantTimeSize >,
-                      header_holder_type< heap_node_holder< typename ValueTraits::pointer > >
+                      header_holder_type< heap_node_holder< typename ValueTraits::node_ptr > >
                     >,
                 ValueContainer
               >
 {};
 
 
-template < class VoidPointer, bool ConstantTimeSize, bool Default_Holder >
+enum HookType
+{
+   Base,
+   Member,
+   NonMember
+};
+
+//Each combination tests a single hook type to limit the instantiations per test
+template < class VoidPointer, bool ConstantTimeSize, bool Default_Holder, HookType Type >
 class test_main_template
 {
+   typedef testvalue_traits< hooks<VoidPointer> > testval_traits_t;
+   typedef typename testval_traits_t::value_type value_type;
+
+   //Auto-unlink hooks are only compatible with non-constant time size
+   typedef typename detail::if_c
+      < ConstantTimeSize
+      , typename testval_traits_t::base_value_traits
+      , typename testval_traits_t::auto_base_value_traits
+      >::type base_value_traits_t;
+   typedef typename detail::if_c
+      < ConstantTimeSize
+      , typename testval_traits_t::member_value_traits
+      , typename testval_traits_t::auto_member_value_traits
+      >::type member_value_traits_t;
+   typedef typename detail::if_c
+      < Type == Base
+      , base_value_traits_t
+      , typename detail::if_c
+         < Type == Member
+         , member_value_traits_t
+         , typename testval_traits_t::nonhook_value_traits
+         >::type
+      >::type value_traits_t;
+
    public:
    int operator()()
    {
-      typedef testvalue< hooks<VoidPointer> > value_type;
       std::vector<value_type> data (5);
       for (std::size_t i = 0u; i < 5u; ++i)
          data[i].value_ = (int)i + 1;
 
-      make_and_test_list < typename detail::get_base_value_traits <
-                              value_type,
-                              typename hooks<VoidPointer>::base_hook_type
-                           >::type,
-                           ConstantTimeSize,
-                           Default_Holder,
-                           std::vector< value_type >
+      make_and_test_list < value_traits_t
+                         , ConstantTimeSize
+                         , Default_Holder
+                         , std::vector< value_type >
                          >::test_all(data);
-      make_and_test_list < typename detail::get_member_value_traits <
-                              member_hook< value_type, typename hooks<VoidPointer>::member_hook_type, &value_type::node_>
-                           >::type,
-                           ConstantTimeSize,
-                           Default_Holder,
-                           std::vector< value_type >
-                         >::test_all(data);
-      make_and_test_list< nonhook_node_member_value_traits <
-                             value_type,
-                             typename hooks<VoidPointer>::nonhook_node_member_type,
-                             &value_type::nhn_member_,
-                             safe_link
-                          >,
-                          ConstantTimeSize,
-                          Default_Holder,
-                          std::vector< value_type >
-                        >::test_all(data);
-
-      return 0;
-   }
-};
-
-template < class VoidPointer, bool Default_Holder >
-class test_main_template< VoidPointer, false, Default_Holder >
-{
-   public:
-   int operator()()
-   {
-      typedef testvalue< hooks<VoidPointer> > value_type;
-      std::vector<value_type> data (5);
-      for (std::size_t i = 0; i < 5u; ++i)
-         data[i].value_ = (int)i + 1;
-
-      make_and_test_list < typename detail::get_base_value_traits <
-                              value_type,
-                              typename hooks<VoidPointer>::auto_base_hook_type
-                           >::type,
-                           false,
-                           Default_Holder,
-                           std::vector< value_type >
-                         >::test_all(data);
-      make_and_test_list < typename detail::get_member_value_traits <
-                              member_hook< value_type, typename hooks<VoidPointer>::auto_member_hook_type, &value_type::auto_node_>
-                            >::type,
-                            false,
-                         Default_Holder,
-                         std::vector< value_type >
-                       >::test_all(data);
-
       return 0;
    }
 };
@@ -566,12 +865,20 @@ struct test_main_template_bptr
 
 int main()
 {
-   // test (plain/smart pointers) x (nonconst/const size) x (void node allocator)
-   test_main_template<void*, false, true>()();
-   test_main_template<boost::intrusive::smart_ptr<void>, false, true>()();
-   test_main_template<void*, true, true>()();
-   test_main_template<boost::intrusive::smart_ptr<void>, true, true>()();
-   // test (bounded pointers) x ((nonconst/const size) x (special node allocator)
+   //Combinations: VoidPointer x ConstantTimeSize x Default_Holder x HookType
+   //Minimize them selecting different combinations for raw and smart pointers
+
+   //void pointer
+   test_main_template<void*, false, false, Base>()();
+   test_main_template<void*, false, true, Member>()();
+   test_main_template<void*, true, false, Base>()();
+   test_main_template<void*, true, true, NonMember>()();
+
+   //smart_ptr
+   test_main_template<boost::intrusive::smart_ptr<void>, false, true, Base>()();
+   test_main_template<boost::intrusive::smart_ptr<void>, true, false, Member>()();
+
+   //bounded_ptr (bool ConstantTimeSize)
    test_main_template_bptr< true >()();
    test_main_template_bptr< false >()();
 

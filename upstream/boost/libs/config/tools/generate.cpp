@@ -427,8 +427,27 @@ void write_std_check(std::string macroname, int min_value, std::string header, i
 
 void write_std_config_checks()
 {
+   // C++26
+   write_std_check("__cpp_constexpr", 202406, "", 26);
+   write_std_check("__cpp_constexpr_exceptions", 202411, "", 26);
+   write_std_check("__cpp_constexpr_virtual_inheritance", 202506, "", 26);
+   write_std_check("__cpp_contracts", 202606, "", 26);
+   write_std_check("__cpp_deleted_function", 202403, "", 26);
+   write_std_check("__cpp_expansion_statements", 202506, "", 26);
+   write_std_check("__cpp_fold_expressions", 202406, "", 26);
+   write_std_check("__cpp_impl_reflection", 202506, "", 26);
+   write_std_check("__cpp_pack_indexing", 202311, "", 26);
+   write_std_check("__cpp_placeholder_variables", 202306, "", 26);
+   write_std_check("__cpp_pp_embed", 202502, "", 26);
+   write_std_check("__cpp_static_assert", 202306, "", 26);
+   write_std_check("__cpp_structured_bindings", 202502, "", 26);
+   write_std_check("__cpp_trivial_union", 202603, "", 26);
+   write_std_check("__cpp_variadic_friend", 202403, "", 26);
    // C++23
+   write_std_check("__cpp_auto_cast", 202110, "", 23);
+   write_std_check("__cpp_char8_t", 202207, "", 23);
    write_std_check("__cpp_consteval", 202211, "", 23);
+   write_std_check("__cpp_constexpr", 202211, "", 23);
    write_std_check("__cpp_explicit_this_parameter", 202110, "", 23);
    write_std_check("__cpp_if_consteval", 202106, "", 23);
    write_std_check("__cpp_implicit_move", 202207, "", 23);
@@ -438,6 +457,7 @@ void write_std_config_checks()
    write_std_check("__cpp_size_t_suffix", 202011, "", 23);
    write_std_check("__cpp_static_call_operator", 202207, "", 23);
    // C++20
+   write_std_check("__cpp_lib_coroutine", 201902, "coroutine", 20);
    write_std_check("__cpp_impl_destroying_delete", 201806, "", 20);
    write_std_check("__cpp_lib_destroying_delete", 201806, "new", 20);
    write_std_check("__cpp_char8_t", 201811, "", 20);
@@ -447,6 +467,7 @@ void write_std_config_checks()
    write_std_check("__cpp_nontype_template_parameter_class", 201806, "", 20);
    write_std_check("__cpp_lib_char8_t", 201811, "atomic", 20); 
    write_std_check("__cpp_lib_concepts", 201806, "concepts", 20);
+   write_std_check("__cpp_concepts", 201907, "", 20);
    write_std_check("__cpp_lib_constexpr_swap_algorithms", 201806, "algorithm", 20);
    write_std_check("__cpp_lib_constexpr_misc", 201811, "array", 20);
    write_std_check("__cpp_lib_bind_front", 201811, "functional", 20);

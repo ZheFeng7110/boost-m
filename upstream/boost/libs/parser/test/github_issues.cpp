@@ -287,6 +287,16 @@ void github_issue_223()
     }
 }
 
+void github_issue_236()
+{
+    namespace bp = boost::parser;
+    auto const p{bp::double_ % ','};
+    std::string_view in;
+    std::vector<double> out;
+    auto inpos{in.begin()};
+    bp::prefix_parse(inpos, in.end(), p, bp::blank, out);
+}
+
 namespace github_issue_248_ {
     namespace bp = boost::parser;
 
@@ -777,6 +787,82 @@ void github_issue_312()
     BOOST_TEST(result.value()->evaluate() == ((2*0.1) + 33.) * (2 + 3) + 3.1415 * 2);
 }
 
+namespace github_issue_317_ {
+    namespace bp = boost::parser;
+
+    struct Val;
+    using ValsStorage = std::vector<Val>;
+    struct Vals : ValsStorage { using ValsStorage::ValsStorage; };
+
+    struct Val : std::variant<int, Vals> {
+        using base = std::variant<int, Vals>;
+        using base::base;
+        using base::operator=;
+        bool negated = false;
+    };
+
+    bp::rule<struct NumTag,  int>   const num  {"number"};
+    bp::rule<struct ValsTag, Vals>  const vals {"vals"};
+    bp::rule<struct ValTag,  Val>   const val  {"val"};
+
+    auto const num_def  = bp::int_;
+    auto const vals_def = bp::lit("vals") > '(' > val % ',' > ')';
+    auto const val_def  = vals | num;
+    BOOST_PARSER_DEFINE_RULES(num, vals, val);
+}
+
+void github_issue_317()
+{
+    // Pattern: recursive variant-derived type with vector-inheriting alternatives.
+    namespace bp = boost::parser;
+    using namespace github_issue_317_;
+
+    auto r = bp::parse("42", val, bp::ws);
+    BOOST_TEST(r.has_value());
+}
+
+void github_issue_327()
+{
+    namespace bp = boost::parser;
+    auto const chars = bp::char_ >> bp::char_;
+
+    {
+        std::u32string result;
+        bool const success = bp::parse(std::u32string{U"ab"}, chars, result);
+        BOOST_TEST(success);
+        BOOST_TEST(result == U"ab");
+    }
+    {
+        std::u32string result;
+        bool const success = bp::parse(std::string{"ab"}, chars, result);
+        BOOST_TEST(success);
+        BOOST_TEST(result == U"ab");
+    }
+    {
+        std::u32string const input{U"\u00e9\U0001F600"};
+        std::u32string result;
+        bool const success = bp::parse(input, chars, result);
+        BOOST_TEST(success);
+        BOOST_TEST(result == input);
+    }
+    {
+        std::u32string const input{U"\u00e9\U0001F600"};
+        std::string result;
+        bool const success = bp::parse(input, chars, result);
+        BOOST_TEST(success);
+        BOOST_TEST(result == "\xC3\xA9\xF0\x9F\x98\x80");
+    }
+#if defined(__cpp_char8_t)
+    {
+        std::u32string const input{U"\u00e9\U0001F600"};
+        std::u8string result;
+        bool const success = bp::parse(input, chars, result);
+        BOOST_TEST(success);
+        BOOST_TEST(result == u8"\u00e9\U0001F600");
+    }
+#endif
+}
+
 
 int main()
 {
@@ -788,6 +874,7 @@ int main()
     github_issue_125();
     github_issue_209();
     github_issue_223();
+    github_issue_236();
     github_issue_248();
     github_issue_268();
     github_issue_279();
@@ -796,5 +883,7 @@ int main()
     github_issue_294();
     github_pr_297();
     github_issue_312();
+    github_issue_317();
+    github_issue_327();
     return boost::report_errors();
 }

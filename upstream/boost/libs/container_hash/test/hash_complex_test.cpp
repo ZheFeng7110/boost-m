@@ -3,8 +3,6 @@
 // Distributed under the Boost Software License, Version 1.0. (See accompanying
 // file LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
 
-#define _SILENCE_NONFLOATING_COMPLEX_DEPRECATION_WARNING
-
 #include "./config.hpp"
 
 #if !defined(BOOST_HASH_TEST_EXTENSIONS)
@@ -31,7 +29,6 @@ int main() {}
                                 // 'const std::complex<float>::_Ty'
 #pragma warning(disable:4309)   // truncation of constant value
 #pragma warning(disable:4512)   // assignment operator could not be generated
-#pragma warning(disable:4996)   // std::complex<Integer> is deprecated
 #if BOOST_MSVC < 1400
 #pragma warning(disable:4267)   // conversion from 'size_t' to 'unsigned int',
                                 // possible loss of data
@@ -109,21 +106,26 @@ template<class T> void complex_grid_test( short N )
 
 int main()
 {
-    // I've comments out the short and unsigned short tests
-    // as they cause warnings and don't really test
-    // anything that the other tests already deal with.
-
     complex_float_tests((float*) 0);
     complex_float_tests((double*) 0);
     complex_float_tests((long double*) 0);
-    //complex_integral_tests((short*) 0);
+
+#if defined(BOOST_MSSTL_VERSION)
+
+    // The effects of instantiating std::complex<Integer> are unspecified
+    // in the standard and newer MSSTL versions make it an error.
+
+#else
+
     complex_integral_tests((int*) 0);
     complex_integral_tests((long*) 0);
-    //complex_integral_tests((unsigned short*) 0);
     complex_integral_tests((unsigned int*) 0);
     complex_integral_tests((unsigned long*) 0);
 
     complex_grid_test<int>( 16 );
+
+#endif
+
     complex_grid_test<float>( 16 );
     complex_grid_test<double>( 16 );
     complex_grid_test<long double>( 16 );

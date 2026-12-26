@@ -130,7 +130,7 @@ namespace tag
 //
 namespace extract
 {
-    inline extractor<tag::quantile> const weighted_tail_quantile = {};
+    extractor<tag::quantile> const weighted_tail_quantile = {};
 
     BOOST_ACCUMULATORS_IGNORE_GLOBAL(weighted_tail_quantile)
 }

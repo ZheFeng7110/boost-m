@@ -64,6 +64,12 @@ struct condition_test_data
    Condition  condition;
    int notified;
    int awoken;
+   //!Increased by each waiting thread once it owns the mutex and is about to
+   //!wait on the condition. Once a peer manages to lock the mutex after that,
+   //!the waiter is necessarily inside the wait, as that is the only place
+   //!where it releases the mutex. Sleeping for a while instead is both slower
+   //!and unreliable, as a loaded machine can delay the thread arbitrarily.
+   test_counter waiting;
 };
 
 template <class Condition, class Mutex>
@@ -72,6 +78,7 @@ void condition_test_thread(condition_test_data<Condition, Mutex>* data)
     boost::interprocess::scoped_lock<Mutex>
       lock(data->mutex);
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
+    data->waiting.increment();
     while (!(data->notified > 0))
         data->condition.wait(lock);
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
@@ -97,8 +104,9 @@ void do_test_condition_notify_one()
 
    boost::interprocess::ipcdetail::OS_thread_t thread;
    boost::interprocess::ipcdetail::thread_launch(thread, bind_function(&condition_test_thread<Condition, Mutex>, &data));
-   //Make sure thread is blocked
-   boost::interprocess::ipcdetail::thread_sleep_ms(1*BaseMs);
+   //Wait until the thread owns the mutex and is about to wait. Locking the
+   //mutex below then makes sure it is already blocked in the condition
+   BOOST_INTERPROCESS_CHECK(data.waiting.wait_at_least(1u));
    {
       boost::interprocess::scoped_lock<Mutex>
          lock(data.mutex);
@@ -123,8 +131,9 @@ void do_test_condition_notify_all()
       boost::interprocess::ipcdetail::thread_launch(thgroup[i], bind_function(&condition_test_thread<Condition, Mutex>, &data));
    }
 
-   //Make sure all threads are blocked
-   boost::interprocess::ipcdetail::thread_sleep_ms(1*BaseMs);
+   //Wait until every thread owns the mutex and is about to wait. Locking the
+   //mutex below then makes sure they are all blocked in the condition
+   BOOST_INTERPROCESS_CHECK(data.waiting.wait_at_least(boost::uint32_t(NUMTHREADS)));
    {
       boost::interprocess::scoped_lock<Mutex>
          lock(data.mutex);
@@ -144,7 +153,8 @@ void do_test_condition_waits_step( condition_test_data<Condition, Mutex> &data
                                  , boost::interprocess::scoped_lock<Mutex> &lock
                                  , int awoken)
 {
-      boost::interprocess::ipcdetail::thread_sleep_ms(1*BaseMs);
+      //No wait is needed here: the caller owns the mutex, and it could only
+      //take it because the waiting thread released it inside its own wait
       data.notified++;
       data.condition.notify_one();
       while (data.awoken != awoken)
@@ -159,6 +169,7 @@ void condition_test_waits(condition_test_data<Condition, Mutex>* data)
     boost::interprocess::scoped_lock<Mutex>
       lock(data->mutex);
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
+    data->waiting.increment();
 
     // Test wait.
     while (data->notified != 1)
@@ -177,15 +188,20 @@ void condition_test_waits(condition_test_data<Condition, Mutex>* data)
 
     // Test timed_wait
     while (data->notified != 3)
-        data->condition.timed_wait(lock, ptime_delay_ms(5*BaseMs));
+        data->condition.timed_wait(lock, ptime_delay_ms(SuccessTimeoutMs));
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
     BOOST_INTERPROCESS_CHECK(data->notified == 3);
     data->awoken++;
     data->condition.notify_one();
 
-    // Test predicate timed_wait.
+    // Test predicate timed_wait. Retry on timeout, as that only means the
+    // deadline expired during the unlocked re-acquisition window, which a
+    // loaded machine can always provoke
    {
-    bool ret = data->condition.timed_wait(lock, boost_systemclock_delay_ms(5*BaseMs), cond_predicate (data->notified, 4));
+    bool ret = false;
+    for(unsigned i = 0; !ret && i != PredicateWaitRetries; ++i){
+       ret = data->condition.timed_wait(lock, boost_systemclock_delay_ms(SuccessTimeoutMs), cond_predicate (data->notified, 4));
+    }
     BOOST_INTERPROCESS_CHECK(ret);(void)ret;
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
     BOOST_INTERPROCESS_CHECK(data->notified == 4);
@@ -195,7 +211,7 @@ void condition_test_waits(condition_test_data<Condition, Mutex>* data)
 
     // Test timed_wait
     while (data->notified != 5)
-        data->condition.timed_wait(lock, std_systemclock_delay_ms(5*BaseMs));
+        data->condition.timed_wait(lock, std_systemclock_delay_ms(SuccessTimeoutMs));
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
     BOOST_INTERPROCESS_CHECK(data->notified == 5);
     data->awoken++;
@@ -203,15 +219,18 @@ void condition_test_waits(condition_test_data<Condition, Mutex>* data)
 
     // Test wait_until
     while (data->notified != 6)
-        data->condition.wait_until(lock, ptime_delay_ms(5*BaseMs));
+        data->condition.wait_until(lock, ptime_delay_ms(SuccessTimeoutMs));
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
     BOOST_INTERPROCESS_CHECK(data->notified == 6);
     data->awoken++;
     data->condition.notify_one();
 
-    // Test predicate wait_until.
+    // Test predicate wait_until. Retry on timeout, see above
    {
-    bool ret = data->condition.wait_until(lock, boost_systemclock_delay_ms(5*BaseMs), cond_predicate (data->notified, 7));
+    bool ret = false;
+    for(unsigned i = 0; !ret && i != PredicateWaitRetries; ++i){
+       ret = data->condition.wait_until(lock, boost_systemclock_delay_ms(SuccessTimeoutMs), cond_predicate (data->notified, 7));
+    }
     BOOST_INTERPROCESS_CHECK(ret);(void)ret;
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
     BOOST_INTERPROCESS_CHECK(data->notified == 7);
@@ -221,7 +240,7 @@ void condition_test_waits(condition_test_data<Condition, Mutex>* data)
 
    // Test wait_for
     while (data->notified != 8)
-        data->condition.wait_for(lock, ptime_ms(5*BaseMs));
+        data->condition.wait_for(lock, ptime_ms(SuccessTimeoutMs));
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
     BOOST_INTERPROCESS_CHECK(data->notified == 8);
     data->awoken++;
@@ -229,7 +248,10 @@ void condition_test_waits(condition_test_data<Condition, Mutex>* data)
 
     // Test predicate wait_for.
    {
-    bool ret = data->condition.wait_for(lock, ptime_ms(5*BaseMs), cond_predicate (data->notified, 9));
+    bool ret = false;
+    for(unsigned i = 0; !ret && i != PredicateWaitRetries; ++i){
+       ret = data->condition.wait_for(lock, ptime_ms(SuccessTimeoutMs), cond_predicate (data->notified, 9));
+    }
     BOOST_INTERPROCESS_CHECK(ret);(void)ret;
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
     BOOST_INTERPROCESS_CHECK(data->notified == 9);
@@ -239,7 +261,7 @@ void condition_test_waits(condition_test_data<Condition, Mutex>* data)
 
    // Test wait_for
     while (data->notified != 10)
-        data->condition.wait_for(lock, boost_systemclock_ms(5*BaseMs));
+        data->condition.wait_for(lock, boost_systemclock_ms(SuccessTimeoutMs));
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
     BOOST_INTERPROCESS_CHECK(data->notified == 10);
     data->awoken++;
@@ -247,7 +269,10 @@ void condition_test_waits(condition_test_data<Condition, Mutex>* data)
 
     // Test predicate wait_for.
    {
-    bool ret = data->condition.wait_for(lock, boost_systemclock_ms(5*BaseMs), cond_predicate (data->notified, 11));
+    bool ret = false;
+    for(unsigned i = 0; !ret && i != PredicateWaitRetries; ++i){
+       ret = data->condition.wait_for(lock, boost_systemclock_ms(SuccessTimeoutMs), cond_predicate (data->notified, 11));
+    }
     BOOST_INTERPROCESS_CHECK(ret);(void)ret;
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
     BOOST_INTERPROCESS_CHECK(data->notified == 11);
@@ -257,7 +282,7 @@ void condition_test_waits(condition_test_data<Condition, Mutex>* data)
 
    // Test wait_for
     while (data->notified != 12)
-        data->condition.wait_for(lock, std_systemclock_ms(5*BaseMs));
+        data->condition.wait_for(lock, std_systemclock_ms(SuccessTimeoutMs));
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
     BOOST_INTERPROCESS_CHECK(data->notified == 12);
     data->awoken++;
@@ -265,7 +290,10 @@ void condition_test_waits(condition_test_data<Condition, Mutex>* data)
 
     // Test predicate wait_for.
    {
-    bool ret = data->condition.wait_for(lock, std_systemclock_ms(5*BaseMs), cond_predicate (data->notified, 13));
+    bool ret = false;
+    for(unsigned i = 0; !ret && i != PredicateWaitRetries; ++i){
+       ret = data->condition.wait_for(lock, std_systemclock_ms(SuccessTimeoutMs), cond_predicate (data->notified, 13));
+    }
     BOOST_INTERPROCESS_CHECK(ret);(void)ret;
     BOOST_INTERPROCESS_CHECK(lock ? true : false);
     BOOST_INTERPROCESS_CHECK(data->notified == 13);
@@ -281,6 +309,10 @@ void do_test_condition_waits()
    boost::interprocess::ipcdetail::OS_thread_t thread;
    boost::interprocess::ipcdetail::thread_launch(thread, bind_function(&condition_test_waits<Condition, Mutex>, &data));
 
+   //Wait until the thread owns the mutex and is about to wait, so that locking
+   //it below blocks until the thread is really waiting on the condition. From
+   //there on every step keeps that invariant without any sleep
+   BOOST_INTERPROCESS_CHECK(data.waiting.wait_at_least(1u));
    {
       boost::interprocess::scoped_lock<Mutex>
          lock(data.mutex);

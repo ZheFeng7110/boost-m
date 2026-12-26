@@ -682,9 +682,9 @@ public:
         BOOST_TEST(parse("-0").as_int64() == 0);
         BOOST_TEST(serialize(parse("-0")) == "0");
         BOOST_TEST(parse("-0.0").as_double() == -0);
-        BOOST_TEST(serialize(parse("0.0")) == "0E0");
+        BOOST_TEST(serialize(parse("0.0")) == "0e+00");
         BOOST_TEST(parse("0.0").as_double() == 0);
-        BOOST_TEST(serialize(parse("-0.0")) == "-0E0");
+        BOOST_TEST(serialize(parse("-0.0")) == "-0e+00");
     }
 
     void
@@ -702,7 +702,9 @@ public:
         BOOST_TEST( !st.empty() );
 
         st.push(sample);
-        st.push(3.4);
+
+        double const sample_double = 3.4;
+        st.push(sample_double);
 
         std::vector<int> v{1, 2, 3, 4, 5};
         st.push(v);
@@ -736,8 +738,7 @@ public:
         {
             double d1;
             st.peek( d1 );
-            BOOST_TEST( d1 == 3.4 );
-
+            BOOST_TEST( d1 == sample_double );
             double d2;
             st.pop( d2 );
             BOOST_TEST( d2 == d1 );
@@ -799,9 +800,10 @@ public:
             check_udt(i, "-1");
 
             double d = 3.12;
-            check_udt(d, "3.12E0");
+            check_udt(d, "3.12e+00");
 
-#if defined(BOOST_HAS_INT128) && defined(__GLIBCXX_TYPE_INT_N_0)
+#if defined(BOOST_HAS_INT128) \
+    && defined(BOOST_GCC) && BOOST_GCC_VERSION >= 160000
             boost::int128_type ii =
                 (std::numeric_limits<std::uint64_t>::max)();
             ii += 1;
@@ -839,7 +841,7 @@ public:
 #ifdef BOOST_DESCRIBE_CXX14
         {
             serializer_test_ns::my_struct s{"some string", 1424, 12.4};
-            check_udt(s, R"({"s":"some string","n":1424,"d":1.24E1})");
+            check_udt(s, R"({"s":"some string","n":1424,"d":1.24e+01})");
         }
         {
             check_udt(
@@ -854,7 +856,7 @@ public:
             check_udt( v, "112" );
 
             v = 0.5;
-            check_udt( v, "5E-1" );
+            check_udt( v, "5e-01" );
 
             v = "this is a string";
             check_udt(v, R"("this is a string")");

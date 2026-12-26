@@ -231,6 +231,14 @@ public:
         jv.find_pointer(s, ec);
         BOOST_TEST(ec == error::token_overflow);
         BOOST_TEST(hasLocation(ec));
+
+        // a token an order of magnitude past max() still overflows size_t
+        string s2 = "/foo/";
+        s2 += std::to_string((std::numeric_limits<std::size_t>::max)());
+        s2 += '9';
+        jv.find_pointer(s2, ec);
+        BOOST_TEST(ec == error::token_overflow);
+        BOOST_TEST(hasLocation(ec));
     }
 
     void
@@ -304,6 +312,26 @@ public:
         BOOST_TEST( *result == 0 );
         BOOST_TEST( result == &jv.at_pointer("/4") );
 
+        // an index equal to std::size_t(-1) makes the element count index + 1
+        // wrap to zero; the array must not be resized and no pointer past its
+        // end may be returned
+        opts = {};
+        opts.max_created_elements = std::size_t(-1);
+        jv = array{0};
+        {
+            std::string const ptr =
+                "/" + std::to_string(std::size_t(-1));
+            BOOST_TEST_THROWS_WITH_LOCATION( jv.set_at_pointer(ptr, 1, opts) );
+            BOOST_TEST(( jv == array{0} ));
+
+            system::error_code ec;
+            result = jv.set_at_pointer(ptr, 1, ec, opts);
+            BOOST_TEST( !result );
+            BOOST_TEST( ec == error::array_too_large );
+            BOOST_TEST( hasLocation(ec) );
+            BOOST_TEST(( jv == array{0} ));
+        }
+
         opts = {};
         opts.create_arrays = false;
         opts.create_objects = false;
@@ -312,6 +340,14 @@ public:
         BOOST_TEST(( jv == object{ {"x", 1} } ));
         BOOST_TEST( *result == 1 );
         BOOST_TEST( result == &jv.at_pointer("/x") );
+
+        // the new value has to be created before the walk, because the walk
+        // replaces and reallocates elements the value_ref can refer to
+        opts = {};
+        jv = object{ {"c", nullptr} };
+        result = &jv.set_at_pointer( "/c/x", jv.at("c"), opts );
+        BOOST_TEST(( jv == object{ {"c", object{ {"x", nullptr} }} } ));
+        BOOST_TEST( result == &jv.at_pointer("/c/x") );
     }
 
     template<class ErrorCode>

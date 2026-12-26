@@ -240,7 +240,7 @@ namespace tag
 //
 namespace extract
 {
-    inline extractor<tag::density> const density = {};
+    extractor<tag::density> const density = {};
 
     BOOST_ACCUMULATORS_IGNORE_GLOBAL(density)
 }

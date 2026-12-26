@@ -87,7 +87,7 @@ namespace tag
 //
 namespace extract
 {
-    inline extractor<tag::rolling_sum> const rolling_sum = {};
+    extractor<tag::rolling_sum> const rolling_sum = {};
 
     BOOST_ACCUMULATORS_IGNORE_GLOBAL(rolling_sum)
 }

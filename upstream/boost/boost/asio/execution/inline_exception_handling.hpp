@@ -117,8 +117,8 @@ struct inline_exception_handling_t
   };
 
   /// A sub-property that indicates that invocation of an executor's execution
-  /// function will terminate the program if any exceptions that are thrown by
-  /// the submitted function object, if that function object is executed inline.
+  /// function will terminate the program if any exceptions are thrown by the
+  /// submitted function object, if that function object is executed inline.
   struct terminate_t
   {
     /// The inline_exception_handling_t::terminate_t property applies to
@@ -234,7 +234,7 @@ struct inline_exception_handling_t
   template <typename T>
   struct proxy
   {
-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_MEMBER_TRAIT)
     struct type
     {
       template <typename P>
@@ -256,7 +256,7 @@ struct inline_exception_handling_t
   template <typename T>
   struct static_proxy
   {
-#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT) && !defined(BOOST_ASIO_MSVC)
+#if defined(BOOST_ASIO_HAS_DEDUCED_QUERY_STATIC_CONSTEXPR_MEMBER_TRAIT)
     struct type
     {
       template <typename P>

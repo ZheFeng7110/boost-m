@@ -14,13 +14,15 @@
 // -----------------------------------------------------------
 
 #include "bitset_test.hpp"
-#include "boost/config.hpp"
 #include "boost/dynamic_bitset/dynamic_bitset.hpp"
+#include <cstdlib>
 #include <limits>
-
-#if ! defined( BOOST_NO_CXX11_ALLOCATOR )
-#    include <cstdlib>
-#    include <new>
+#include <list>
+#include <memory>
+#include <new>
+#if ! defined( BOOST_NO_CXX17_HDR_MEMORY_RESOURCE )
+#    include <memory_resource>
+#endif
 
 template< typename T >
 class minimal_allocator
@@ -53,6 +55,545 @@ public:
         std::free( p );
     }
 };
+
+// An allocator with a state, which its copies keep.
+template< typename T >
+class stateful_allocator
+{
+public:
+    typedef T value_type;
+
+    explicit stateful_allocator( int id )
+        : m_id( id )
+    {
+    }
+
+    template< typename U >
+    stateful_allocator( const stateful_allocator< U > & other )
+        : m_id( other.id() )
+    {
+    }
+
+    int
+    id() const
+    {
+        return m_id;
+    }
+
+    T *
+    allocate( std::size_t n )
+    {
+        return std::allocator< T >().allocate( n );
+    }
+
+    void
+    deallocate( T * p, std::size_t n )
+    {
+        std::allocator< T >().deallocate( p, n );
+    }
+
+private:
+    int m_id;
+};
+
+template< typename T, typename U >
+bool
+operator==( const stateful_allocator< T > & a, const stateful_allocator< U > & b )
+{
+    return a.id() == b.id();
+}
+
+template< typename T, typename U >
+bool
+operator!=( const stateful_allocator< T > & a, const stateful_allocator< U > & b )
+{
+    return ! ( a == b );
+}
+
+// A std::vector whose iterators are made from pointers: by default,
+// they are raw pointers. It redefines only the functions which the
+// iterators of dynamic_bitset use.
+template< typename T, typename Iterator = T *, typename ConstIterator = const T * >
+class pointer_vector
+    : public std::vector< T >
+{
+public:
+    typedef Iterator      iterator;
+    typedef ConstIterator const_iterator;
+
+    using std::vector< T >::vector;
+
+    iterator
+    begin()
+    {
+        return iterator( this->data() );
+    }
+
+    iterator
+    end()
+    {
+        return iterator( this->data() + this->size() );
+    }
+
+    const_iterator
+    cbegin() const
+    {
+        return const_iterator( this->data() );
+    }
+
+    const_iterator
+    cend() const
+    {
+        return const_iterator( this->data() + this->size() );
+    }
+};
+
+// An iterator whose difference type is narrower than std::ptrdiff_t.
+template< typename T >
+class short_difference_iterator
+{
+public:
+    typedef std::random_access_iterator_tag       iterator_category;
+    typedef typename std::remove_const< T >::type value_type;
+    typedef short                                 difference_type;
+    typedef T *                                   pointer;
+    typedef T &                                   reference;
+
+    short_difference_iterator()
+        : m_ptr()
+    {
+    }
+
+    explicit short_difference_iterator( T * ptr )
+        : m_ptr( ptr )
+    {
+    }
+
+    T &
+    operator*() const
+    {
+        return *m_ptr;
+    }
+
+    T &
+    operator[]( difference_type n ) const
+    {
+        return m_ptr[ n ];
+    }
+
+    short_difference_iterator &
+    operator++()
+    {
+        ++m_ptr;
+        return *this;
+    }
+
+    short_difference_iterator
+    operator++( int )
+    {
+        const short_difference_iterator old = *this;
+        ++m_ptr;
+        return old;
+    }
+
+    short_difference_iterator &
+    operator--()
+    {
+        --m_ptr;
+        return *this;
+    }
+
+    short_difference_iterator
+    operator--( int )
+    {
+        const short_difference_iterator old = *this;
+        --m_ptr;
+        return old;
+    }
+
+    short_difference_iterator &
+    operator+=( difference_type n )
+    {
+        m_ptr += n;
+        return *this;
+    }
+
+    short_difference_iterator &
+    operator-=( difference_type n )
+    {
+        m_ptr -= n;
+        return *this;
+    }
+
+    friend short_difference_iterator
+    operator+( short_difference_iterator it, difference_type n )
+    {
+        return it += n;
+    }
+
+    friend short_difference_iterator
+    operator+( difference_type n, short_difference_iterator it )
+    {
+        return it += n;
+    }
+
+    friend short_difference_iterator
+    operator-( short_difference_iterator it, difference_type n )
+    {
+        return it -= n;
+    }
+
+    friend difference_type
+    operator-( const short_difference_iterator & lhs, const short_difference_iterator & rhs )
+    {
+        return static_cast< difference_type >( lhs.m_ptr - rhs.m_ptr );
+    }
+
+    friend bool
+    operator==( const short_difference_iterator & lhs, const short_difference_iterator & rhs )
+    {
+        return lhs.m_ptr == rhs.m_ptr;
+    }
+
+    friend bool
+    operator!=( const short_difference_iterator & lhs, const short_difference_iterator & rhs )
+    {
+        return ! ( lhs == rhs );
+    }
+
+    friend bool
+    operator<( const short_difference_iterator & lhs, const short_difference_iterator & rhs )
+    {
+        return lhs.m_ptr < rhs.m_ptr;
+    }
+
+    friend bool
+    operator<=( const short_difference_iterator & lhs, const short_difference_iterator & rhs )
+    {
+        return ! ( rhs < lhs );
+    }
+
+    friend bool
+    operator>( const short_difference_iterator & lhs, const short_difference_iterator & rhs )
+    {
+        return rhs < lhs;
+    }
+
+    friend bool
+    operator>=( const short_difference_iterator & lhs, const short_difference_iterator & rhs )
+    {
+        return ! ( lhs < rhs );
+    }
+
+private:
+    T * m_ptr;
+};
+
+// A std::list with the members which dynamic_bitset needs from a
+// container, so that the iterators of a bitset which uses it are only
+// bidirectional.
+template< typename T >
+class list_with_subscript
+    : public std::list< T >
+{
+public:
+    using std::list< T >::list;
+
+    T &
+    operator[]( std::size_t i )
+    {
+        return *std::next( this->begin(), static_cast< std::ptrdiff_t >( i ) );
+    }
+
+    const T &
+    operator[]( std::size_t i ) const
+    {
+        return *std::next( this->begin(), static_cast< std::ptrdiff_t >( i ) );
+    }
+
+    std::size_t
+    capacity() const
+    {
+        return this->size();
+    }
+};
+
+// What the operator[] of a proxy_subscript_iterator returns, as the
+// operator[] of the iterators made with Boost.Iterator's
+// iterator_facade returns a proxy.
+template< typename T >
+class subscript_proxy
+{
+public:
+    explicit subscript_proxy( T * ptr )
+        : m_ptr( ptr )
+    {
+    }
+
+    operator T &() const
+    {
+        return *m_ptr;
+    }
+
+private:
+    T * m_ptr;
+};
+
+// A LegacyRandomAccessIterator which doesn't model the C++20 concept
+// std::random_access_iterator, because its operator[] returns a proxy
+// convertible to its reference type, rather than the reference type
+// itself.
+template< typename T >
+class proxy_subscript_iterator
+{
+public:
+    typedef std::random_access_iterator_tag       iterator_category;
+    typedef typename std::remove_const< T >::type value_type;
+    typedef std::ptrdiff_t                        difference_type;
+    typedef T *                                   pointer;
+    typedef T &                                   reference;
+
+    proxy_subscript_iterator()
+        : m_ptr()
+    {
+    }
+
+    explicit proxy_subscript_iterator( T * ptr )
+        : m_ptr( ptr )
+    {
+    }
+
+    // Converts an iterator to a const iterator.
+    template< typename U, typename = typename std::enable_if< std::is_convertible< U *, T * >::value >::type >
+    proxy_subscript_iterator( const proxy_subscript_iterator< U > & other )
+        : m_ptr( other.base() )
+    {
+    }
+
+    T *
+    base() const
+    {
+        return m_ptr;
+    }
+
+    T &
+    operator*() const
+    {
+        return *m_ptr;
+    }
+
+    subscript_proxy< T >
+    operator[]( difference_type n ) const
+    {
+        return subscript_proxy< T >( m_ptr + n );
+    }
+
+    proxy_subscript_iterator &
+    operator++()
+    {
+        ++m_ptr;
+        return *this;
+    }
+
+    proxy_subscript_iterator
+    operator++( int )
+    {
+        const proxy_subscript_iterator old = *this;
+        ++m_ptr;
+        return old;
+    }
+
+    proxy_subscript_iterator &
+    operator--()
+    {
+        --m_ptr;
+        return *this;
+    }
+
+    proxy_subscript_iterator
+    operator--( int )
+    {
+        const proxy_subscript_iterator old = *this;
+        --m_ptr;
+        return old;
+    }
+
+    proxy_subscript_iterator &
+    operator+=( difference_type n )
+    {
+        m_ptr += n;
+        return *this;
+    }
+
+    proxy_subscript_iterator &
+    operator-=( difference_type n )
+    {
+        m_ptr -= n;
+        return *this;
+    }
+
+    friend proxy_subscript_iterator
+    operator+( proxy_subscript_iterator it, difference_type n )
+    {
+        return it += n;
+    }
+
+    friend proxy_subscript_iterator
+    operator+( difference_type n, proxy_subscript_iterator it )
+    {
+        return it += n;
+    }
+
+    friend proxy_subscript_iterator
+    operator-( proxy_subscript_iterator it, difference_type n )
+    {
+        return it -= n;
+    }
+
+    friend difference_type
+    operator-( const proxy_subscript_iterator & lhs, const proxy_subscript_iterator & rhs )
+    {
+        return lhs.m_ptr - rhs.m_ptr;
+    }
+
+    friend bool
+    operator==( const proxy_subscript_iterator & lhs, const proxy_subscript_iterator & rhs )
+    {
+        return lhs.m_ptr == rhs.m_ptr;
+    }
+
+    friend bool
+    operator!=( const proxy_subscript_iterator & lhs, const proxy_subscript_iterator & rhs )
+    {
+        return ! ( lhs == rhs );
+    }
+
+    friend bool
+    operator<( const proxy_subscript_iterator & lhs, const proxy_subscript_iterator & rhs )
+    {
+        return lhs.m_ptr < rhs.m_ptr;
+    }
+
+    friend bool
+    operator<=( const proxy_subscript_iterator & lhs, const proxy_subscript_iterator & rhs )
+    {
+        return ! ( rhs < lhs );
+    }
+
+    friend bool
+    operator>( const proxy_subscript_iterator & lhs, const proxy_subscript_iterator & rhs )
+    {
+        return rhs < lhs;
+    }
+
+    friend bool
+    operator>=( const proxy_subscript_iterator & lhs, const proxy_subscript_iterator & rhs )
+    {
+        return ! ( lhs < rhs );
+    }
+
+private:
+    T * m_ptr;
+};
+
+// A std::vector whose iterators are proxy_subscript_iterators.
+template< typename T >
+class proxy_subscript_vector
+    : public std::vector< T >
+{
+public:
+    typedef proxy_subscript_iterator< T >       iterator;
+    typedef proxy_subscript_iterator< const T > const_iterator;
+
+    using std::vector< T >::vector;
+
+    iterator
+    begin()
+    {
+        return iterator( this->data() );
+    }
+
+    iterator
+    end()
+    {
+        return iterator( this->data() + this->size() );
+    }
+
+    const_iterator
+    begin() const
+    {
+        return const_iterator( this->data() );
+    }
+
+    const_iterator
+    end() const
+    {
+        return const_iterator( this->data() + this->size() );
+    }
+
+    const_iterator
+    cbegin() const
+    {
+        return begin();
+    }
+
+    const_iterator
+    cend() const
+    {
+        return end();
+    }
+};
+
+#if defined( __cpp_lib_ranges )
+static_assert( std::bidirectional_iterator< proxy_subscript_iterator< unsigned char > > );
+static_assert( ! std::random_access_iterator< proxy_subscript_iterator< unsigned char > > );
+static_assert( ! std::random_access_iterator< proxy_subscript_iterator< const unsigned char > > );
+#endif
+
+// Character traits under which 'T' and 'F' are equal to '1' and '0',
+// respectively.
+struct true_false_traits : std::char_traits< char >
+{
+    static char
+    canonical( char c )
+    {
+        if ( c == 'T' ) {
+            return '1';
+        } else if ( c == 'F' ) {
+            return '0';
+        }
+        return c;
+    }
+
+    static bool
+    eq( char a, char b )
+    {
+        return canonical( a ) == canonical( b );
+    }
+};
+
+// The constructor from a pointer to a string takes only pointers to
+// character types.
+template< typename T >
+using is_constructible_from_pointer_to = std::is_constructible< boost::dynamic_bitset<>, const T * >;
+
+// Clang can't evaluate the move of a short std::string of libstdc++ 12
+// in constant expressions, which a call to to_string() involves, so we
+// skip this test with Clang and libstdc++ 12.
+#if defined( __cpp_lib_constexpr_string ) && __cpp_lib_constexpr_string >= 201907L \
+    && defined( __cpp_lib_constexpr_vector ) && __cpp_lib_constexpr_vector >= 201907L \
+    && ! ( defined( __clang__ ) && defined( _GLIBCXX_RELEASE ) && _GLIBCXX_RELEASE < 13 )
+
+// The string constructors and to_string() don't depend on any locale,
+// so they can be used in constant expressions.
+constexpr bool
+converts_in_constant_expressions()
+{
+    return boost::dynamic_bitset<>( std::string( "1101" ) ).to_string() == "1101"
+        && boost::dynamic_bitset<>( u"0110" ).to_string< char16_t >() == u"0110"
+        && boost::dynamic_bitset<>( std::string_view( "0111" ) ).count() == 3;
+}
+
 #endif
 
 #define BOOST_BITSET_TEST_COUNT( x ) ( sizeof( x ) / sizeof( x[ 0 ] ) )
@@ -102,8 +643,9 @@ run_numeric_ctor_tests()
 
     for ( std::size_t s = 0; s < BOOST_BITSET_TEST_COUNT( sizes ); ++s ) {
         for ( std::size_t n = 0; n < BOOST_BITSET_TEST_COUNT( numbers ); ++n ) {
-            // can match ctor from ulong or templated one
-            Tests::from_unsigned_long( sizes[ s ], numbers[ n ] );
+            // can match the constructor from a size and a value or the
+            // templated one
+            Tests::from_integer( sizes[ s ], numbers[ n ] );
 
             typedef std::size_t compare_type;
             const compare_type  sz = sizes[ s ];
@@ -111,7 +653,7 @@ run_numeric_ctor_tests()
             // that for signed T's we avoid implementation-defined behavior [if ma
             // is larger than what std::size_t can hold then this is ok for our
             // purposes: our sizes are anyhow < max(size_t)], which in turn could
-            // make the first argument of from_unsigned_long() a small negative,
+            // make the first argument of from_integer() a small negative,
             // later converted to a very large unsigned. Example: signed 8-bit
             // char (CHAR_MAX=127), bits_per_block=64, sz = 192 > 127.
             const bool          fits =
@@ -119,7 +661,7 @@ run_numeric_ctor_tests()
 
             if ( fits ) {
                 // can match templated ctor only (so we test dispatching)
-                Tests::from_unsigned_long( static_cast< T >( sizes[ s ] ), numbers[ n ] );
+                Tests::from_integer( static_cast< T >( sizes[ s ] ), numbers[ n ] );
             }
         }
     }
@@ -138,7 +680,7 @@ run_test_cases()
     const Block                            all_1s         = static_cast< Block >( -1 );
 
     //=====================================================================
-    // Test construction from unsigned long
+    // Test construction from an integer
     {
         // NOTE:
         //
@@ -156,16 +698,13 @@ run_test_cases()
 
         for ( std::size_t s = 0; s < BOOST_BITSET_TEST_COUNT( sizes ); ++s ) {
             for ( std::size_t v = 0; v < BOOST_BITSET_TEST_COUNT( values ); ++v ) {
-                Tests::from_unsigned_long( sizes[ s ], values[ v ] );
-                Tests::from_unsigned_long( sizes[ s ] != 0, values[ v ] );
+                Tests::from_integer( sizes[ s ], values[ v ] );
+                Tests::from_integer( sizes[ s ] != 0, values[ v ] );
             }
         }
 
         run_numeric_ctor_tests< Tests, char >();
-
-#if ! defined( BOOST_NO_INTRINSIC_WCHAR_T )
         run_numeric_ctor_tests< Tests, wchar_t >();
-#endif
 
         run_numeric_ctor_tests< Tests, signed char >();
         run_numeric_ctor_tests< Tests, short int >();
@@ -180,6 +719,30 @@ run_test_cases()
         run_numeric_ctor_tests< Tests, unsigned long long >();
     }
     //=====================================================================
+    // Test copy-list-initialization from a size and a value
+    {
+        static_assert( ! std::is_convertible< std::size_t, bitset_type >::value, "" );
+
+        const bitset_type a = { 8, 7ul };
+        BOOST_TEST( a == bitset_type( 8, 7ul ) );
+    }
+    //=====================================================================
+    // Test that the value is taken as an unsigned long long, whatever the
+    // width of unsigned long
+    {
+        const unsigned long long value = 0x8000000100000001ull;
+
+        const bitset_type        a( 64, value );
+        const bitset_type        d( 70, -1 );
+
+        BOOST_TEST_EQ( a.template to_number< unsigned long long >(), value );
+        BOOST_TEST_EQ( d.count(), 64u );
+
+        // No narrowing of value, even where unsigned long has 32 bits.
+        const bitset_type e = { 64, value };
+        BOOST_TEST( e == a );
+    }
+    //=====================================================================
     // Test construction from a string
     {
         run_string_tests< Tests >( std::string( "" ) ); // empty string
@@ -187,15 +750,12 @@ run_test_cases()
 
         run_string_tests< Tests >( long_string );
 
-#if ! defined BOOST_NO_STD_WSTRING
-        // I need to decide what to do for non "C" locales here. On
-        // one hand I should have better tests. On the other one
-        // I don't want tests for dynamic_bitset to cope with locales,
-        // ctype::widen, etc. (but that's what you deserve when you
-        // don't separate concerns at the library level)
-        //
         run_string_tests< Tests >(
             std::wstring( L"11111000000111111111010101010101010101010111111" ) );
+        run_string_tests< Tests >( std::u16string( long_string.begin(), long_string.end() ) );
+        run_string_tests< Tests >( std::u32string( long_string.begin(), long_string.end() ) );
+#if defined( __cpp_lib_char8_t ) && __cpp_lib_char8_t >= 201811L
+        run_string_tests< Tests >( std::u8string( long_string.begin(), long_string.end() ) );
 #endif
 
         // Note that these are _valid_ arguments
@@ -203,6 +763,66 @@ run_test_cases()
         Tests::from_string( std::string( "x11" ), 1, 10 );
         Tests::from_string( std::string( "x11" ), 1, 10, 10 );
     }
+    {
+        // The string constructors compare the characters with the
+        // Traits::eq() of the string.
+        typedef std::basic_string< char, true_false_traits > tf_string;
+        BOOST_TEST( bitset_type( tf_string( "TFTF" ) ) == bitset_type( 4, 10ul ) );
+#if ! defined( BOOST_NO_CXX17_HDR_STRING_VIEW )
+        BOOST_TEST( bitset_type( std::basic_string_view< char, true_false_traits >( "TFTF" ) ) == bitset_type( 4, 10ul ) );
+#endif
+    }
+    {
+        // The string constructors can take the characters which stand
+        // for zero and one, as those of std::bitset do.
+        const bitset_type b( 4, 6ul );
+        BOOST_TEST( bitset_type( std::string( ".**." ), 0, 4, '.', '*' ) == b );
+        BOOST_TEST( bitset_type( std::string( ".**." ), 0, 4, '.', '*', 8 ) == bitset_type( 8, 6ul ) );
+        BOOST_TEST( bitset_type( std::string( "11" ), 0, 2, 8 ) == bitset_type( 8, 3ul ) ); // 8 is num_bits
+        BOOST_TEST( bitset_type( ".**.", 4, '.', '*' ) == b );
+        BOOST_TEST( bitset_type( ".11.", 4, '.' ) == b );
+#if ! defined( BOOST_NO_CXX17_HDR_STRING_VIEW )
+        BOOST_TEST( bitset_type( std::string_view( ".**." ), '.', '*' ) == b );
+#endif
+    }
+    static_assert( is_constructible_from_pointer_to< char >::value, "" );
+    static_assert( is_constructible_from_pointer_to< wchar_t >::value, "" );
+#if defined( __cpp_char8_t ) && __cpp_char8_t >= 201811L
+    static_assert( is_constructible_from_pointer_to< char8_t >::value, "" );
+#endif
+    static_assert( is_constructible_from_pointer_to< char16_t >::value, "" );
+    static_assert( is_constructible_from_pointer_to< char32_t >::value, "" );
+    static_assert( std::is_constructible< boost::dynamic_bitset<>, char * >::value, "" );
+    static_assert( ! is_constructible_from_pointer_to< signed char >::value, "" );
+    static_assert( ! is_constructible_from_pointer_to< unsigned char >::value, "" );
+    static_assert( ! is_constructible_from_pointer_to< unsigned long >::value, "" );
+#if defined( __cpp_lib_memory_resource ) && __cpp_lib_memory_resource >= 201603L
+    {
+        // So, a pointer to a memory resource selects the constructor from
+        // an allocator.
+        typedef boost::dynamic_bitset< Block, std::pmr::polymorphic_allocator< Block > > Bitset;
+
+        std::pmr::monotonic_buffer_resource                                              resource;
+        const Bitset                                                                     b( &resource );
+        BOOST_TEST( b.size() == 0 );
+        BOOST_TEST( b.get_allocator().resource() == &resource );
+
+        std::pmr::memory_resource * const mr = std::pmr::new_delete_resource();
+        const Bitset                      c( mr );
+        BOOST_TEST( c.get_allocator().resource() == mr );
+    }
+#endif
+    {
+        // The constructor from a pointer to a string reads at most n
+        // characters, so the array need not be null-terminated.
+        const char digits[] = { '1', '0', '1', '1' };
+        BOOST_TEST( bitset_type( digits, 4 ) == bitset_type( 4, 11ul ) );
+    }
+#if defined( __cpp_lib_constexpr_string ) && __cpp_lib_constexpr_string >= 201907L \
+    && defined( __cpp_lib_constexpr_vector ) && __cpp_lib_constexpr_vector >= 201907L \
+    && ! ( defined( __clang__ ) && defined( _GLIBCXX_RELEASE ) && _GLIBCXX_RELEASE < 13 )
+    static_assert( converts_in_constant_expressions(), "" );
+#endif
     //=====================================================================
     // test from_block_range
     {
@@ -223,32 +843,104 @@ run_test_cases()
             blocks[ i ] = static_cast< Block >( i );
         Tests::from_block_range( blocks );
     }
+    {
+        // Iterators which throw after the last block.
+        const std::vector< Block > blocks( 3, all_1s );
+        Tests::from_block_range_throwing( blocks );
+    }
 
     //=====================================================================
     // test iterators
+    Tests::value_initialized_iterators();
+    Tests::iterator_concepts();
+    Tests::mutating_iterator_concepts();
     {
         bitset_type b;
         Tests::iterate_forward( b );
         Tests::iterate_backward( b );
         Tests::iterator_operations( b );
+        Tests::const_iterators_of_non_const( b );
+        Tests::iterate_with_cbegin_and_crbegin( b );
+        Tests::write_through_iterators( b );
+        Tests::mutating_std_algorithms( b );
+        Tests::swap_references( b );
+        Tests::swapping_std_algorithms( b );
+        Tests::assigning_ranges_algorithms( b );
+        Tests::swapping_ranges_algorithms( b );
+        Tests::iterators_with_ranges( b );
     }
     {
         bitset_type b( 1, 1ul );
         Tests::iterate_forward( b );
         Tests::iterate_backward( b );
         Tests::iterator_operations( b );
+        Tests::const_iterators_of_non_const( b );
+        Tests::iterate_with_cbegin_and_crbegin( b );
+        Tests::write_through_iterators( b );
+        Tests::mutating_std_algorithms( b );
+        Tests::swap_references( b );
+        Tests::swapping_std_algorithms( b );
+        Tests::assigning_ranges_algorithms( b );
+        Tests::swapping_ranges_algorithms( b );
+        Tests::iterators_with_ranges( b );
     }
     {
         bitset_type b( bitset_type::bits_per_block, 100ul );
         Tests::iterate_forward( b );
         Tests::iterate_backward( b );
         Tests::iterator_operations( b );
+        Tests::const_iterators_of_non_const( b );
+        Tests::iterate_with_cbegin_and_crbegin( b );
+        Tests::write_through_iterators( b );
+        Tests::mutating_std_algorithms( b );
+        Tests::swap_references( b );
+        Tests::swapping_std_algorithms( b );
+        Tests::assigning_ranges_algorithms( b );
+        Tests::swapping_ranges_algorithms( b );
+        Tests::iterators_with_ranges( b );
     }
     {
         bitset_type b( long_string );
         Tests::iterate_forward( b );
         Tests::iterate_backward( b );
         Tests::iterator_operations( b );
+        Tests::iterator_backward_offsets( b );
+        Tests::const_iterators_of_non_const( b );
+        Tests::iterate_with_cbegin_and_crbegin( b );
+        Tests::write_through_iterators( b );
+        Tests::mutating_std_algorithms( b );
+        Tests::swap_references( b );
+        Tests::swapping_std_algorithms( b );
+        Tests::assigning_ranges_algorithms( b );
+        Tests::swapping_ranges_algorithms( b );
+        Tests::iterators_with_ranges( b );
+        Tests::mixed_iterator_operations( b );
+    }
+    {
+        typedef boost::dynamic_bitset< Block, pointer_vector< Block > > Bitset;
+        bitset_test< Bitset >::iterator_backward_offsets( Bitset( long_string ) );
+    }
+    {
+        // More bits than the maximum value of the difference type of the
+        // iterators of the underlying container.
+        typedef boost::dynamic_bitset< Block, pointer_vector< Block, short_difference_iterator< Block >, short_difference_iterator< const Block > > > Bitset;
+        bitset_test< Bitset >::iterator_backward_offsets( Bitset( 40000 ) );
+    }
+    {
+        typedef boost::dynamic_bitset< Block, list_with_subscript< Block > > Bitset;
+        bitset_test< Bitset >::bidirectional_iterators( Bitset() );
+        bitset_test< Bitset >::bidirectional_iterators( Bitset( 1, 1ul ) );
+        bitset_test< Bitset >::bidirectional_iterators( Bitset( 3 * Bitset::bits_per_block + 5, 0x5A5Aul ) );
+    }
+    {
+        // The iterators of a bitset whose underlying container provides
+        // LegacyRandomAccessIterators which don't model
+        // std::random_access_iterator.
+        typedef boost::dynamic_bitset< Block, proxy_subscript_vector< Block > > Bitset;
+        bitset_test< Bitset >::iterator_concepts();
+        bitset_test< Bitset >::legacy_random_access_iterators( Bitset() );
+        bitset_test< Bitset >::legacy_random_access_iterators( Bitset( 1, 1ul ) );
+        bitset_test< Bitset >::legacy_random_access_iterators( Bitset( 3 * Bitset::bits_per_block + 5, 0x5A5Aul ) );
     }
 
     //=====================================================================
@@ -541,6 +1233,32 @@ run_test_cases()
         blocks[ 2 ] = all_1s;
         Tests::append_block_range( a, blocks );
     }
+    {
+        // A range of unsigned char, which is narrower than Block unless
+        // Block is unsigned char.
+        const std::vector< unsigned char > chars( 3, ( std::numeric_limits< unsigned char >::max )() );
+        Tests::append_block_range( bitset_type( long_string ), chars );
+        Tests::append_block_range( bitset_type( bitset_type::bits_per_block - 1 ), chars );
+    }
+    {
+        // Repeated appends of small ranges must grow the buffer
+        // geometrically, as push_back() does, rather than reallocate it
+        // at each call. With a growth factor of 1.5, the 2000 blocks
+        // need about 20 allocations.
+        const Block blocks[] = { 1, 2 };
+        for ( std::size_t initial_size = 0; initial_size < 2; ++initial_size ) {
+            bitset_type b( initial_size );
+            int         allocation_count = 0;
+            for ( int i = 0; i < 1000; ++i ) {
+                const std::size_t capacity = b.capacity();
+                b.append( blocks, blocks + 2 );
+                if ( b.capacity() != capacity ) {
+                    ++allocation_count;
+                }
+            }
+            BOOST_TEST_LT( allocation_count, 40 );
+        }
+    }
     // Test with input iterators
     {
         bitset_type b;
@@ -556,6 +1274,7 @@ run_test_cases()
     }
     //=====================================================================
     // Test bracket operator
+    Tests::reference_traits();
     {
         bitset_type         b1;
         std::vector< bool > bitvec1;
@@ -596,13 +1315,11 @@ run_test_cases()
     }
     //=====================================================================
     // Test max_size
-#if ! defined( BOOST_NO_CXX11_ALLOCATOR )
     {
         typedef boost::dynamic_bitset< Block, minimal_allocator< Block > > Bitset;
         Bitset                                                             b;
         bitset_test< Bitset >::max_size( b );
     }
-#endif
     {
         typedef boost::dynamic_bitset< Block, small_vector< Block > > Bitset;
         Bitset                                                        b;
@@ -613,7 +1330,73 @@ run_test_cases()
         bitset_type b[ 1 ] = {};
         (void)b;
     }
+    //=====================================================================
+    // The result of extract() gets its allocator as by the copy
+    // constructor.
+    {
+        typedef boost::dynamic_bitset< Block, stateful_allocator< Block > > Bitset;
+
+        const Bitset                                                        b( 70, 5ul, stateful_allocator< Block >( 1 ) );
+        BOOST_TEST( b.extract( 1 ).get_allocator() == b.get_allocator() );
+    }
+#if ! defined( BOOST_NO_CXX17_HDR_MEMORY_RESOURCE )
+    //=====================================================================
+    // A std::pmr container passes its allocator to the bitsets it
+    // constructs, which requires the allocator-extended constructors.
+    {
+        typedef boost::dynamic_bitset< Block, std::pmr::polymorphic_allocator< Block > > Bitset;
+
+        std::pmr::monotonic_buffer_resource                                              resource;
+        std::pmr::vector< Bitset >                                                       v( &resource );
+        const Bitset                                                                     b( 70, 5ul );
+        v.push_back( b );
+        v.emplace_back( 70 );
+        v.reserve( 2 * v.capacity() );
+        BOOST_TEST( v[ 0 ] == b );
+        BOOST_TEST( v[ 1 ] == Bitset( 70 ) );
+        BOOST_TEST( v[ 0 ].get_allocator().resource() == &resource );
+        BOOST_TEST( v[ 1 ].get_allocator().resource() == &resource );
+
+        // A polymorphic_allocator is implicitly constructible from 0, a null
+        // pointer constant, but ( size, 0 ) must still mean ( size, value ).
+        BOOST_TEST( Bitset( b.size(), 0 ).get_allocator().resource() == std::pmr::get_default_resource() );
+
+        // A copy, and the result of an operator or of extract(), get the
+        // allocator which select_on_container_copy_construction() gives,
+        // i.e. the default memory resource. A copy assignment keeps the
+        // allocator of the target, since a polymorphic_allocator doesn't
+        // propagate.
+        BOOST_TEST( Bitset( v[ 0 ] ).get_allocator().resource() == std::pmr::get_default_resource() );
+        BOOST_TEST( ( ~v[ 0 ] ).get_allocator().resource() == std::pmr::get_default_resource() );
+        BOOST_TEST( v[ 0 ].extract( 1 ).get_allocator().resource() == std::pmr::get_default_resource() );
+        v[ 1 ] = b;
+        BOOST_TEST( v[ 1 ].get_allocator().resource() == &resource );
+    }
+#endif
 }
+
+// Clang can't evaluate std::vector::resize() of libstdc++ 12 before
+// 12.4 and 13 before 13.2 in constant expressions when it adds more
+// than one element (GCC bug 110542). _GLIBCXX_RELEASE doesn't tell
+// those releases apart from the later ones, so we skip this test
+// with Clang and libstdc++ 12 and 13.
+#if defined( __cpp_lib_constexpr_vector ) && __cpp_lib_constexpr_vector >= 201907L \
+    && ! ( defined( __clang__ ) && defined( _GLIBCXX_RELEASE ) && _GLIBCXX_RELEASE < 14 )
+
+// The values span several blocks, so the constructor shifts them.
+constexpr bool
+constructs_from_an_integer_in_constant_expressions()
+{
+    const boost::dynamic_bitset< unsigned char > a( 16, 0x305ul );
+    const boost::dynamic_bitset< unsigned int >  b( 64, 0x8000000100000001ull );
+
+    return a.size() == 16 && a.to_ulong() == 0x305ul
+        && b.to_number< unsigned long long >() == 0x8000000100000001ull;
+}
+
+static_assert( constructs_from_an_integer_in_constant_expressions(), "" );
+
+#endif
 
 int
 main()
@@ -628,6 +1411,7 @@ main()
     run_test_cases< unsigned long, small_vector< unsigned long > >();
     run_test_cases< unsigned long long >();
     run_test_cases< unsigned long long, small_vector< unsigned long long > >();
+
 
     return boost::report_errors();
 }

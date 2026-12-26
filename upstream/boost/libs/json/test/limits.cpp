@@ -192,19 +192,12 @@ public:
                     (s.insert(0, s.subview(0, 10))) );
             }
 
-    #if 0
             {
-                // VFALCO tsan doesn't like this
+                // capacity overflow
                 string s;
-                try
-                {
-                    s.resize(s.max_size() - 1);
-                }
-                catch(std::exception const&)
-                {
-                }
+                s.reserve(s.max_size() - 1);
+                s.reserve(s.max_size());
             }
-    #endif
         }
 
         // string in parser
@@ -216,6 +209,52 @@ public:
                 "\"" + big + "\":null";
             system::error_code ec;
             auto jv = parse(js, ec);
+            BOOST_TEST(ec == error::string_too_large);
+            BOOST_TEST(ec.has_location());
+        }
+
+        // string in parser, fails at the beginning of the 2nd escape sequence
+        {
+            stream_parser p;
+            system::error_code ec;
+            p.write_some("\"", 1, ec);
+            BOOST_TEST( !ec.failed() );
+            for(std::size_t i = 0; i < string::max_size(); ++i)
+            {
+                p.write_some("0", 1, ec);
+            }
+            p.write_some("\\n\\", 3, ec);
+            BOOST_TEST(ec == error::string_too_large);
+            BOOST_TEST(ec.has_location());
+        }
+
+        // string in parser, fails at the beginning of the 2nd
+        // (unicode) escape sequence
+        {
+            stream_parser p;
+            system::error_code ec;
+            p.write_some("\"", 1, ec);
+            BOOST_TEST( !ec.failed() );
+            for(std::size_t i = 0; i < string::max_size(); ++i)
+            {
+                p.write_some("0", 1, ec);
+            }
+            p.write_some("\\n\\u", 4, ec);
+            BOOST_TEST(ec == error::string_too_large);
+            BOOST_TEST(ec.has_location());
+        }
+
+        // string in parser, fails after the last escape
+        {
+            stream_parser p;
+            system::error_code ec;
+            p.write_some("\"", 1, ec);
+            BOOST_TEST( !ec.failed() );
+            for(std::size_t i = 0; i < string::max_size(); ++i)
+            {
+                p.write_some("0", 1, ec);
+            }
+            p.write_some("\\n0", 3, ec);
             BOOST_TEST(ec == error::string_too_large);
             BOOST_TEST(ec.has_location());
         }
@@ -320,6 +359,58 @@ public:
             BOOST_TEST(ec.has_location());
         }
 
+        // overflow on the str8 resume path; the multi-byte character is
+        // split across writes so that it completes on that path
+        {
+            stream_parser p;
+            system::error_code ec;
+            std::string const big(string::max_size(), '*');
+            p.write_some("\"", 1, ec);
+            BOOST_TEST(! ec);
+            p.write_some(big.data(), big.size(), ec);
+            BOOST_TEST(! ec);
+            p.write_some("\xC3", 1, ec);
+            BOOST_TEST(! ec);
+            p.write_some("\xA9", 1, ec);
+            BOOST_TEST(ec == error::string_too_large);
+            BOOST_TEST(ec.has_location());
+        }
+
+        // likewise for a key
+        {
+            stream_parser p;
+            system::error_code ec;
+            std::string const big(string::max_size(), '*');
+            p.write_some("{\"", 2, ec);
+            BOOST_TEST(! ec);
+            p.write_some(big.data(), big.size(), ec);
+            BOOST_TEST(! ec);
+            p.write_some("\xC3", 1, ec);
+            BOOST_TEST(! ec);
+            p.write_some("\xA9", 1, ec);
+            BOOST_TEST(ec == error::key_too_large);
+            BOOST_TEST(ec.has_location());
+        }
+
+        // a key that reaches the limit exactly when the split multi-byte
+        // character completes on the str8 resume path is not an error
+        {
+            stream_parser p;
+            system::error_code ec;
+            std::string const big(string::max_size() - 2, '*');
+            p.write_some("{\"", 2, ec);
+            BOOST_TEST(! ec);
+            p.write_some(big.data(), big.size(), ec);
+            BOOST_TEST(! ec);
+            p.write_some("\xC3", 1, ec);
+            BOOST_TEST(! ec);
+            p.write_some("\xA9", 1, ec);
+            BOOST_TEST(! ec);
+            p.write_some("\":null}", 7, ec);
+            BOOST_TEST(! ec);
+            p.finish(ec);
+            BOOST_TEST(! ec);
+        }
 
         // object overflow
         {

@@ -17,7 +17,10 @@
 #include <boost/json/serialize.hpp>
 #include <boost/core/max_align.hpp>
 #include <iostream>
+#include <new>
 
+#include "checking_resource.hpp"
+#include "test.hpp"
 #include "test_suite.hpp"
 
 namespace boost {
@@ -185,6 +188,14 @@ public:
             (void)mr.allocate(10,1);
         }
 
+        // equality comparison
+        {
+            monotonic_resource mr1;
+            monotonic_resource mr2;
+            BOOST_TEST(mr1 != mr2);
+            BOOST_TEST(mr1 == mr1);
+        }
+
         // coverage
         {
             monotonic_resource mr(std::size_t(-1)-2);
@@ -306,11 +317,80 @@ R"xx({
     }
 
     void
+    testAllocation()
+    {
+        // every block obtained from the upstream resource has to be
+        // returned to it with the size it was allocated with
+        BOOST_TEST_CHECKPOINT();
+        checking_resource res;
+        monotonic_resource mr(1, &res);
+        (void)mr.allocate(1, alignof(core::max_align_t));
+    }
+
+    void
+    testOverAligned()
+    {
+        // an over-aligned request that fills a fresh block needs
+        // room for the padding in addition to the requested size
+        {
+            monotonic_resource mr;
+            void* p = mr.allocate(1024, 4096);
+            BOOST_TEST(p != nullptr);
+            BOOST_TEST(
+                !(reinterpret_cast<std::uintptr_t>(p) % 4096));
+        }
+        // the padding must not make the request overflow
+        {
+            monotonic_resource mr;
+            BOOST_TEST_THROWS(
+                mr.allocate(std::size_t(-1) - 100, 4096),
+                std::bad_alloc);
+        }
+    }
+
+    void
+    testRelease()
+    {
+        // after release() the first block has the size of the last block
+        // before it, so repeating the same allocations ends up with one
+        // block that does not grow any further
+        fail_resource up;
+        up.fail_max = std::size_t(-1);
+        monotonic_resource mr(1024, &up);
+        auto const allocate = [&mr]
+        {
+            (void)mr.allocate(1000);
+            (void)mr.allocate(2000);
+            (void)mr.allocate(4000);
+        };
+
+        allocate();
+        auto const nalloc = up.nalloc;
+        mr.release();
+
+        allocate();
+        BOOST_TEST(up.nalloc < nalloc);
+        mr.release();
+
+        allocate();
+        BOOST_TEST(up.nalloc == 1);
+        auto const bytes = up.bytes;
+        mr.release();
+
+        allocate();
+        BOOST_TEST(up.nalloc == 1);
+        BOOST_TEST(up.bytes == bytes);
+    }
+
+    void
     run()
     {
         testMembers();
         testStorage();
         testGeneral();
+        testAllocation();
+        testOverAligned();
+        testRelease();
     }
 };
 

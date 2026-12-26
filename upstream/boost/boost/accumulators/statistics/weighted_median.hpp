@@ -223,7 +223,7 @@ namespace tag
 //
 namespace extract
 {
-    inline extractor<tag::median> const weighted_median = {};
+    extractor<tag::median> const weighted_median = {};
 
     BOOST_ACCUMULATORS_IGNORE_GLOBAL(weighted_median)
 }

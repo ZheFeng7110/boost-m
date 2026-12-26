@@ -1,23 +1,25 @@
-// Copyright (c) 2018-2025 Jean-Louis Leroy
+// Copyright (c) 2017-2026 Jean-Louis Leroy
 // Distributed under the Boost Software License, Version 1.0.
 // See accompanying file LICENSE_1_0.txt
 // or copy at http://www.boost.org/LICENSE_1_0.txt)
 
-#include <iostream>
-#include <string>
-
-#include <boost/openmethod/default_registry.hpp>
-
-namespace bom = boost::openmethod;
-struct test_registry : bom::default_registry::without<
-                           bom::policies::vptr, bom::policies::type_hash> {};
-
+struct test_registry;
 #define BOOST_OPENMETHOD_DEFAULT_REGISTRY test_registry
 
 #include <boost/openmethod.hpp>
 #include <boost/openmethod/inplace_vptr.hpp>
 #include <boost/openmethod/interop/std_shared_ptr.hpp>
 #include <boost/openmethod/initialize.hpp>
+
+#include <iostream>
+#include <memory>
+#include <sstream>
+#include <string>
+
+namespace bom = boost::openmethod;
+struct test_registry :
+    bom::default_registry::without<
+        bom::policies::vptr, bom::policies::type_hash> {};
 
 #define BOOST_TEST_MODULE intrusive
 #include <boost/test/unit_test.hpp>
@@ -43,9 +45,10 @@ struct Pet : bom::inplace_vptr_base<Pet> {
     std::ostream& os;
 };
 
-struct DomesticCat : Cat,
-                     Pet,
-                     bom::inplace_vptr_derived<DomesticCat, Cat, Pet> {
+struct DomesticCat :
+    Cat,
+    Pet,
+    bom::inplace_vptr_derived<DomesticCat, Cat, Pet> {
     explicit DomesticCat(std::ostream& os);
     ~DomesticCat();
 };
@@ -58,7 +61,7 @@ BOOST_OPENMETHOD(describe, (virtual_<const Pet&> pet, std::ostream& os), void);
 BOOST_OPENMETHOD(
     meet,
     (virtual_<std::shared_ptr<Animal>>,
-     virtual_<const std::shared_ptr<Animal>&>, std::ostream& os),
+        virtual_<const std::shared_ptr<Animal>&>, std::ostream& os),
     void);
 
 BOOST_OPENMETHOD_OVERRIDE(

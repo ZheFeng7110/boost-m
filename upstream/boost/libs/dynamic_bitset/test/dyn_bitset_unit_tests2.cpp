@@ -96,6 +96,16 @@ run_test_cases()
         Tests::sub_assignment( lhs, rhs );
     }
     //=====================================================================
+    // Test operator&=, |=, ^= and -= with the same object as both operands
+    {
+        bitset_type b;
+        Tests::compound_assignments_to_self( b );
+    }
+    {
+        bitset_type b( long_string );
+        Tests::compound_assignments_to_self( b );
+    }
+    //=====================================================================
     // Test operator<<=
     { // case pos == 0
         std::size_t pos = 0;
@@ -123,6 +133,14 @@ run_test_cases()
 
             Tests::shift_left_assignment( b, multiple );
             Tests::shift_left_assignment( b, non_multiple );
+        }
+    }
+    { // case pos is any multiple of bits_per_block up to size()
+        const bitset_type bitsets[] = { bitset_type( long_string ), bitset_type( long_string.substr( 0, 3 * bits_per_block ) ) };
+        for ( const bitset_type & b : bitsets ) {
+            for ( std::size_t pos = 0; pos <= b.size(); pos += bits_per_block ) {
+                Tests::shift_left_assignment( b, pos );
+            }
         }
     }
     { // case pos == size()/2
@@ -163,6 +181,14 @@ run_test_cases()
 
             Tests::shift_right_assignment( b, multiple );
             Tests::shift_right_assignment( b, non_multiple );
+        }
+    }
+    { // case pos is any multiple of bits_per_block up to size()
+        const bitset_type bitsets[] = { bitset_type( long_string ), bitset_type( long_string.substr( 0, 3 * bits_per_block ) ) };
+        for ( const bitset_type & b : bitsets ) {
+            for ( std::size_t pos = 0; pos <= b.size(); pos += bits_per_block ) {
+                Tests::shift_right_assignment( b, pos );
+            }
         }
     }
     { // case pos == size()/2
@@ -366,6 +392,26 @@ run_test_cases()
     { // case pos = 3, len = 7
         bitset_type b( long_string );
         Tests::flip_segment( b, 3, 7 );
+    }
+    //=====================================================================
+    // Test b.set(pos, len, value), b.reset(pos, len) and b.flip(pos, len)
+    // with each end of the range on, or next to, a block boundary. This
+    // includes the case of two adjacent partial blocks, with no full
+    // block between them.
+    {
+        const std::size_t bpb    = bits_per_block;
+        const std::size_t ends[] = { 0, 1, bpb - 1, bpb, bpb + 1, 2 * bpb - 1, 2 * bpb, 2 * bpb + 1, 3 * bpb - 1, 3 * bpb, 3 * bpb + 1 };
+        bitset_type       b( long_string );
+        for ( std::size_t pos : ends ) {
+            for ( std::size_t end : ends ) {
+                if ( pos <= end ) {
+                    Tests::set_segment( b, pos, end - pos, true );
+                    Tests::set_segment( b, pos, end - pos, false );
+                    Tests::reset_segment( b, pos, end - pos );
+                    Tests::flip_segment( b, pos, end - pos );
+                }
+            }
+        }
     }
 }
 

@@ -1,26 +1,60 @@
-# YOMM2 on Compiler Explorer
+# Boost.OpenMethod on Compiler Explorer
 
-YOMM2 is available on Compiler Explorer. Make sure that you also select Boost
-version 1.74 or above, and you probably want to add the `-O3 -DNDEBUG` compiler
-switches.
+Compiler Explorer can include a header from a URL, but only one file at a time:
+it does not resolve the includes inside the file it fetches. `dev/flatten.py`
+thus rewrites each public header into a self-sufficient one, and CI publishes
+them at the root of <https://boostorg.github.io/openmethod>, next to the
+documentation.
 
-The following examples are available:
+The URL is the point: CE's *Libraries* dropdown carries released Boost, and
+these headers are `develop`. Class registration by reflection, for one, lands
+in Boost 1.93, so an example that shows it has to fetch the headers rather than
+pick a version from the dropdown.
 
-* The [examples](https://jll63.github.io/yomm2/ce/slides.html) from the slides.
-* The matrix example from the GitHub langing page.
+An example on Compiler Explorer therefore includes exactly what it would
+include locally, one line per header, in the same order:
 
-The following examples use the diff mode to compare open methods with the
-equivalent (closed) virtual function based approaches.
+```cpp
+#include <https://boostorg.github.io/openmethod/boost/openmethod.hpp>
+#include <https://boostorg.github.io/openmethod/boost/openmethod/initialize.hpp>
+```
 
-* [virtual function call vs uni-method call via plain reference](https://jll63.github.io/yomm2/ce/vf-vs-1m-ref.html)
-* [virtual function call vs uni-method call via virtual_ptr  ](https://jll63.github.io/yomm2/ce/vf-vs-1m-vptr.html)
-* [double dispatch    vs multi-method call via plain reference](https://jll63.github.io/yomm2/ce/2d-vs-2m-ref.html)
-* [double dispatch    vs multi-method call via virtual_ptr ](https://jll63.github.io/yomm2/ce/2d-vs-2m-vptr.html)
+Every path under `include/boost/` is available under that URL - the interops,
+the policies, `inplace_vptr.hpp`. Two things to know:
 
-YOMM2 can also [add polymorphic operations to non-polymorphic
-classes](https://jll63.github.io/yomm2/ce/vptr-final.html).
+* `boost/openmethod.hpp` comes first. It is the only self-contained file; the
+  others check that it has been included and stop with an `#error` otherwise.
+* Select a Boost version in the *Libraries* dropdown all the same. The
+  flattened headers still include Boost.Mp11, Boost.DynamicBitset and the rest
+  from Boost itself; only `boost/openmethod` comes from the URLs.
 
-When `virtual_ptr` is used in combination with generated static offsets, method
-dispatch matches the speed of virtual functions. It is also possible to generate
-dispatch data that can be installed without calling `update`, a fairly expensive
-operaiton. See [this example](https://jll63.github.io/yomm2/ce/generator.html).
+`-std=c++17 -O3 -DNDEBUG` is a good set of options to look at the generated
+code.
+
+## Reflection
+
+`reflection.cpp` registers the classes by C++26 reflection (P2996). It includes
+the same two headers as the other examples, but needs a compiler that
+implements P2996 - *x86-64 gcc (trunk)* on Compiler Explorer - and
+`-std=c++26 -freflection`.
+
+`Bulldog` is the point of the example. No overrider mentions it, and no
+`BOOST_OPENMETHOD_CLASSES` lists it; the scan started by
+`BOOST_OPENMETHOD_REGISTER_CLASSES()` finds it deriving from `Dog`, registers
+it, and `poke` dispatches it to the overrider for `Dog`.
+
+On Compiler Explorer: <https://godbolt.org/z/8T8z9zWfK>
+
+## The sources
+
+The sources in this directory are the examples published on Compiler Explorer.
+They are built and run as part of the test suite, and again against the
+flattened headers by `dev/check-flat.sh`, so a broken flattening is caught
+before it reaches the site.
+
+To generate the headers locally:
+
+```bash
+python3 dev/flatten.py               # writes flat/boost/...
+BOOST_SRC_DIR=/path/to/boost dev/check-flat.sh
+```

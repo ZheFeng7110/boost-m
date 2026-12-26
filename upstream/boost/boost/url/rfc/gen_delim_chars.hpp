@@ -41,9 +41,7 @@ namespace urls {
         @ref grammar::parse,
         @ref pct_encoded_rule.
 */
-// boost-m vendored edit: BOOST_INLINE_CONSTEXPR (was constexpr: internal linkage,
-// not exportable from a module), as upstream already spells absolute_uri_rule.
-BOOST_INLINE_CONSTEXPR
+constexpr
 grammar::lut_chars
 gen_delim_chars = ":/?#[]@";
 

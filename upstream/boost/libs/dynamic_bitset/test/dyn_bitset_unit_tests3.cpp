@@ -10,6 +10,10 @@
 //
 // -----------------------------------------------------------
 
+// The tests of to_string() also test the deprecated namespace-scope
+// to_string().
+#define BOOST_ALLOW_DEPRECATED_SYMBOLS
+
 #include "bitset_test.hpp"
 #include "boost/dynamic_bitset/dynamic_bitset.hpp"
 #include <assert.h>
@@ -22,7 +26,6 @@ run_test_cases()
     // a bunch of typedefs which will be handy later on
     typedef boost::dynamic_bitset< Block, AllocatorOrContainer > bitset_type;
     typedef bitset_test< bitset_type >     Tests;
-    // typedef typename bitset_type::size_type size_type; // unusable with Borland 5.5.1
 
     const std::string                      long_string = get_long_string();
     const std::size_t                      ul_width    = std::numeric_limits< unsigned long >::digits;
@@ -119,7 +122,7 @@ run_test_cases()
         Tests::template to_number< unsigned long long >( b );
     }
     //=====================================================================
-    // Test to_string(b, str)
+    // Test to_string()
     {
         bitset_type b;
         Tests::to_string( b );
@@ -295,6 +298,32 @@ run_test_cases()
         b[ long_string.size() / 2 ].flip();
         Tests::subset( a, b );
     }
+    {
+        // neither is a subset of the other
+        bitset_type a( std::string( "01" ) ), b( std::string( "10" ) );
+        Tests::subset( a, b );
+        Tests::subset( b, a );
+    }
+    {
+        bitset_type a( std::string( "01" ) ), b( std::string( "11" ) );
+        Tests::subset( a, b );
+        Tests::subset( b, a );
+    }
+    {
+        const bitset_type a( long_string );
+        const bitset_type b = ~a;
+        Tests::subset( a, b );
+        Tests::subset( b, a );
+    }
+    {
+        // neither is a subset of the other, but they share most bits
+        bitset_type       a( long_string ), b( long_string );
+        const std::size_t first_off = a.find_first_off();
+        a.set( first_off );
+        b.set( b.find_next_off( first_off ) );
+        Tests::subset( a, b );
+        Tests::subset( b, a );
+    }
     //=====================================================================
     // Test a.is_proper_subset_of(b)
     {
@@ -322,6 +351,32 @@ run_test_cases()
         bitset_type a( long_string ), b( long_string );
         b[ long_string.size() / 2 ].flip();
         Tests::proper_subset( a, b );
+    }
+    {
+        // neither is a subset of the other
+        bitset_type a( std::string( "01" ) ), b( std::string( "10" ) );
+        Tests::proper_subset( a, b );
+        Tests::proper_subset( b, a );
+    }
+    {
+        bitset_type a( std::string( "01" ) ), b( std::string( "11" ) );
+        Tests::proper_subset( a, b );
+        Tests::proper_subset( b, a );
+    }
+    {
+        const bitset_type a( long_string );
+        const bitset_type b = ~a;
+        Tests::proper_subset( a, b );
+        Tests::proper_subset( b, a );
+    }
+    {
+        // neither is a subset of the other, but they share most bits
+        bitset_type       a( long_string ), b( long_string );
+        const std::size_t first_off = a.find_first_off();
+        a.set( first_off );
+        b.set( b.find_next_off( first_off ) );
+        Tests::proper_subset( a, b );
+        Tests::proper_subset( b, a );
     }
     //=====================================================================
     // Test intersects
@@ -466,6 +521,28 @@ run_test_cases()
         }
         Tests::find_pos( b, b.npos );
         Tests::find_pos( b, b.npos, false );
+    }
+    {
+        // all-0s (all-1s) bitsets with a single 1 (0), or none, searched
+        // from a few positions on, or next to, a block boundary, so that
+        // the search may have to skip whole blocks; the last block is
+        // only partially used
+        const typename bitset_type::size_type bpb      = bitset_type::bits_per_block;
+        const typename bitset_type::size_type sz       = 4 * bpb - 1;
+        const typename bitset_type::size_type starts[] = { 0, bpb - 1, bpb, bpb + 1 };
+        for ( typename bitset_type::size_type i = 0; i <= sz; ++i ) {
+            bitset_type b( sz );
+            if ( i < sz ) {
+                b.set( i );
+            }
+            for ( typename bitset_type::size_type pos : starts ) {
+                Tests::find_pos( b, pos );
+            }
+            b.flip();
+            for ( typename bitset_type::size_type pos : starts ) {
+                Tests::find_pos( b, pos, false );
+            }
+        }
     }
     //=====================================================================
     // Test operator==
@@ -693,7 +770,7 @@ run_test_cases()
         BOOST_TEST( a > b );
     }
     //=====================================================================
-    // Test operator<=
+    // Test operator>=
     {
         bitset_type a, b;
         Tests::operator_greater_than_eq( a, b );
@@ -743,9 +820,18 @@ run_test_cases()
         bitset_type b( std::string( "0" ) );
         Tests::test_bit( b, 0 );
     }
+    { // case pos < b.size(), with the bit set
+        bitset_type b( std::string( "1" ) );
+        Tests::test_bit( b, 0 );
+    }
     { // case pos == b.size() / 2
         bitset_type b( long_string );
         Tests::test_bit( b, long_string.size() / 2 );
+    }
+    { // case every pos < b.size()
+        bitset_type b( long_string );
+        for ( std::size_t pos = 0; pos < b.size(); ++pos )
+            Tests::test_bit( b, pos );
     }
     //=====================================================================
     // Test b.test_set(pos)
@@ -797,6 +883,23 @@ run_test_cases()
         std::size_t                    pos = long_string.size();
         bitset_type b( long_string );
         Tests::operator_shift_right( b, pos );
+    }
+    //=====================================================================
+    // Test b.extract( pos, len )
+    {
+        const bitset_type bitsets[] = { bitset_type(), bitset_type( std::string( "1" ) ), bitset_type( std::string( "0" ) ), bitset_type( long_string ) };
+        const std::size_t bpb       = bitset_type::bits_per_block;
+        for ( const bitset_type & b : bitsets ) {
+            const std::size_t n           = b.size();
+            const std::size_t positions[] = { 0, 1, bpb - 1, bpb, bpb + 1, n / 2, n - 1, n };
+            const std::size_t lengths[]   = { 0, 1, bpb - 1, bpb + 1, n, bitset_type::npos };
+            for ( const std::size_t pos : positions ) {
+                for ( const std::size_t len : lengths ) {
+                    Tests::extract( b, pos, len );
+                }
+            }
+            BOOST_TEST( b.extract() == b );
+        }
     }
     //=====================================================================
     // Test a & b
@@ -869,6 +972,20 @@ run_test_cases()
     {
         bitset_type lhs( long_string.size(), 1 ), rhs( long_string );
         Tests::operator_sub( lhs, rhs );
+    }
+    //=====================================================================
+    // Test the odr-use of the static data members
+    {
+        // Storing the address of a constant in a volatile object odr-uses
+        // it, even in an optimized build: before C++17, that requires a
+        // definition of the constant at namespace scope, without which
+        // this program doesn't link.
+        const int * volatile bits_address                             = &bitset_type::bits_per_block;
+        const typename bitset_type::size_type * volatile npos_address = &bitset_type::npos;
+        const int * volatile iterator_bits_address                    = &bitset_type::iterator::bits_per_block;
+        BOOST_TEST( *bits_address == bitset_type::bits_per_block );
+        BOOST_TEST( *npos_address == bitset_type::npos );
+        BOOST_TEST( *iterator_bits_address == bitset_type::bits_per_block );
     }
 }
 

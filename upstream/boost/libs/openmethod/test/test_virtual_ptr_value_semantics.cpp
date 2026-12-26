@@ -8,22 +8,25 @@
 
 #include "test_virtual_ptr_value_semantics.hpp"
 
+#include <type_traits>
+#include <typeinfo>
+#include <utility>
+#include <variant>
+
 BOOST_AUTO_TEST_CASE_TEMPLATE(
     plain_virtual_ptr_value, Registry, test_policies) {
-    static_assert(
-        std::is_same_v<
-            typename virtual_ptr<Animal, Registry>::element_type, Animal>);
     static_assert(std::is_same_v<
-                  typename virtual_ptr<const Animal, Registry>::element_type,
-                  const Animal>);
+        typename virtual_ptr<Animal, Registry>::element_type, Animal>);
     static_assert(std::is_same_v<
-                  decltype(std::declval<virtual_ptr<Animal, Registry>>().get()),
-                  Animal*>);
+        typename virtual_ptr<const Animal, Registry>::element_type,
+        const Animal>);
+    static_assert(std::is_same_v<
+        decltype(std::declval<virtual_ptr<Animal, Registry>>().get()),
+        Animal*>);
     static_assert(!IsSmartPtr<Animal, Registry>);
     static_assert(!IsSmartPtr<const Animal, Registry>);
-    static_assert(
-        std::is_same_v<
-            decltype(*std::declval<virtual_ptr<Animal, Registry>>()), Animal&>);
+    static_assert(std::is_same_v<
+        decltype(*std::declval<virtual_ptr<Animal, Registry>>()), Animal&>);
 
     init_test<Registry>();
 
@@ -158,6 +161,8 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(
         // virtual_ptr<Dog>(virtual_ptr<Dog>&)
         Dog snoopy;
         virtual_ptr<Dog, Registry> p(snoopy);
+        // The copy is the point: this tests the non-const lvalue overload.
+        // coverity[copy_instead_of_move]
         virtual_ptr<Dog, Registry> q(p);
         BOOST_TEST(q.get() == &snoopy);
         BOOST_TEST(q.vptr() == Registry::template static_vptr<Dog>);
@@ -168,9 +173,9 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(
         Dog snoopy;
         virtual_ptr<Dog, Registry> p(snoopy);
         virtual_ptr<Dog, Registry> q(std::move(p));
-        // coverity[use_after_move]
         BOOST_TEST(q.get() == &snoopy);
         BOOST_TEST(q.vptr() == Registry::template static_vptr<Dog>);
+        // coverity[use_after_move]
         BOOST_TEST(p.get() == &snoopy);
         BOOST_TEST(p.vptr() == Registry::template static_vptr<Dog>);
     }
@@ -272,7 +277,9 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(indirect_virtual_ptr, Registry, test_policies) {
     BOOST_TEST(p.vptr() == Registry::template static_vptr<Dog>);
 
     // Add a class, to make sure dispatch data is not re-constructed in the same
-    // place with the same values:
+    // place with the same values. `Cat` is local to this function, so a
+    // namespace scan cannot see it: the registration is by hand under every
+    // standard, like the one in the header.
     struct Cat : Animal {};
     BOOST_OPENMETHOD_CLASSES(Animal, Cat, Registry);
 
@@ -315,6 +322,7 @@ BOOST_AUTO_TEST_CASE(virtual_ptr_final_error) {
     } catch (...) {
         default_registry::error_handler::set(prev_handler);
         BOOST_FAIL("wrong exception");
+
         return;
     }
 
@@ -343,4 +351,4 @@ static_assert(
 // OK from another virtual_ptr though, because it can be constructed using
 // 'final'.
 static_assert(construct_assign_ok<
-              virtual_ptr<NonPolymorphic>, virtual_ptr<NonPolymorphic>>);
+    virtual_ptr<NonPolymorphic>, virtual_ptr<NonPolymorphic>>);

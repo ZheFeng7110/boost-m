@@ -40,11 +40,16 @@
 # endif
 #endif
 
-#ifndef BOOST_JSON_NO_DESTROY
-# if defined(__clang__) && defined(__has_cpp_attribute)
+#ifndef BOOST_JSON_NO_ATTRIBUTE_NO_DESTROY
+  // clang, but not clang-cl
+# if defined(__clang__) && !defined(_MSC_VER) && defined(__has_cpp_attribute)
 #  if __has_cpp_attribute(clang::no_destroy)
-#   define BOOST_JSON_NO_DESTROY [[clang::no_destroy]]
+#     define BOOST_JSON_ATTRIBUTE_NO_DESTROY [[clang::no_destroy]]
+#  else
+#    define BOOST_JSON_NO_ATTRIBUTE_NO_DESTROY
 #  endif
+# else
+#   define BOOST_JSON_NO_ATTRIBUTE_NO_DESTROY
 # endif
 #endif
 
@@ -207,15 +212,10 @@ struct static_const
 template<typename T>
 constexpr T static_const<T>::value;
 
-// boost-m vendored edit: the reference was declared in an anonymous namespace
-// (internal linkage), so object_kind / array_kind / string_kind could not be
-// exported from the json module; inline constexpr gives it external linkage
-// and still refers to the one static_const<type>::value. Replay after
-// re-running import_boost.
 #define BOOST_JSON_INLINE_VARIABLE(name, type) \
-    inline constexpr auto& name = \
+    namespace { constexpr auto& name = \
         ::boost::json::detail::static_const<type>::value; \
-    struct _unused_ ## name ## _semicolon_bait_
+    } struct _unused_ ## name ## _semicolon_bait_
 
 } // detail
 } // namespace json

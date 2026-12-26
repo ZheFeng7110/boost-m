@@ -59,17 +59,6 @@ namespace boost { namespace numeric
         struct are_integral;
     }
 
-#if defined(BOOST_MSVC)
-#define BOOST_NUMERIC_FUNCTIONAL_DECLARE_OP_INSTANCE(Name)                                      \
-    extern op::Name const &Name;
-#else
-#define BOOST_NUMERIC_FUNCTIONAL_DECLARE_OP_INSTANCE(Name)                                      \
-    namespace                                                                                   \
-    {                                                                                           \
-        extern op::Name const &Name;                                                            \
-    }
-#endif
-
     /// INTERNAL ONLY
     ///
 #define BOOST_NUMERIC_FUNCTIONAL_DECLARE_UNARY_OP(Name, Op)                                     \
@@ -84,7 +73,10 @@ namespace boost { namespace numeric
     {                                                                                           \
         struct Name;                                                                            \
     }                                                                                           \
-    BOOST_NUMERIC_FUNCTIONAL_DECLARE_OP_INSTANCE(Name)
+    namespace                                                                                   \
+    {                                                                                           \
+        extern op::Name const &Name;                                                            \
+    }
 
     /// INTERNAL ONLY
     ///
@@ -107,7 +99,10 @@ namespace boost { namespace numeric
     {                                                                                           \
         struct Name;                                                                            \
     }                                                                                           \
-    BOOST_NUMERIC_FUNCTIONAL_DECLARE_OP_INSTANCE(Name)
+    namespace                                                                                   \
+    {                                                                                           \
+        extern op::Name const &Name;                                                            \
+    }
 
     BOOST_NUMERIC_FUNCTIONAL_DECLARE_BINARY_OP(plus)
     BOOST_NUMERIC_FUNCTIONAL_DECLARE_BINARY_OP(minus)
@@ -133,7 +128,6 @@ namespace boost { namespace numeric
     BOOST_NUMERIC_FUNCTIONAL_DECLARE_UNARY_OP(complement, ~)
     BOOST_NUMERIC_FUNCTIONAL_DECLARE_UNARY_OP(logical_not, !)
 
-#undef BOOST_NUMERIC_FUNCTIONAL_DECLARE_OP_INSTANCE
 #undef BOOST_NUMERIC_FUNCTIONAL_DECLARE_UNARY_OP
 #undef BOOST_NUMERIC_FUNCTIONAL_DECLARE_BINARY_OP
 
@@ -188,15 +182,6 @@ namespace boost { namespace numeric
         struct as_one;
     }
 
-#if defined(BOOST_MSVC)
-    extern op::min_assign const &min_assign;
-    extern op::max_assign const &max_assign;
-    extern op::fdiv const &fdiv;
-    extern op::as_min const &as_min;
-    extern op::as_max const &as_max;
-    extern op::as_zero const &as_zero;
-    extern op::as_one const &as_one;
-#else
     namespace
     {
         extern op::min_assign const &min_assign;
@@ -207,7 +192,6 @@ namespace boost { namespace numeric
         extern op::as_zero const &as_zero;
         extern op::as_one const &as_one;
     }
-#endif
 
     template<typename To, typename From>
     typename lazy_disable_if<is_const<From>, mpl::if_<is_same<To, From>, To &, To> >::type

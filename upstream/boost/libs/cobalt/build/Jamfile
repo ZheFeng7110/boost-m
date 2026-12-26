@@ -25,6 +25,7 @@ project : requirements
   <toolset>msvc:<define>_CRT_SECURE_NO_DEPRECATE
   <toolset>msvc:<cxxflags>/bigobj
   <target-os>windows:<define>WIN32_LEAN_AND_MEAN
+  <target-os>windows,<toolset>gcc:<library>ws2_32
   <target-os>linux:<linkflags>-lpthread
   : source-location ../src
   : common-requirements <library>$(boost_dependencies)
@@ -116,6 +117,7 @@ lib boost_cobalt_io_ssl
     : io/ssl.cpp boost_cobalt_io
     : requirements <define>BOOST_COBALT_SSL_SOURCE=1
                    <link>shared:<define>BOOST_COBALT_DYN_LINK=1
+                   <boost.cobalt.ssl>off:<build>no
                    [ ac.check-library /openssl//ssl : <library>/openssl//ssl/<link>shared : <build>no ]
                    [ ac.check-library /openssl//crypto : <library>/openssl//crypto/<link>shared : <build>no ]
     : usage-requirements

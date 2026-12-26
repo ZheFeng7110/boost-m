@@ -15,6 +15,10 @@
 #include "check_equal_containers.hpp"
 #include "print_container.hpp"
 #include "movable_int.hpp"
+#include "throwing_utilities.hpp"
+#include "shared_input_iterator.hpp"
+#include <boost/container/container_fwd.hpp>
+#include <boost/move/detail/meta_utils.hpp>   //declval
 #include <boost/container/detail/pair.hpp>
 #include <boost/container/detail/compare_functors.hpp>
 #include <boost/move/iterator.hpp>
@@ -1361,6 +1365,182 @@ int map_test_merge(MyBoostMap &boostmap, MyStdMap &stdmap, MyBoostMultiMap &boos
 }
 
 
+//The allocator of a static_vector sequence holds a buffer that is not initialized. GCC 11 and
+//later warn (maybe-uninitialized) when a temporary allocator_type() is passed by reference
+//to a constructor that is not inlined, although the buffer is not read.
+#if defined(BOOST_GCC) && (BOOST_GCC >= 110000)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
+
+//Only flat maps (detecting nth member) have
+//insert(ordered_[unique_]range, It, It)
+BOOST_INTRUSIVE_HAS_MEMBER_FUNC_CALLED(map_has_member_nth, nth)
+
+template<class MyBoostMap, class MyStdMap, class OrderedTag, std::size_t N>
+int map_single_pass_ordered_insert(const int (&)[N], OrderedTag, dtl::false_type /*has_nth*/)
+{
+   return 0;
+}
+
+template<class MyBoostMap, class MyStdMap, class OrderedTag, std::size_t N>
+int map_single_pass_ordered_insert(const int (&sorted)[N], OrderedTag tag, dtl::true_type /*has_nth*/)
+{
+   typedef typename MyBoostMap::key_type     IntType;
+   typedef dtl::pair<IntType, IntType>       IntPairType;
+   typedef typename MyStdMap::value_type     StdValueType;
+   //insert(ordered_[unique_]range, It, It) in an empty map and in a map with elements
+   for(int n = 0; n != 2; ++n){
+      MyBoostMap boostmap;
+      MyStdMap stdmap;
+      for(int i = 0; i != n*10; ++i){
+         IntType i1(100 + i);
+         IntType i2(100 + i);
+         IntPairType p(boost::move(i1), boost::move(i2));
+         boostmap.insert(boost::move(p));
+         stdmap.insert(StdValueType(100 + i, 100 + i));
+      }
+      shared_input_range<IntPairType, N> r(sorted);
+      boostmap.insert(tag, r.mbegin(), r.mend());
+      for(std::size_t i = 0; i != N; ++i)
+         stdmap.insert(StdValueType(sorted[i], sorted[i]));
+      if(!r.read_once()) return 1;
+      if(!CheckEqualPairContainers(boostmap, stdmap)) return 1;
+   }
+   return 0;
+}
+
+//Map(ordered_[unique_]range, It, It, alloc), Map(ordered_[unique_]range, It, It, comp, alloc)
+template<class MyBoostMap, class MyStdMap, class OrderedTag, std::size_t N>
+int map_single_pass_ordered_alloc_ctor(const int (&sorted)[N], OrderedTag tag)
+{
+   typedef typename MyBoostMap::key_type        IntType;
+   typedef dtl::pair<IntType, IntType>          IntPairType;
+   typedef typename MyBoostMap::key_compare     key_compare;
+   typedef typename MyBoostMap::allocator_type  allocator_type;
+   typedef typename MyStdMap::value_type        StdValueType;
+
+   MyStdMap stdmap_sorted;
+   for(std::size_t i = 0; i != N; ++i)
+      stdmap_sorted.insert(StdValueType(sorted[i], sorted[i]));
+   for(int variant = 0; variant != 2; ++variant){
+      shared_input_range<IntPairType, N> r(sorted);
+      ::boost::movelib::unique_ptr<MyBoostMap> pboostmap;
+      if(variant == 0)
+         pboostmap = ::boost::movelib::make_unique<MyBoostMap>(tag, r.mbegin(), r.mend(), allocator_type());
+      else
+         pboostmap = ::boost::movelib::make_unique<MyBoostMap>(tag, r.mbegin(), r.mend(), key_compare(), allocator_type());
+      if(!r.read_once()) return 1;
+      if(!CheckEqualPairContainers(*pboostmap, stdmap_sorted)) return 1;
+   }
+   return 0;
+}
+
+//Range functions with a single-pass iterator whose copies share the position.
+//The iterator moves the values, so that move-only types are also tested.
+//"values" is not sorted and has duplicates. "sorted" is valid for OrderedTag.
+template<class MyBoostMap, class MyStdMap, class OrderedTag, std::size_t N>
+int map_single_pass_test_cont(const int (&values)[N], const int (&sorted)[N], OrderedTag tag)
+{
+   typedef typename MyBoostMap::key_type        IntType;
+   typedef dtl::pair<IntType, IntType>          IntPairType;
+   typedef typename MyBoostMap::key_compare     key_compare;
+   typedef typename MyBoostMap::allocator_type  allocator_type;
+   typedef typename MyStdMap::value_type        StdValueType;
+
+   MyStdMap stdmap;
+   MyStdMap stdmap_sorted;
+   for(std::size_t i = 0; i != N; ++i){
+      stdmap.insert(StdValueType(values[i], values[i]));
+      stdmap_sorted.insert(StdValueType(sorted[i], sorted[i]));
+   }
+   //Map(It, It), Map(It, It, comp), Map(It, It, alloc), Map(It, It, comp, alloc)
+   for(int variant = 0; variant != 4; ++variant){
+      shared_input_range<IntPairType, N> r(values);
+      ::boost::movelib::unique_ptr<MyBoostMap> pboostmap;
+      switch(variant){
+         case 0:  pboostmap = ::boost::movelib::make_unique<MyBoostMap>(r.mbegin(), r.mend());  break;
+         case 1:  pboostmap = ::boost::movelib::make_unique<MyBoostMap>(r.mbegin(), r.mend(), key_compare());  break;
+         case 2:  pboostmap = ::boost::movelib::make_unique<MyBoostMap>(r.mbegin(), r.mend(), allocator_type());  break;
+         default: pboostmap = ::boost::movelib::make_unique<MyBoostMap>(r.mbegin(), r.mend(), key_compare(), allocator_type());  break;
+      }
+      if(!r.read_once()) return 1;
+      if(!CheckEqualPairContainers(*pboostmap, stdmap)) return 1;
+   }
+   //The same constructors with ordered_[unique_]range
+   for(int variant = 0; variant != 2; ++variant){
+      shared_input_range<IntPairType, N> r(sorted);
+      ::boost::movelib::unique_ptr<MyBoostMap> pboostmap;
+      if(variant == 0)
+         pboostmap = ::boost::movelib::make_unique<MyBoostMap>(tag, r.mbegin(), r.mend());
+      else
+         pboostmap = ::boost::movelib::make_unique<MyBoostMap>(tag, r.mbegin(), r.mend(), key_compare());
+      if(!r.read_once()) return 1;
+      if(!CheckEqualPairContainers(*pboostmap, stdmap_sorted)) return 1;
+   }
+   if(map_single_pass_ordered_alloc_ctor<MyBoostMap, MyStdMap>(sorted, tag))
+      return 1;
+   //insert(It, It) in an empty map and in a map with elements
+   for(int n = 0; n != 2; ++n){
+      MyBoostMap boostmap;
+      MyStdMap stdmap_ins;
+      for(int i = 0; i != n*10; ++i){
+         IntType i1(10 + i);
+         IntType i2(10 + i);
+         IntPairType p(boost::move(i1), boost::move(i2));
+         boostmap.insert(boost::move(p));
+         stdmap_ins.insert(StdValueType(10 + i, 10 + i));
+      }
+      shared_input_range<IntPairType, N> r(values);
+      boostmap.insert(r.mbegin(), r.mend());
+      for(std::size_t i = 0; i != N; ++i)
+         stdmap_ins.insert(StdValueType(values[i], values[i]));
+      if(!r.read_once()) return 1;
+      if(!CheckEqualPairContainers(boostmap, stdmap_ins)) return 1;
+   }
+   return map_single_pass_ordered_insert<MyBoostMap, MyStdMap>
+      (sorted, tag, dtl::bool_<map_has_member_nth<MyBoostMap>::value>());
+}
+
+template<class MyBoostMap
+        ,class MyStdMap
+        ,class MyBoostMultiMap
+        ,class MyStdMultiMap
+        ,std::size_t N>
+int map_single_pass_test_n()
+{
+   int values[N];
+   int sorted_unique[N];
+   int sorted_equal[N];
+   for(std::size_t i = 0; i != N; ++i){
+      values[i] = int((i*7u) % (N/2u + 1u));
+      sorted_unique[i] = int(i*2u);
+      sorted_equal[i] = int(i/2u);
+   }
+   if(0 != map_single_pass_test_cont<MyBoostMap, MyStdMap>(values, sorted_unique, ordered_unique_range))
+      return 1;
+   if(0 != map_single_pass_test_cont<MyBoostMultiMap, MyStdMultiMap>(values, sorted_equal, ordered_range))
+      return 1;
+   return 0;
+}
+
+template<class MyBoostMap
+        ,class MyStdMap
+        ,class MyBoostMultiMap
+        ,class MyStdMultiMap>
+int map_single_pass_test()
+{
+   if(0 != map_single_pass_test_n<MyBoostMap, MyStdMap, MyBoostMultiMap, MyStdMultiMap, 3u>())
+      return 1;
+   if(0 != map_single_pass_test_n<MyBoostMap, MyStdMap, MyBoostMultiMap, MyStdMultiMap, 50u>())
+      return 1;
+   return 0;
+}
+
+#if defined(BOOST_GCC) && (BOOST_GCC >= 110000)
+#pragma GCC diagnostic pop
+#endif
+
 template<class MyBoostMap
         ,class MyStdMap
         ,class MyBoostMultiMap
@@ -1415,6 +1595,9 @@ int map_test()
 
    if(map_test_copyable<MyBoostMap, MyStdMap, MyBoostMultiMap, MyStdMultiMap>(copyable_t()))
       return 1;
+
+   if(map_single_pass_test<MyBoostMap, MyStdMap, MyBoostMultiMap, MyStdMultiMap>())
+      return 1;
    return 0;
 }
 
@@ -1455,8 +1638,9 @@ bool test_map_support_for_initialization_list_for()
          return false;
    }
    return true;
-#endif
+#else
    return true;
+#endif
 }
 
 template<typename MapType, typename MultimapType>
@@ -1753,6 +1937,217 @@ bool test_heterogeneous_insert()
 
    }
    return true;
+}
+
+inline bool map_function_pointer_less(int a, int b)
+{  return a < b;  }
+
+inline bool map_function_pointer_greater(int a, int b)
+{  return b < a;  }
+
+//Tests a map or multimap whose key_compare is bool(*)(int, int)
+template<typename MapType>
+bool test_function_pointer_comparator_for()
+{
+   typedef MapType map_t;
+   typedef typename map_t::value_type value_type;
+   map_t m(&map_function_pointer_less);
+   if(m.key_comp() != &map_function_pointer_less)
+      return false;
+   m.insert(value_type(3, 3));
+   m.insert(value_type(1, 1));
+   m.insert(value_type(2, 2));
+   if(m.begin()->first != 1 || m.find(2) == m.end() || m.count(2) != 1u)
+      return false;
+   if(!m.value_comp()(value_type(1, 0), value_type(2, 0)) || m.value_comp()(value_type(2, 0), value_type(1, 0)))
+      return false;
+
+   map_t g(&map_function_pointer_greater);
+   g.insert(value_type(5, 5));
+   g.insert(value_type(7, 7));
+   if(g.begin()->first != 7)
+      return false;
+
+   //Copy and move construction and assignment
+   {
+      map_t c(m);
+      if(c.key_comp() != &map_function_pointer_less || c.size() != 3u || c.begin()->first != 1)
+         return false;
+      c = g;
+      if(c.key_comp() != &map_function_pointer_greater || c.size() != 2u || c.begin()->first != 7)
+         return false;
+      map_t mv(boost::move(c));
+      if(mv.key_comp() != &map_function_pointer_greater || mv.begin()->first != 7)
+         return false;
+      c = boost::move(mv);
+      if(c.key_comp() != &map_function_pointer_greater || c.begin()->first != 7)
+         return false;
+      //Inserted elements are ordered with the propagated comparator
+      c.insert(value_type(6, 6));
+      c.insert(value_type(8, 8));
+      if(c.begin()->first != 8 || (--c.end())->first != 5)
+         return false;
+      map_t ca(g, g.get_allocator());
+      if(ca.key_comp() != &map_function_pointer_greater || ca.begin()->first != 7)
+         return false;
+      map_t ma(boost::move(ca), g.get_allocator());
+      if(ma.key_comp() != &map_function_pointer_greater || ma.begin()->first != 7)
+         return false;
+      const value_type values[] = { value_type(2, 2), value_type(9, 9), value_type(4, 4) };
+      map_t r(&values[0], &values[0] + 3, &map_function_pointer_greater);
+      if(r.key_comp() != &map_function_pointer_greater || r.begin()->first != 9)
+         return false;
+   }
+
+   //Swap
+   m.swap(g);
+   if(m.key_comp() != &map_function_pointer_greater || m.begin()->first != 7)
+      return false;
+   if(g.key_comp() != &map_function_pointer_less || g.begin()->first != 1)
+      return false;
+
+   //Merge from a container with the same comparator type but a different ordering
+   g.merge(m);
+   if(g.size() != 5u || !m.empty())
+      return false;
+   if(g.key_comp() != &map_function_pointer_less || m.key_comp() != &map_function_pointer_greater)
+      return false;
+   int prev = 0;
+   for(typename map_t::iterator it = g.begin(), itend = g.end(); it != itend; ++it){
+      if(it->first <= prev || it->second != it->first)
+         return false;
+      prev = it->first;
+   }
+   return true;
+}
+
+template<typename MapType, typename MultimapType>
+bool test_function_pointer_comparator()
+{
+   return test_function_pointer_comparator_for<MapType>()
+       && test_function_pointer_comparator_for<MultimapType>();
+}
+
+//Replaces the comparator of a map type (map has five template parameters,
+//flat_map four)
+template<class Container, class NewCompare>
+struct rebind_map_compare;
+
+template<template<class, class, class, class> class Cont, class K, class T, class C, class A, class N>
+struct rebind_map_compare<Cont<K, T, C, A>, N>
+{  typedef Cont<K, T, N, A> type;  };
+
+template<template<class, class, class, class, class> class Cont, class K, class T, class C, class A, class O, class N>
+struct rebind_map_compare<Cont<K, T, C, A, O>, N>
+{  typedef Cont<K, T, N, A, O> type;  };
+
+//The comparator in the default and move constructors and in the move assignment:
+//the destination gets the comparator of the source, the moved-from container
+//keeps a valid one, the exceptions of the comparator reach the caller and, with
+//a comparator that does not throw, the operations are noexcept.
+template<class MapType>
+bool test_comparator_operations_for()
+{
+   {
+      typedef typename rebind_map_compare<MapType, tagged_less<int> >::type C;
+      C s((tagged_less<int>(7)));
+      s.insert(typename C::value_type(3, 3));
+      s.insert(typename C::value_type(1, 1));
+      s.insert(typename C::value_type(2, 2));
+      C d(boost::move(s));
+      if(s.key_comp().tag_ != 7 || d.key_comp().tag_ != 7 || d.size() != 3u || d.begin()->first != 1)
+         return false;
+      s.insert(typename C::value_type(5, 5));
+      s.insert(typename C::value_type(4, 4));
+      if(s.size() != 2u || s.begin()->first != 4)
+         return false;
+      C a((tagged_less<int>(3)));
+      a.insert(typename C::value_type(9, 9));
+      a = boost::move(d);
+      if(a.key_comp().tag_ != 7 || a.size() != 3u || a.begin()->first != 1)
+         return false;
+      if(d.key_comp().tag_ != 7)
+         return false;
+      d.clear();
+      d.insert(typename C::value_type(6, 6));
+      if(d.size() != 1u)
+         return false;
+   }
+   #ifndef BOOST_NO_EXCEPTIONS
+   {
+      typedef throwing_less<int> compare_t;
+      typedef typename rebind_map_compare<MapType, compare_t>::type C;
+      C src, dst;
+      src.insert(typename C::value_type(1, 1));
+      compare_t::throw_on_copy = true;
+      //The default constructor copies the comparator in some containers
+      BOOST_CONTAINER_TRY{
+         C c;
+         (void)c;
+      }
+      BOOST_CONTAINER_CATCH(int){}
+      BOOST_CONTAINER_CATCH_END
+      bool thrown_ctor = false, thrown_assign = false;
+      BOOST_CONTAINER_TRY{
+         C c(boost::move(src));
+      }
+      BOOST_CONTAINER_CATCH(int){
+         thrown_ctor = true;
+      }
+      BOOST_CONTAINER_CATCH_END
+      BOOST_CONTAINER_TRY{
+         dst = boost::move(src);
+      }
+      BOOST_CONTAINER_CATCH(int){
+         thrown_assign = true;
+      }
+      BOOST_CONTAINER_CATCH_END
+      compare_t::throw_on_copy = false;
+      if(!thrown_ctor || !thrown_assign)
+         return false;
+   }
+   {
+      //swap uses the swap function of the comparator, which does not throw,
+      //and not its copy or move operations, which throw
+      typedef nothrow_swap_less<int> compare_t;
+      typedef typename rebind_map_compare<MapType, compare_t>::type C;
+      C a((compare_t(1))), b((compare_t(2)));
+      a.insert(typename C::value_type(1, 1));
+      compare_t::throw_on_copy = true;
+      bool thrown = false;
+      BOOST_CONTAINER_TRY{
+         a.swap(b);
+         boost::adl_move_swap(a, b);
+         a.swap(b);
+      }
+      BOOST_CONTAINER_CATCH(int){
+         thrown = true;
+      }
+      BOOST_CONTAINER_CATCH_END
+      compare_t::throw_on_copy = false;
+      if(thrown || a.key_comp().tag_ != 2 || b.key_comp().tag_ != 1 || !a.empty() || b.size() != 1u)
+         return false;
+      #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+      BOOST_CONTAINER_STATIC_ASSERT(( noexcept(a.swap(b)) ));
+      #endif
+   }
+   #endif
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+   {
+      using boost::move_detail::declval;
+      BOOST_CONTAINER_STATIC_ASSERT(( noexcept(MapType()) ));
+      BOOST_CONTAINER_STATIC_ASSERT(( noexcept(MapType(declval<MapType>())) ));
+      BOOST_CONTAINER_STATIC_ASSERT(( noexcept(declval<MapType&>() = declval<MapType>()) ));
+   }
+   #endif
+   return true;
+}
+
+template<class MapType, class MultimapType>
+bool test_comparator_operations()
+{
+   return test_comparator_operations_for<MapType>()
+       && test_comparator_operations_for<MultimapType>();
 }
 
 }  //namespace test{

@@ -497,6 +497,14 @@ public:
             value_to<::value_to_test_ns::E1>( value("x"), ctx... ));
 
         {
+            // an embedded null must not truncate the enumerator name
+            value const jv( string_view("a\0", 2) );
+            BOOST_TEST( jv.as_string().size() == 2 );
+            BOOST_TEST_THROWS_WITH_LOCATION(
+                value_to<::value_to_test_ns::E1>( jv, ctx... ));
+        }
+
+        {
 #ifndef BOOST_NO_CXX17_HDR_OPTIONAL
             value jv = {{"n", -78}, {"d", 0.125}};
             auto res = try_value_to<::value_to_test_ns::T8>(
@@ -603,16 +611,6 @@ public:
     {
         // using result
         {
-            // clang 3.8 seems to have some bug when dealing with a lot of
-            // template instantiations; this assert magically makes the problem
-            // go away, I assume, by instantiating the needed types beforehand
-            BOOST_CORE_STATIC_ASSERT((
-                detail::conversion_round_trips<
-                    mp11::mp_first< mp11::mp_list<Context..., int> >,
-                    ::value_to_test_ns::T2,
-                    detail::value_to_conversion
-                >::value));
-
             auto res = try_value_to<::value_to_test_ns::T2>(
                 value(), ctx... );
             BOOST_TEST( res.has_error() );

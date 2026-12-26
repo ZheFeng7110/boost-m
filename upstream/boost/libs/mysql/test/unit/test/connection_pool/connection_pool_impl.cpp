@@ -34,12 +34,12 @@
 #include <boost/asio/bind_immediate_executor.hpp>
 #include <boost/asio/cancellation_signal.hpp>
 #include <boost/asio/cancellation_type.hpp>
+#include <boost/asio/channel.hpp>
+#include <boost/asio/channel_error.hpp>
 #include <boost/asio/compose.hpp>
 #include <boost/asio/coroutine.hpp>
 #include <boost/asio/dispatch.hpp>
 #include <boost/asio/error.hpp>
-#include <boost/asio/experimental/channel.hpp>
-#include <boost/asio/experimental/channel_error.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/post.hpp>
 #include <boost/asio/ssl/context.hpp>
@@ -61,7 +61,6 @@
 #include "test_common/network_result.hpp"
 #include "test_common/poll_until.hpp"
 #include "test_common/printing.hpp"
-#include "test_common/source_location.hpp"
 #include "test_common/tracker_executor.hpp"
 #include "test_unit/mock_timer.hpp"
 #include "test_unit/printing.hpp"
@@ -117,16 +116,14 @@ class mock_connection
 {
     struct impl_t
     {
-        asio::experimental::channel<void(error_code, fn_type)> to_test_chan_;
-        asio::experimental::channel<void(error_code, diagnostics)> from_test_chan_;
+        asio::channel<void(error_code, fn_type)> to_test_chan_;
+        asio::channel<void(error_code, diagnostics)> from_test_chan_;
 
         // Transforms the channel-specific cancel code into asio::error::operation_aborted,
         // which is returned by connections when operations get cancelled
         static error_code transform_ec(error_code input)
         {
-            return input == asio::experimental::channel_errc::channel_cancelled
-                       ? asio::error::operation_aborted
-                       : input;
+            return input == asio::channel_errc::channel_cancelled ? asio::error::operation_aborted : input;
         }
 
         // Code shared between all mocked ops
@@ -387,7 +384,7 @@ class get_connection_task
         mock_node* expected_node,
         error_code expected_ec,
         bool expect_immediate,
-        boost::source_location loc = BOOST_MYSQL_CURRENT_LOCATION
+        boost::source_location loc = BOOST_CURRENT_LOCATION
     )
     {
         auto& ctx = static_cast<asio::io_context&>(impl_->pool.get_executor().context());
@@ -422,7 +419,7 @@ public:
     void wait(
         mock_node& expected_node,
         bool expect_immediate,
-        boost::source_location loc = BOOST_MYSQL_CURRENT_LOCATION
+        boost::source_location loc = BOOST_CURRENT_LOCATION
     )
     {
         wait_impl(&expected_node, error_code(), expect_immediate, loc);
@@ -431,7 +428,7 @@ public:
     void wait(
         error_code expected_ec,
         bool expect_immediate,
-        boost::source_location loc = BOOST_MYSQL_CURRENT_LOCATION
+        boost::source_location loc = BOOST_CURRENT_LOCATION
     )
     {
         wait_impl(nullptr, expected_ec, expect_immediate, loc);
@@ -500,14 +497,14 @@ public:
     void wait_for_status(
         mock_node& node,
         node_status status,
-        boost::source_location loc = BOOST_MYSQL_CURRENT_LOCATION
+        boost::source_location loc = BOOST_CURRENT_LOCATION
     )
     {
         poll_until(ctx, [&node, status]() { return node.status() == status; }, loc);
     }
 
     // Waits until there is at least num_nodes connections in the list
-    void wait_for_num_nodes(std::size_t num_nodes, boost::source_location loc = BOOST_MYSQL_CURRENT_LOCATION)
+    void wait_for_num_nodes(std::size_t num_nodes, boost::source_location loc = BOOST_CURRENT_LOCATION)
     {
         poll_until(ctx, [this, num_nodes]() { return pool_->nodes().size() == num_nodes; }, loc);
     }
@@ -518,7 +515,7 @@ public:
         fn_type next_act,
         error_code ec = {},
         diagnostics diag = {},
-        boost::source_location loc = BOOST_MYSQL_CURRENT_LOCATION
+        boost::source_location loc = BOOST_CURRENT_LOCATION
     )
     {
         node.connection().step(next_act, as_netresult, ec, diag).validate_no_error_nodiag(loc);
@@ -1001,7 +998,9 @@ BOOST_AUTO_TEST_CASE(get_connection_wait_op_cancelled)
         BOOST_TEST_CONTEXT(tc.name)
         {
             // Setup
-            fixture fix(pool_params{});
+            pool_params params;
+            params.thread_safe = tc.thread_safe;
+            fixture fix(std::move(params));
             diagnostics diag;
 
             fix.wait_for_num_nodes(1);
@@ -1020,6 +1019,7 @@ BOOST_AUTO_TEST_CASE(get_connection_wait_op_cancelled)
                 common_server_errc::er_bad_db_error,
                 create_server_diag("Bad db")
             );
+            fix.wait_for_status(*fix.pool().nodes().begin(), node_status::sleep_connect_failed_in_progress);
 
             // The request gets cancelled. Appropriate diagnostics are returned
             task.cancel(tc.cancel_type);

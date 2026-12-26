@@ -1,4 +1,4 @@
-// Copyright (c) 2018-2025 Jean-Louis Leroy
+// Copyright (c) 2017-2026 Jean-Louis Leroy
 // Distributed under the Boost Software License, Version 1.0.
 // See accompanying file LICENSE_1_0.txt
 // or copy at http://www.boost.org/LICENSE_1_0.txt)
@@ -37,6 +37,9 @@ struct Cat : virtual Animal {};
 
 struct Dog : Animal {};
 
+// These tests exercise virtual_ptr itself and declare no method, so there is no
+// virtual parameter for reflection to start from: the classes are registered by
+// hand under every standard.
 BOOST_OPENMETHOD_CLASSES(Animal, Cat, Dog);
 
 struct id;
@@ -62,8 +65,8 @@ struct direct_vector : test_registry_<__COUNTER__> {};
 
 struct indirect_vector : test_registry_<__COUNTER__>::with<indirect_vptr> {};
 
-struct direct_map
-    : test_registry_<__COUNTER__>::with<vptr_map<>>::without<type_hash> {};
+struct direct_map :
+    test_registry_<__COUNTER__>::with<vptr_map<>>::without<type_hash> {};
 
 struct indirect_map : direct_map::with<indirect_vptr> {};
 
@@ -79,27 +82,26 @@ struct check_illegal_smart_ops {
 
     // a virtual_ptr cannot be constructed from a smart_ptr to a different class
     static_assert(!std::is_constructible_v<
-                  virtual_ptr<smart_ptr<Cat>, Registry>, smart_ptr<Dog>>);
+        virtual_ptr<smart_ptr<Cat>, Registry>, smart_ptr<Dog>>);
 
     // a virtual_ptr cannot be constructed from const smart_ptr
-    static_assert(
-        !std::is_constructible_v<
-            virtual_ptr<smart_ptr<Animal>, Registry>, smart_ptr<const Animal>>);
+    static_assert(!std::is_constructible_v<
+        virtual_ptr<smart_ptr<Animal>, Registry>, smart_ptr<const Animal>>);
 
     // a smart virtual_ptr cannot be constructed from a plain reference or
     // pointer
     static_assert(!std::is_constructible_v<
-                  virtual_ptr<smart_ptr<Animal>, Registry>, Animal&>);
+        virtual_ptr<smart_ptr<Animal>, Registry>, Animal&>);
     static_assert(!std::is_constructible_v<
-                  virtual_ptr<smart_ptr<Animal>, Registry>, Animal*>);
+        virtual_ptr<smart_ptr<Animal>, Registry>, Animal*>);
 
     static_assert(!std::is_constructible_v<
-                  smart_ptr<Animal>, const other_smart_ptr<Animal>&>);
+        smart_ptr<Animal>, const other_smart_ptr<Animal>&>);
     // smart_ptr<Animal> p{other_smart_ptr<Animal>()};
 
     static_assert(!std::is_constructible_v<
-                  virtual_ptr<smart_ptr<Animal>, Registry>,
-                  virtual_ptr<Animal, Registry>>);
+        virtual_ptr<smart_ptr<Animal>, Registry>,
+        virtual_ptr<Animal, Registry>>);
 
     // ---------------------
     // test other properties
@@ -107,32 +109,27 @@ struct check_illegal_smart_ops {
     static_assert(IsSmartPtr<smart_ptr<Animal>, Registry>);
     static_assert(IsSmartPtr<smart_ptr<const Animal>, Registry>);
 
-    static_assert(
-        std::is_same_v<
-            typename virtual_ptr<smart_ptr<Animal>, Registry>::element_type,
-            Animal>);
+    static_assert(std::is_same_v<
+        typename virtual_ptr<smart_ptr<Animal>, Registry>::element_type,
+        Animal>);
 
-    static_assert(
-        std::is_same_v<
-            decltype(std::declval<virtual_ptr<smart_ptr<Animal>, Registry>>()
-                         .get()),
-            Animal*>);
+    static_assert(std::is_same_v<
+        decltype(std::declval<virtual_ptr<smart_ptr<Animal>, Registry>>()
+                .get()),
+        Animal*>);
 
-    static_assert(
-        std::is_same_v<
-            decltype(*std::declval<virtual_ptr<smart_ptr<Animal>, Registry>>()),
-            Animal&>);
+    static_assert(std::is_same_v<
+        decltype(*std::declval<virtual_ptr<smart_ptr<Animal>, Registry>>()),
+        Animal&>);
 
-    static_assert(
-        std::is_same_v<
-            decltype(std::declval<virtual_ptr<smart_ptr<Animal>, Registry>>()
-                         .pointer()),
-            const smart_ptr<Animal>&>);
+    static_assert(std::is_same_v<
+        decltype(std::declval<virtual_ptr<smart_ptr<Animal>, Registry>>()
+                .pointer()),
+        const smart_ptr<Animal>&>);
 
-    static_assert(
-        std::is_same_v<
-            decltype(*std::declval<virtual_ptr<smart_ptr<Animal>, Registry>>()),
-            Animal&>);
+    static_assert(std::is_same_v<
+        decltype(*std::declval<virtual_ptr<smart_ptr<Animal>, Registry>>()),
+        Animal&>);
 };
 
 #endif // TEST_VIRTUAL_PTR_VALUE_SEMANTICS_HPP

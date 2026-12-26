@@ -9,6 +9,9 @@
 //////////////////////////////////////////////////////////////////////////////
 #include <memory>
 #include <vector>
+#ifdef _MSC_VER
+#pragma warning(disable : 4530) // C++ exception handler used, but unwind semantics are not enabled
+#endif
 #include <iostream>
 #include <list>
 
@@ -27,11 +30,13 @@
 #include <string>
 #include "emplace_test.hpp"
 #include "propagate_allocator_test.hpp"
+#include "allocator_test.hpp"
 #include "vector_test.hpp"
 #include "default_init_test.hpp"
 #include "../../intrusive/test/iterator_test.hpp"
 
-#include <boost/core/lightweight_test.hpp>
+#include "lightweight_test.hpp"
+#include "unqualified_swap_test.hpp"
 
 using namespace boost::container;
 
@@ -155,7 +160,9 @@ bool do_test()
          IntType move_me(i);
          cntc.insert(cntc.end(), boost::move(move_me));
          stdc.insert(stdc.end(), i);
-         if(!test::CheckEqualContainers(cntc, stdc))
+         //A full comparison after each insertion is quadratic and slow in debug
+         //so the containers are compared each "max" insertions
+         if((i % max) == 0 && !test::CheckEqualContainers(cntc, stdc))
             return false;
       }
       if(!test::CheckEqualContainers(cntc, stdc)) return false;
@@ -167,7 +174,8 @@ bool do_test()
          IntType move_me(i);
          cntc.push_back(boost::move(move_me));
          stdc.push_back(i);
-         if(!test::CheckEqualContainers(cntc, stdc)) return false;
+         if((i % max) == 0 && !test::CheckEqualContainers(cntc, stdc))
+            return false;
       }
       if(!test::CheckEqualContainers(cntc, stdc)) return false;
 
@@ -235,7 +243,12 @@ bool do_test()
          stdc.insert(stdc.begin()+std::ptrdiff_t(stdc.size()), aux_vect2, aux_vect2 + 50);
          if(!test::CheckEqualContainers(cntc, stdc)) return false;
 
-         for(int i = 0, j = static_cast<int>(cntc.size()); i < j; ++i){
+         //Each erasure of the first element moves all the other elements, so
+         //most elements are erased at once and only the last "max" one by one.
+         cntc.erase(cntc.begin(), cntc.end() - max);
+         stdc.erase(stdc.begin(), stdc.end() - max);
+         if(!test::CheckEqualContainers(cntc, stdc)) return false;
+         for(int i = 0; i < max; ++i){
             cntc.erase(cntc.begin());
             stdc.erase(stdc.begin());
          }
@@ -313,6 +326,11 @@ bool test_ctad()  //Older clang versions suffer from ICE here
       MyStd gold = MyStd{ 1, 2, 3 };
       segtor<int>  test = segtor<int>(gold.begin(), gold.end(), new_allocator<int>());
       if (!test::CheckEqualContainers(gold, test)) return false;
+   }
+   {
+      segtor test(5, 3);
+      segtor test2(5, 3, new_allocator<int>());
+      if (test.size() != 5u || test2.size() != 5u || test[4] != 3 || test2[4] != 3) return false;
    }
    return true;
 }
@@ -412,8 +430,41 @@ struct alloc_propagate_base<boost_container_segtor>
 //Test segtor has the expected size --> 3 words
 BOOST_CONTAINER_STATIC_ASSERT_MSG(3*sizeof(void*) == sizeof(segtor<int>), "sizeof(segtor<int> should be 3 words");
 
+bool test_unqualified_swap()
+{
+   namespace us = boost_container_test_unqualified_swap;
+   {  typedef boost::container::segtor<int> cont;
+      cont a;  a.push_back(1);  a.push_back(2);
+      cont b;  b.push_back(7);  b.push_back(8);  b.push_back(9);
+      if(!us::test_unqualified_swap(a, b))
+         return false;
+   }
+   return true;
+}
+
+bool test_reserve_capacity()
+{
+   //reserve reaches the requested capacity also when the missing capacity
+   //is not bigger than the free slots
+   typedef segtor<int, void, segtor_options< reservable<true>, block_size<8u> >::type> segtor_t;
+   segtor_t s;
+   s.reserve(31u);
+   const segtor_t::size_type c = s.back_capacity();
+   if(c < 31u)
+      return false;
+   s.push_back(1);
+   s.reserve(c + 5u);
+   if(s.back_capacity() < c + 5u)
+      return false;
+   s.reserve(62u);
+   return s.back_capacity() >= 62u && s.size() == 1u && s.front() == 1;
+}
+
 int main ()
 {
+   if(!test_unqualified_swap())
+      return 1;
+
    if(!do_recursive_segtor_test())
       return 1;
 
@@ -443,6 +494,16 @@ int main ()
       d.emplace_back(1);
       d.resize(10);
       d.resize(1);
+   }
+
+   ////////////////////////////////////
+   //    Void value_type allocator
+   ////////////////////////////////////
+   if(!test::test_void_allocator
+         < segtor<int, new_allocator<void> >
+         , new_allocator<int> >()) {
+      std::cerr << "test_void_allocator segtor failed" << std::endl;
+      return 1;
    }
 
    ////////////////////////////////////
@@ -530,6 +591,9 @@ int main ()
                                boost::has_trivial_destructor_after_move<pointer>::value)
                              , "has_trivial_destructor_after_move(std::allocator) test failed");
    }
+
+   if(!test_reserve_capacity())
+      return 1;
 
    return 0;
 }

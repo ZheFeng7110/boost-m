@@ -1,4 +1,4 @@
-// Copyright (c) 2018-2025 Jean-Louis Leroy
+// Copyright (c) 2017-2026 Jean-Louis Leroy
 // Distributed under the Boost Software License, Version 1.0.
 // See accompanying file LICENSE_1_0.txt
 // or copy at http://www.boost.org/LICENSE_1_0.txt)
@@ -8,10 +8,13 @@
 #include <string>
 #include <type_traits>
 #include <any>
+#include <utility>
 
 #include <boost/openmethod.hpp>
 #include <boost/openmethod/interop/boost_intrusive_ptr.hpp>
 #include <boost/openmethod/initialize.hpp>
+
+#include "test_classes.hpp"
 #include <boost/smart_ptr/intrusive_ptr.hpp>
 #include <boost/smart_ptr/intrusive_ref_counter.hpp>
 
@@ -41,7 +44,7 @@ using namespace boost::openmethod;
         using Animal::Animal;                                                  \
     };                                                                         \
                                                                                \
-    BOOST_OPENMETHOD_CLASSES(Animal, Dog, Cat);
+    BOOST_OPENMETHOD_TEST_CLASSES(Animal, Dog, Cat);
 
 namespace BOOST_OPENMETHOD_GENSYM {
 
@@ -166,3 +169,5 @@ BOOST_AUTO_TEST_CASE(intrusive_virtual_ptr_by_const_ref) {
     BOOST_TEST(name(felix) == "Felix the cat");
 }
 } // namespace BOOST_OPENMETHOD_GENSYM
+
+BOOST_OPENMETHOD_TEST_REGISTER_CLASSES();

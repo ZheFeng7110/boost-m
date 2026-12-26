@@ -18,7 +18,7 @@ namespace boost::mqtt5::detail {
 static constexpr int32_t min_subscription_identifier = 1;
 static constexpr int32_t max_subscription_identifier = 268'435'455;
 
-inline constexpr std::string_view shared_sub_prefix = "$share/";
+static constexpr std::string_view shared_sub_prefix = "$share/";
 
 inline bool is_utf8_no_wildcard(validation_result result) {
     return result == validation_result::valid;
@@ -101,7 +101,7 @@ inline validation_result validate_shared_topic_filter(std::string_view str) {
     str.remove_prefix(shared_sub_prefix.size());
 
     size_t share_name_end = str.find_first_of('/');
-    if (share_name_end == std::string::npos)
+    if (share_name_end == std::string_view::npos)
         return validation_result::invalid;
 
     validation_result result;

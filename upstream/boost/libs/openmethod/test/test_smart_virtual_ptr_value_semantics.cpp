@@ -1,10 +1,12 @@
-// Copyright (c) 2018-2025 Jean-Louis Leroy
+// Copyright (c) 2017-2026 Jean-Louis Leroy
 // Distributed under the Boost Software License, Version 1.0.
 // See accompanying file LICENSE_1_0.txt
 // or q at http://www.boost.org/LICENSE_1_0.txt)
 
 #include <boost/openmethod/interop/std_shared_ptr.hpp>
 #include <boost/openmethod/interop/boost_intrusive_ptr.hpp>
+
+#include "test_classes.hpp"
 
 #define BOOST_TEST_MODULE openmethod
 #include <boost/test/unit_test.hpp>
@@ -14,6 +16,8 @@
 #include "test_virtual_ptr_value_semantics.hpp"
 
 #include <memory>
+#include <type_traits>
+#include <utility>
 
 #ifdef BOOST_GCC
 #pragma GCC diagnostic ignored "-Wunused-local-typedefs"
@@ -103,7 +107,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(
     static_assert(
         std::is_same_v<typename animal_virtual_ptr::element_type, Animal>);
     static_assert(std::is_same_v<
-                  decltype(std::declval<animal_virtual_ptr>().get()), Animal*>);
+        decltype(std::declval<animal_virtual_ptr>().get()), Animal*>);
     static_assert(IsSmartPtr<animal_ptr, default_registry>);
     static_assert(IsSmartPtr<const_animal_ptr, default_registry>);
     static_assert(
@@ -247,6 +251,8 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(
         // dog_virtual_ptr(dog_virtual_ptr&)
         auto snoopy = smart::template make<Dog>();
         dog_virtual_ptr p(snoopy);
+        // The copy is the point: this tests the non-const lvalue overload.
+        // coverity[copy_instead_of_move]
         dog_virtual_ptr q(p);
         BOOST_TEST(q.get() == snoopy.get());
         BOOST_TEST(q.vptr() == default_registry::template static_vptr<Dog>);
@@ -335,6 +341,15 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(
     {
         auto p = smart::template make_virtual<Dog>();
         p = dog_ptr();
+        BOOST_TEST(p.get() == nullptr);
+        BOOST_TEST(p.vptr() == nullptr);
+    }
+
+    {
+        // copy-assign from an empty smart pointer lvalue
+        auto p = smart::template make_virtual<Dog>();
+        const dog_ptr empty;
+        p = empty;
         BOOST_TEST(p.get() == nullptr);
         BOOST_TEST(p.vptr() == nullptr);
     }
@@ -443,3 +458,5 @@ template struct check_illegal_smart_ops<
 
 template struct check_illegal_smart_ops<
     boost::intrusive_ptr, std::unique_ptr, direct_vector>;
+
+BOOST_OPENMETHOD_TEST_REGISTER_CLASSES();

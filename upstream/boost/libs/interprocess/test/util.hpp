@@ -24,7 +24,10 @@
 #include <boost/interprocess/detail/config_begin.hpp>
 #include <boost/interprocess/sync/scoped_lock.hpp>
 #include <boost/interprocess/detail/os_thread_functions.hpp>
+#include <boost/interprocess/detail/atomic.hpp>
+#include <boost/interprocess/sync/spin/wait.hpp>
 #include <boost/interprocess/timed_utils.hpp>
+#include <boost/cstdint.hpp>
 
 #if defined(BOOST_CLANG) || (defined(BOOST_GCC) && (BOOST_GCC >= 40600))
 #pragma GCC diagnostic push
@@ -135,6 +138,137 @@ inline boost::posix_time::time_duration ptime_ms(unsigned msecs)
    {  return usduration_from_milliseconds(msecs); }
 #endif
 
+// test_event
+
+//!Upper bound used by test_event::wait() so that a broken test fails instead
+//!of hanging forever. It is deliberately much larger than any legitimate wait,
+//!as it must never trigger on a heavily loaded but otherwise working machine.
+static const unsigned WatchdogMs = 120u*1000u;
+
+//!Number of times a wait taking a predicate is retried before the test gives
+//!up. Such a wait returning false only means that its deadline expired before
+//!the predicate became true, and on a loaded machine that just means the
+//!notifying thread was late: it has to be woken up, scheduled and re-acquire
+//!the mutex before it can update the state and notify, and while it does the
+//!mutex stays free, so the waiter can time out and see the old state.
+//!Each retry rechecks the predicate (the predicate overloads test it on entry
+//!and on timeout), so no notification can be missed, and the accumulated
+//!budget is large enough that only a real failure to notify exhausts it.
+static const unsigned PredicateWaitRetries = 10u;
+
+//!A one-shot event flag used to synchronize test threads.
+//!
+//!Sleeping for a while to "make sure" that another thread has already reached
+//!a given state (e.g. that it owns a mutex) is not a synchronization method:
+//!under heavy CPU load (specially on shared cloud CPUs) a thread can be
+//!descheduled for an arbitrarily long time, so the assumed ordering can be
+//!inverted and the test fails without anything being broken.
+//!
+//!Threads signal the state they reached and their peers wait for it, which
+//!makes the ordering deterministic no matter how loaded the machine is.
+//!Both sides live in the same process, so a plain atomic flag is enough.
+class test_event
+{
+   public:
+   test_event() : m_signaled(0u) {}
+
+   //!Announces that the awaited state has been reached
+   void signal()
+   {  ipcdetail::atomic_write32(&m_signaled, 1u);  }
+
+   bool signaled()
+   {  return 0u != ipcdetail::atomic_read32(&m_signaled);  }
+
+   //!Waits until the event is signaled. Returns false if the watchdog expires,
+   //!so that a broken test fails instead of hanging forever. The watchdog is
+   //!not a test deadline: it must stay generous enough to never trigger on a
+   //!loaded but working machine.
+   bool wait(unsigned timeout_ms = WatchdogMs)
+   {
+      const ustime deadline = ustime_delay_milliseconds(timeout_ms);
+      spin_wait swait;
+      while(!this->signaled()){
+         if(ustime(ipcdetail::universal_time_u64_us()) > deadline){
+            return false;
+         }
+         swait.yield();
+      }
+      return true;
+   }
+
+   private:
+   test_event(const test_event &);
+   test_event &operator=(const test_event &);
+
+   volatile boost::uint32_t m_signaled;
+};
+
+//!Same purpose as test_event, but for a state that more than one thread
+//!reaches: each of them increases the counter and their peers wait until the
+//!expected number of threads has arrived.
+class test_counter
+{
+   public:
+   test_counter() : m_count(0u) {}
+
+   //!Announces that this thread reached the awaited state
+   void increment()
+   {  ipcdetail::atomic_add32(&m_count, 1u);  }
+
+   boost::uint32_t get()
+   {  return ipcdetail::atomic_read32(&m_count);  }
+
+   //!Waits until at least "count" threads arrived. Returns false if the
+   //!watchdog expires, so that a broken test fails instead of hanging forever.
+   bool wait_at_least(boost::uint32_t count, unsigned timeout_ms = WatchdogMs)
+   {
+      const ustime deadline = ustime_delay_milliseconds(timeout_ms);
+      spin_wait swait;
+      while(this->get() < count){
+         if(ustime(ipcdetail::universal_time_u64_us()) > deadline){
+            return false;
+         }
+         swait.yield();
+      }
+      return true;
+   }
+
+   private:
+   test_counter(const test_counter &);
+   test_counter &operator=(const test_counter &);
+
+   volatile boost::uint32_t m_count;
+};
+
+//!Returns the current time in microseconds, to measure how long an operation
+//!really took
+inline boost::uint64_t elapsed_now_us()
+{  return ipcdetail::universal_time_u64_us();  }
+
+//!Checks that a timed operation that was expected to fail really waited for
+//!its timeout instead of failing right away.
+//!
+//!Only a lower bound can be checked: a loaded machine can make the wait
+//!longer, never shorter, so this can't become a source of spurious failures.
+//!Checking an upper bound instead would be exactly the kind of assertion that
+//!a busy CPU breaks. A small tolerance absorbs the resolution difference
+//!between the clock used to build the deadline and the one measuring here.
+inline bool waited_at_least(boost::uint64_t elapsed_us, unsigned timeout_ms)
+{
+   const boost::uint64_t timeout_us = boost::uint64_t(timeout_ms)*1000u;
+   //A 10% tolerance, but never less than a couple of system timer ticks. The
+   //deadline is built with one clock and measured with another, and on Windows
+   //the latter has a 15.6ms resolution by default, so a wait that did last the
+   //whole timeout can still be measured as slightly shorter. Without this
+   //floor a small timeout would make the check fail on its own.
+   const boost::uint64_t min_tolerance_us = 25000u;
+   boost::uint64_t tolerance_us = timeout_us/10u;
+   if(tolerance_us < min_tolerance_us){
+      tolerance_us = min_tolerance_us;
+   }
+   return (elapsed_us + tolerance_us) >= timeout_us;
+}
+
 // thread_adapter + data
 
 template <typename P>
@@ -155,7 +289,8 @@ template <typename P>
 struct data
 {
    explicit data(int id, int msecs=0, int flags = 0, bool block = false)
-      : m_id(id), m_value(-1), m_msecs(msecs), m_error(no_error), m_flags(flags), m_block(block)
+      : m_id(id), m_value(-1), m_msecs(msecs), m_error(no_error), m_flags(flags)
+      , m_elapsed_us(0u), m_block(block)
    {}
 
    int            m_id;
@@ -163,11 +298,53 @@ struct data
    int            m_msecs;
    error_code_t   m_error;
    int            m_flags;
+   //!Time the locking operation really took. A test that expects an operation
+   //!to fail because of its timeout can only tell that apart from an operation
+   //!failing right away by looking at how long it waited.
+   boost::uint64_t m_elapsed_us;
+   //!When true, the thread keeps the lock until m_release is signaled, instead
+   //!of holding it for a fixed amount of time. This lets a test guarantee that
+   //!a peer operation really happens while the lock is taken.
    bool           m_block;
+   //!Signaled by the thread just before it starts locking. Waiting for it does
+   //!not prove the thread is already blocked on the lock, but it does remove
+   //!the unbounded part of that wait (creating and scheduling the thread),
+   //!which is what a sleep can't cope with on a loaded machine
+   test_event     m_locking;
+   //!Signaled by the thread once it owns the lock
+   test_event     m_acquired;
+   //!Signaled by the test to let a m_block thread release the lock
+   test_event     m_release;
 };
 
 int shared_val = 0;
-static const unsigned BaseMs = 1000;
+
+//The three constants below used to be a single one (BaseMs), which made every
+//duration in the tests a multiple of it. That conflated values with opposite
+//needs: the time a lock is held is paid in full by every run, while the
+//timeout of an operation that must not expire costs nothing and is precisely
+//the margin that absorbs a loaded machine. Scaling both together meant that
+//making the tests faster also made them more fragile.
+
+//There is no constant for "how long a thread keeps a lock taken". Holding it
+//for a fixed time can never guarantee that a peer finds it locked: launching
+//the peer thread can take seconds on a loaded machine, far longer than any
+//hold worth paying for. Threads announce that they are about to lock
+//(m_locking) and the owner releases only then (m_block), which makes the
+//contended path deterministic and costs no time at all.
+
+//!Timeout of the operations that are expected to expire. Also paid in full,
+//!but it can't be too short: the tests check that such an operation really
+//!waited for its timeout (see waited_at_least), and that check must stay
+//!comfortably above the resolution of the clock used to measure it, which is
+//!15.6ms by default on Windows.
+static const unsigned FailTimeoutMs = 250;
+
+//!Timeout of the operations that must NOT expire. Unlike the two above, this
+//!costs nothing, as the operation returns as soon as the resource is free.
+//!It is generous on purpose: it is the margin that a loaded machine eats into,
+//!and it must not shrink when the tests are made faster.
+static const unsigned SuccessTimeoutMs = 5000;
 
 }  //namespace test {
 }  //namespace interprocess {

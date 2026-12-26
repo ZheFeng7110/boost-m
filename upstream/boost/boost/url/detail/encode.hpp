@@ -21,7 +21,8 @@ namespace boost {
 namespace urls {
 namespace detail {
 
-BOOST_INLINE_CONSTEXPR char const* const hexdigs[] = {
+constexpr
+char const* const hexdigs[] = {
     "0123456789ABCDEF",
     "0123456789abcdef" };
 

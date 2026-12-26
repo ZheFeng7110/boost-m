@@ -65,11 +65,9 @@ struct pattern;
 class BOOST_SYMBOL_VISIBLE url_view_base
     : private detail::parts_base
 {
-protected:
     detail::url_impl impl_;
     detail::url_impl const* external_impl_;
 
-private:
     friend class url;
     friend class url_base;
     friend class url_view;
@@ -88,7 +86,8 @@ private:
     friend class segments_view;
     friend struct detail::pattern;
 
-protected:
+    struct shared_impl;
+
     // Returns reference to the active implementation.
     // Uses external_impl_ if set, otherwise local impl_.
     BOOST_URL_CXX14_CONSTEXPR

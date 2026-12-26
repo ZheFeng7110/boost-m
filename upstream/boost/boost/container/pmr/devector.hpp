@@ -8,10 +8,6 @@
 //
 //////////////////////////////////////////////////////////////////////////////
 
-// boost-m vendored edit: upstream reuses pmr/vector.hpp's include guard here,
-// so a TU that includes devector.hpp first loses boost::container::pmr::vector
-// (the container module's GMF did: pmr::vector / vector_of were never
-// exported). Replay after re-running import_boost.
 #ifndef BOOST_CONTAINER_PMR_DEVECTOR_HPP
 #define BOOST_CONTAINER_PMR_DEVECTOR_HPP
 

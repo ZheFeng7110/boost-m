@@ -787,6 +787,71 @@ public:
         // the timer handler may be invoked after the test suite is complete if we don't post.
         asio::post(ioc_, do_yield);
     }
+
+    void
+    testCancellationBetweenReads()
+    {
+        auto const check = [](string_view input, error_code expected)
+        {
+            net::io_context ioc;
+            test::stream ts(ioc, input);
+            // eof follows the input, so a read that should
+            // have been cancelled fails instead of hanging
+            ts.close_remote();
+            flat_buffer b;
+            request<string_body> m;
+            net::cancellation_signal sig;
+            bool invoked = false;
+            net::post(ioc, [&]{ sig.emit(net::cancellation_type::terminal); });
+            async_read(ts, b, m, net::bind_cancellation_slot(sig.slot(),
+                [&](error_code ec, std::size_t)
+                {
+                    invoked = true;
+                    BEAST_EXPECTS(ec == expected, ec.message());
+                }));
+            ioc.run();
+            BEAST_EXPECT(invoked);
+        };
+
+        // read_some_op: the parser needs more after the read_some
+        check("GET / HTTP/1.1\r\n", net::error::operation_aborted);
+
+        // read_op: the header is done but the body is not
+        check(
+            "POST / HTTP/1.1\r\n"
+            "Content-Length: 5\r\n"
+            "\r\n", net::error::operation_aborted);
+
+        // the read_some completes the message
+        check(
+            "GET / HTTP/1.1\r\n"
+            "\r\n", {});
+    }
+
+    void
+    testBufferOverflowNotInline()
+    {
+        net::io_context ioc;
+        test::stream ts(ioc);
+        // an incomplete start line which fills the buffer
+        flat_static_buffer<16> b;
+        b.commit(net::buffer_copy(
+            b.prepare(16), net::buffer("GET /aaaaaaaaaaa", 16)));
+        request_parser<string_body> p;
+        bool initiating = true;
+        bool invoked = false;
+        async_read_some(ts, b, p,
+            [&](error_code ec, std::size_t)
+            {
+                invoked = true;
+                BEAST_EXPECT(! initiating);
+                BEAST_EXPECTS(ec == error::buffer_overflow, ec.message());
+            });
+        initiating = false;
+        ioc.run();
+        BEAST_EXPECT(invoked);
+    }
+
     void
     run() override
     {
@@ -823,6 +888,8 @@ public:
             {
                 testCancellation(yield);
             });
+        testCancellationBetweenReads();
+        testBufferOverflowNotInline();
     }
 
 

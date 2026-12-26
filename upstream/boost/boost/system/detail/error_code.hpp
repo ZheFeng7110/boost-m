@@ -22,6 +22,7 @@
 #include <boost/system/detail/snprintf.hpp>
 #include <boost/system/detail/config.hpp>
 #include <boost/system/detail/std_category.hpp>
+#include <boost/system/detail/to_string_formatter.hpp>
 #include <boost/assert/source_location.hpp>
 #include <boost/cstdint.hpp>
 #include <boost/config.hpp>
@@ -53,11 +54,6 @@ namespace system
 
 bool operator==( const error_code & code, const error_condition & condition ) noexcept;
 std::size_t hash_value( error_code const & ec );
-
-// boost-module (M5 B'): 原为 error_code::location() 函数内 static — gcc 模块管线在消费者
-// TU 以强符号发射函数内 static (非 COMDAT), 与库 TU 多重定义; 改命名空间作用域
-// BOOST_INLINE_CONSTEXPR (COMDAT, 跨 MSVC/GCC/Clang 模块均可链接)。
-BOOST_INLINE_CONSTEXPR source_location default_location = source_location();
 
 class error_code
 {
@@ -319,7 +315,8 @@ public:
 
     source_location const & location() const noexcept
     {
-        return lc_flags_ >= 4? *reinterpret_cast<source_location const*>( lc_flags_ &~ static_cast<boost::uintptr_t>( 1 ) ): default_location;
+        BOOST_STATIC_CONSTEXPR source_location loc;
+        return lc_flags_ >= 4? *reinterpret_cast<source_location const*>( lc_flags_ &~ static_cast<boost::uintptr_t>( 1 ) ): loc;
     }
 
     // relationals:
@@ -655,6 +652,16 @@ inline std::size_t hash_value( error_code const & ec )
 } // namespace system
 
 } // namespace boost
+
+// std::format support
+
+#if !defined(BOOST_NO_CXX20_HDR_FORMAT)
+
+template<> class std::formatter<boost::system::error_code, char>: public boost::system::detail::to_string_formatter<boost::system::error_code>
+{
+};
+
+#endif
 
 #if defined(BOOST_GCC) && BOOST_GCC >= 40600 && BOOST_GCC < 70000
 # pragma GCC diagnostic pop

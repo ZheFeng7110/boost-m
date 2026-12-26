@@ -118,17 +118,13 @@ struct property_traits;
 
 using user_property_value_t = std::vector<std::pair<std::string, std::string>>;
 
-// boost-module vendor patch: a namespace-scope constexpr object is
-// const-qualified => internal linkage, so boost::mqtt5::prop::<name> could
-// not be re-exported by a module. The inline below keeps the spelling and
-// gives external linkage + cross-TU dedup.
 #define DEF_PROPERTY_TRAIT(Pname, Ptype) \
 template <> \
 struct property_traits<Pname##_t> { \
     static constexpr std::string_view name = #Pname; \
     using type = Ptype; \
 }; \
-inline constexpr std::integral_constant<property_type, Pname##_t> Pname {};
+constexpr std::integral_constant<property_type, Pname##_t> Pname {};
 
 DEF_PROPERTY_TRAIT(payload_format_indicator, std::optional<uint8_t>);
 DEF_PROPERTY_TRAIT(message_expiry_interval, std::optional<uint32_t>);
@@ -243,12 +239,34 @@ public:
 /// \cond internal
     template <typename Func>
     using is_visitor = std::conjunction<
-        std::is_invocable_r<bool, Func, decltype(Ps), value_type_t<Ps>&>...
+        std::is_invocable_r<
+            bool, Func,
+            const std::integral_constant<property_type, Ps>&, value_type_t<Ps>&
+        >...
+    >;
+
+    template <typename Func>
+    using is_const_visitor = std::conjunction<
+        std::is_invocable_r<
+            bool, Func, const std::integral_constant<property_type, Ps>&,
+            const value_type_t<Ps>&
+        >...
     >;
 
     template <typename Func>
     using is_nothrow_visitor = std::conjunction<
-        std::is_nothrow_invocable<Func, decltype(Ps), value_type_t<Ps>&>...
+        std::is_nothrow_invocable_r<
+            bool, Func, const std::integral_constant<property_type, Ps>&,
+            value_type_t<Ps>&
+        >...
+    >;
+
+    template <typename Func>
+    using is_nothrow_const_visitor = std::conjunction<
+        std::is_nothrow_invocable_r<
+            bool, Func, const std::integral_constant<property_type, Ps>&,
+            const value_type_t<Ps>&
+        >...
     >;
 /// \endcond
 
@@ -266,10 +284,10 @@ public:
     */
     template <
         typename Func,
-        std::enable_if_t<is_visitor<Func>::value, bool> = true
+        std::enable_if_t<is_const_visitor<Func>::value, bool> = true
     >
     constexpr bool visit(Func&& func)
-    const noexcept (is_nothrow_visitor<Func>::value) {
+    const noexcept (is_nothrow_const_visitor<Func>::value) {
         return std::apply(
             [&func](const auto&... props) {
                 auto pc = [&func](const auto& px) {

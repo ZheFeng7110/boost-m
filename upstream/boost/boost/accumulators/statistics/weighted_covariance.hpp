@@ -128,7 +128,7 @@ namespace tag
 //
 namespace extract
 {
-    inline extractor<tag::abstract_covariance> const weighted_covariance = {};
+    extractor<tag::abstract_covariance> const weighted_covariance = {};
 
     BOOST_ACCUMULATORS_IGNORE_GLOBAL(weighted_covariance)
 }

@@ -345,35 +345,49 @@ void test_common_unordered_and_associative_container(Container & c, Data & d, bo
    //
    //suggested_upper_bucket_count
    //
-   //Maximum fallbacks to the highest possible value
    typename Container::size_type sz = Container::suggested_upper_bucket_count(size_type(-1));
+   BOOST_TEST( Container::suggested_lower_bucket_count(sz) == sz );
+   BOOST_TEST( Container::suggested_upper_bucket_count(size_type(sz + 1u)) == sz );
    //If size_type is big enough the upper bound is returned
    BOOST_IF_CONSTEXPR(sizeof(size_type) < sizeof(std::size_t)){
       sz = Container::suggested_upper_bucket_count(size_type(-1)/2);
-      BOOST_TEST( sz > size_type(-1)/2 );
+      BOOST_TEST( sz >= size_type(-1)/2 );
+      BOOST_TEST( Container::suggested_lower_bucket_count(sz) == sz );
    }
    sz = Container::suggested_upper_bucket_count(size_type(-1)/4);
-   BOOST_TEST( sz > size_type(-1)/4 );
+   BOOST_TEST( sz >= size_type(-1)/4 );
+   BOOST_TEST( Container::suggested_lower_bucket_count(sz) == sz );
    sz = Container::suggested_upper_bucket_count(size_type(-1) / 8);
-   BOOST_TEST(sz > size_type(-1) / 8);
-   sz = Container::suggested_upper_bucket_count(0);
-   BOOST_TEST( sz > 0 );
+   BOOST_TEST( sz >= size_type(-1) / 8 );
+   BOOST_TEST( Container::suggested_lower_bucket_count(sz) == sz );
+   //A supported value is returned unchanged, otherwise the next one is returned
+   BOOST_TEST( Container::suggested_upper_bucket_count(0) == 3u );
+   BOOST_TEST( Container::suggested_upper_bucket_count(3) == 3u );
+   BOOST_TEST( Container::suggested_upper_bucket_count(8) == 11u );
+   BOOST_TEST( Container::suggested_upper_bucket_count(11) == 11u );
+   BOOST_TEST( Container::suggested_upper_bucket_count(12) == 17u );
    //
    //suggested_lower_bucket_count
    //
-   //If size_type is big enough the lower bound is returned
-   BOOST_IF_CONSTEXPR(sizeof(size_type) < sizeof(std::size_t)) {
-      sz = Container::suggested_lower_bucket_count(size_type(-1) / 2);
-      BOOST_TEST(sz >= size_type(-1) / 2);
-   }
-   //In the rest of cases the lower bound is returned
+   sz = Container::suggested_lower_bucket_count(size_type(-1));
+   BOOST_TEST( Container::suggested_upper_bucket_count(sz) == sz );
+   sz = Container::suggested_lower_bucket_count(size_type(-1) / 2);
+   BOOST_TEST( sz <= size_type(-1) / 2 );
+   BOOST_TEST( Container::suggested_upper_bucket_count(sz) == sz );
    sz = Container::suggested_lower_bucket_count(size_type(-1)/4);
-   BOOST_TEST( sz >= size_type(-1)/4 );
+   BOOST_TEST( sz <= size_type(-1)/4 );
+   BOOST_TEST( Container::suggested_upper_bucket_count(sz) == sz );
    sz = Container::suggested_lower_bucket_count(size_type(-1) / 8);
-   BOOST_TEST(sz >= size_type(-1) / 8);
+   BOOST_TEST( sz <= size_type(-1) / 8 );
+   BOOST_TEST( Container::suggested_upper_bucket_count(sz) == sz );
+   //A supported value is returned unchanged, otherwise the previous one is returned
+   BOOST_TEST( Container::suggested_lower_bucket_count(3) == 3u );
+   BOOST_TEST( Container::suggested_lower_bucket_count(8) == 7u );
+   BOOST_TEST( Container::suggested_lower_bucket_count(11) == 11u );
+   BOOST_TEST( Container::suggested_lower_bucket_count(12) == 11u );
    //Minimum fallbacks to the lowest possible value
-   sz = Container::suggested_upper_bucket_count(0);
-   BOOST_TEST( sz > 0 );
+   BOOST_TEST( Container::suggested_lower_bucket_count(0) == 3u );
+   BOOST_TEST( Container::suggested_lower_bucket_count(2) == 3u );
 }
 
 template< class Container, class Data >
@@ -654,6 +668,16 @@ void test_associative_container_invariants(Container & c, Data & d)
       std::pair<const_iterator, const_iterator> er = c.equal_range(key_of_value()(*di));
       BOOST_TEST( cil == er.first );
       BOOST_TEST( ciu == er.second );
+      const_iterator const ci_comp  = c.find(key_of_value()(*di), c.key_comp());
+      const_iterator const cil_comp = c.lower_bound(key_of_value()(*di), c.key_comp());
+      const_iterator const ciu_comp = c.upper_bound(key_of_value()(*di), c.key_comp());
+      std::pair<const_iterator, const_iterator> const er_comp = c.equal_range(key_of_value()(*di), c.key_comp());
+      BOOST_TEST( ci_comp == ci );
+      BOOST_TEST( cil_comp == cil );
+      BOOST_TEST( ciu_comp == ciu );
+      BOOST_TEST( er_comp.first == er.first );
+      BOOST_TEST( er_comp.second == er.second );
+      BOOST_TEST( c.count(key_of_value()(*di), c.key_comp()) == c.count(key_of_value()(*di)) );
       if(ciu != c.end()){
          BOOST_TEST( c.value_comp()(*cil, *ciu) );
          BOOST_TEST( c.key_comp()(key_of_value()(*cil), key_of_value()(*ciu)) );
@@ -696,6 +720,15 @@ void test_unordered_associative_container_invariants(Container & c, Data & d)
       size_type nb = c.bucket(key_of_value()(*i));
       size_type bucket_elem = (size_type) boost::intrusive::iterator_distance(c.begin(nb), c.end(nb));
       BOOST_TEST( bucket_elem ==  c.bucket_size(nb) );
+      BOOST_TEST( size_type(c.end(nb) - c.begin(nb)) == bucket_elem );
+      {
+         typedef typename boost::intrusive::detail::remove_const<Container>::type ncontainer_t;
+         typename Container::local_iterator lit;
+         lit = const_cast<ncontainer_t &>(c).begin(nb);
+         typename Container::const_local_iterator clit = lit;
+         BOOST_TEST( clit == c.cbegin(nb) );
+         BOOST_TEST( &*clit == &*lit );
+      }
       BOOST_TEST( &*c.local_iterator_to(*c.find(key_of_value()(*di))) == &*i );
       BOOST_TEST( &*c.local_iterator_to(*const_cast<const Container &>(c).find(key_of_value()(*di))) == &*i );
       BOOST_TEST( &*Container::s_local_iterator_to(*c.find(key_of_value()(*di))) == &*i );

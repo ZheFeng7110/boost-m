@@ -1,5 +1,6 @@
 //
 // Copyright (c) 2022 Vinnie Falco (vinnie.falco@gmail.com)
+// Copyright (c) 2022 Alan de Freitas (alandefreitas@gmail.com)
 //
 // Distributed under the Boost Software License, Version 1.0. (See accompanying
 // file LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
@@ -104,6 +105,30 @@ struct url_base_test
         remove("x::::", "%3A%3A%3A");
 
 
+        {
+            // remove_scheme() keeps a "./" prefix
+            // that already protects the colon in
+            // the next segment
+            auto check = [](
+                core::string_view s,
+                core::string_view after)
+            {
+                url u(s);
+                u.remove_scheme();
+                url_view v(after);
+                BOOST_TEST_EQ(u.buffer(), after);
+                BOOST_TEST_EQ(u.path(), v.path());
+                BOOST_TEST_EQ(u.path().size(), v.path().size());
+                BOOST_TEST_EQ(
+                    u.encoded_segments().size(),
+                    v.encoded_segments().size());
+            };
+
+            check("sc:./a:b", "./a:b");
+            check("sc:./a:b/c", "./a:b/c");
+            check("sc:./a:b?q#f", "./a:b?q#f");
+        }
+
         remove("x://a.b/1/2",      "//a.b/1/2");
         remove("x://a:b@c.d/1/?#", "//a:b@c.d/1/?#");
 
@@ -132,6 +157,31 @@ struct url_base_test
             "//a:b@c.d/1/?#",  "ws://a:b@c.d/1/?#");
 
         setid(scheme::none, "a:/", "/");
+
+        {
+            // set_scheme() removes a "./" prefix
+            // the path no longer needs, and the
+            // decoded path size must not count it
+            auto check = [](
+                core::string_view s,
+                core::string_view scheme,
+                core::string_view after)
+            {
+                url u(s);
+                u.set_scheme(scheme);
+                url_view v(after);
+                BOOST_TEST_EQ(u.buffer(), after);
+                BOOST_TEST_EQ(u.path(), v.path());
+                BOOST_TEST_EQ(u.path().size(), v.path().size());
+                BOOST_TEST_EQ(
+                    u.encoded_segments().size(),
+                    v.encoded_segments().size());
+            };
+
+            check("./a:", "http", "http:a:");
+            check("./a:b", "y", "y:a:b");
+            check("./a:b/%00", "y", "y:a:b/%00");
+        }
 
         BOOST_TEST_THROWS(
             url().set_scheme(""),
@@ -196,6 +246,91 @@ struct url_base_test
         BOOST_TEST_THROWS(
             url().set_encoded_authority("%2"),
             system::system_error);
+
+        {
+            // issue #1004
+            // remove_authority clears decoded sizes
+            url u("http://us%65r:p%61ss@[fe80::1%25eth0]:8080/path");
+            BOOST_TEST_EQ(u.encoded_authority().decode(),
+                "user:pass@[fe80::1%eth0]:8080");
+            BOOST_TEST_EQ(u.encoded_authority().decoded_size(), 29);
+            u.remove_authority();
+            BOOST_TEST_EQ(u.buffer(), "http:/path");
+            BOOST_TEST_EQ(u.encoded_authority().decoded_size(), 0);
+            BOOST_TEST_EQ(u.encoded_authority().decode(), "");
+            BOOST_TEST_EQ(u.host(), "");
+            BOOST_TEST_EQ(u.host_address(), "");
+            BOOST_TEST_EQ(u.user(), "");
+            BOOST_TEST_EQ(u.password(), "");
+        }
+
+        {
+            // issue #1008
+            // adding an authority to a relative path
+            // inserts a "/" that the decoded path
+            // size must count
+            auto check = [](
+                core::string_view s,
+                core::string_view after,
+                void(*f)(url&))
+            {
+                url u(s);
+                f(u);
+                url_view v(after);
+                BOOST_TEST_EQ(u.buffer(), after);
+                BOOST_TEST_EQ(u.path(), v.path());
+                BOOST_TEST_EQ(u.path().size(), v.path().size());
+                BOOST_TEST_EQ(
+                    u.encoded_segments().size(),
+                    v.encoded_segments().size());
+            };
+
+            check("sc:%00", "sc:///%00", [](url& u) {
+                u.set_encoded_authority(""); });
+            check("sc:%00", "sc://h/%00", [](url& u) {
+                u.set_encoded_authority("h"); });
+            check("a/b", "//h/a/b", [](url& u) {
+                u.set_encoded_authority("h"); });
+            check("sc:%00", "sc://u@/%00", [](url& u) {
+                u.set_encoded_user("u"); });
+            check("sc:%00", "sc://:p@/%00", [](url& u) {
+                u.set_encoded_password("p"); });
+            check("sc:%00", "sc://u:p@/%00", [](url& u) {
+                u.set_encoded_userinfo("u:p"); });
+
+            // resolve() adds the authority first
+            url dest;
+            resolve(
+                url_view("sc:%00#"),
+                url_view("///"),
+                dest);
+            BOOST_TEST_EQ(dest.buffer(), "sc:///");
+        }
+
+        {
+            // remove_authority() keeps a "//" path
+            // from becoming an authority by adding
+            // "/." in front of it, and the decoded
+            // path size must count it
+            auto check = [](
+                core::string_view s,
+                core::string_view after)
+            {
+                url u(s);
+                u.remove_authority();
+                url_view v(after);
+                BOOST_TEST_EQ(u.buffer(), after);
+                BOOST_TEST_EQ(u.path(), v.path());
+                BOOST_TEST_EQ(u.path().size(), v.path().size());
+                BOOST_TEST_EQ(
+                    u.encoded_segments().size(),
+                    v.encoded_segments().size());
+            };
+
+            check("//h//x", "/.//x");
+            check("http://h//x", "http:/.//x");
+            check("http://h//%00", "http:/.//%00");
+        }
 
         remove("", "");
         remove("/", "/");

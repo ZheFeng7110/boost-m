@@ -9,15 +9,19 @@
 //////////////////////////////////////////////////////////////////////////////
 #include <cstddef>
 #include <boost/container/allocator_traits.hpp>
+#include <boost/container/new_allocator.hpp>
+#include <boost/container/vector.hpp>
 #include <boost/container/detail/type_traits.hpp>
 #include <boost/container/detail/function_detector.hpp>
 #include <boost/container/detail/pair.hpp>
 #include <boost/move/utility_core.hpp>
 #include <memory>
+#include <new>
 #if defined(BOOST_NO_CXX11_VARIADIC_TEMPLATES)
 #include <boost/move/detail/fwd_macros.hpp>
 #endif
-#include <boost/core/lightweight_test.hpp>
+#include "dummy_test_allocator.hpp"
+#include "lightweight_test.hpp"
 
 template<class T>
 class SimpleAllocator
@@ -254,10 +258,281 @@ void test_void_allocator()
    boost::container::allocator_traits<ComplexAllocator<void> > comtraits; (void)comtraits;
 }
 
+void test_real_allocator_void_value_type()
+{
+   using namespace boost::container;
+   using namespace boost::container::dtl;
+
+   BOOST_CONTAINER_STATIC_ASSERT((is_same<real_allocator<int, void>::type, new_allocator<int> >::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_same<real_allocator<int, SimpleAllocator<int> >::type, SimpleAllocator<int> >::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_same<real_allocator<int, SimpleAllocator<void> >::type, SimpleAllocator<int> >::value));
+   BOOST_CONTAINER_STATIC_ASSERT((is_same<real_allocator<int, ComplexAllocator<void> >::type, ComplexAllocator<int> >::value));
+
+   typedef vector<int, test::simple_allocator<void> > vector_t;
+   BOOST_CONTAINER_STATIC_ASSERT((is_same<vector_t::allocator_type, test::simple_allocator<int> >::value));
+
+   test::simple_allocator<void> a;
+   vector_t v(a);
+   v.push_back(1);
+   v.push_back(2);
+   BOOST_TEST(v.size() == 2u);
+   BOOST_TEST(v[0] == 1);
+   BOOST_TEST(v[1] == 2);
+}
+
+//An allocator with a noexcept destroy member that does not run the destructor
+template<class T>
+class NothrowDestroyAllocator
+   : public SimpleAllocator<T>
+{
+   public:
+   bool destroy_called_;
+
+   NothrowDestroyAllocator()
+      : destroy_called_(false)
+   {}
+
+   template <class U>
+   NothrowDestroyAllocator(NothrowDestroyAllocator<U>)
+      : destroy_called_(false)
+   {}
+
+   template<class U>
+   void destroy(U*) BOOST_NOEXCEPT_OR_NOTHROW
+   {  destroy_called_ = true;  }
+};
+
+//allocator_traits::destroy calls a.destroy(p) if the allocator has that member and
+//p->~T() otherwise. It is noexcept only if the expression that runs is.
+void test_destroy_dispatch()
+{
+   typedef boost::container::allocator_traits< SimpleAllocator<int> >          no_member_traits;
+   typedef boost::container::allocator_traits< ComplexAllocator<int> >         member_traits;
+   typedef boost::container::allocator_traits< NothrowDestroyAllocator<int> >  nothrow_member_traits;
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+   using boost::move_detail::declval;
+   BOOST_CONTAINER_STATIC_ASSERT((  noexcept(no_member_traits::destroy(declval<SimpleAllocator<int>&>(), declval<int*>())) ));
+   BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(member_traits::destroy(declval<ComplexAllocator<int>&>(), declval<int*>())) ));
+   BOOST_CONTAINER_STATIC_ASSERT((  noexcept(nothrow_member_traits::destroy(declval<NothrowDestroyAllocator<int>&>(), declval<int*>())) ));
+   #endif
+   int i = 0;
+   SimpleAllocator<int> a;
+   no_member_traits::destroy(a, &i);
+   NothrowDestroyAllocator<int> na;
+   nothrow_member_traits::destroy(na, &i);
+   BOOST_TEST(na.destroy_called_);
+   (void)sizeof(member_traits);
+}
+
+#ifndef BOOST_NO_EXCEPTIONS
+
+//The destructor throws if throw_on_destroy is set
+struct throwing_dtor
+{
+   static bool throw_on_destroy;
+
+   //Not a throw expression in the destructor: GCC warns about it in C++03 (-Wc++11-compat)
+   static void do_throw()
+   {  throw int(1);  }
+
+   ~throwing_dtor() BOOST_NOEXCEPT_IF(false)
+   {  if(throw_on_destroy) do_throw();  }
+};
+
+bool throwing_dtor::throw_on_destroy = false;
+
+//Without a destroy member, the exception of the destructor reaches the caller.
+//With a noexcept destroy member, the destructor is not called by allocator_traits.
+void test_destroy_throwing_destructor()
+{
+   typedef boost::container::allocator_traits< SimpleAllocator<throwing_dtor> >          no_member_traits;
+   typedef boost::container::allocator_traits< NothrowDestroyAllocator<throwing_dtor> >  nothrow_member_traits;
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+   using boost::move_detail::declval;
+   BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(no_member_traits::destroy(declval<SimpleAllocator<throwing_dtor>&>(), declval<throwing_dtor*>())) ));
+   BOOST_CONTAINER_STATIC_ASSERT((  noexcept(nothrow_member_traits::destroy(declval<NothrowDestroyAllocator<throwing_dtor>&>(), declval<throwing_dtor*>())) ));
+   #endif
+
+   union storage_t {  char c[sizeof(throwing_dtor)]; double d;  } storage;
+   throwing_dtor *const p = ::new(static_cast<void*>(&storage)) throwing_dtor;
+   throwing_dtor::throw_on_destroy = true;
+   NothrowDestroyAllocator<throwing_dtor> na;
+   nothrow_member_traits::destroy(na, p);
+   BOOST_TEST(na.destroy_called_);
+   bool thrown = false;
+   SimpleAllocator<throwing_dtor> a;
+   BOOST_CONTAINER_TRY{
+      no_member_traits::destroy(a, p);
+   }
+   BOOST_CONTAINER_CATCH(int){
+      thrown = true;
+   }
+   BOOST_CONTAINER_CATCH_END
+   throwing_dtor::throw_on_destroy = false;
+   BOOST_TEST(thrown);
+}
+
+#else
+
+void test_destroy_throwing_destructor()
+{}
+
+#endif   //BOOST_NO_EXCEPTIONS
+
+//max_size and select_on_container_copy_construction are inherited from a
+//base class, and max_size does not return size_type
+template<class Derived>
+struct inherited_members_base
+{
+   unsigned max_size() const
+   {  return 77u;  }
+
+   Derived select_on_container_copy_construction() const
+   {  return Derived(-1);  }
+};
+
+template<class T>
+class InheritedMembersAllocator
+   : public inherited_members_base< InheritedMembersAllocator<T> >
+{
+   public:
+   typedef T value_type;
+
+   explicit InheritedMembersAllocator(int id_) : id(id_) {}
+
+   T* allocate(std::size_t n)
+   {  return static_cast<T*>(::operator new(n*sizeof(T)));  }
+
+   void deallocate(T* p, std::size_t)
+   {  ::operator delete(p);  }
+
+   int id;
+};
+
+void test_inherited_members()
+{
+   typedef boost::container::allocator_traits< InheritedMembersAllocator<int> > traits;
+   const InheritedMembersAllocator<int> a(5);
+   BOOST_TEST_EQ(traits::max_size(a), 77u);
+   BOOST_TEST_EQ(traits::select_on_container_copy_construction(a).id, -1);
+}
+
+//An allocator with an unconstrained construct that does not know default_init_t
+template<class T>
+class UnconstrainedConstructAllocator
+{
+   public:
+   typedef T value_type;
+
+   UnconstrainedConstructAllocator() {}
+
+   template<class U>
+   UnconstrainedConstructAllocator(const UnconstrainedConstructAllocator<U> &) {}
+
+   T* allocate(std::size_t n)
+   {  return static_cast<T*>(::operator new(n*sizeof(T)));  }
+
+   void deallocate(T* p, std::size_t)
+   {  ::operator delete(p);  }
+
+   template<class U>
+   void construct(U *p)
+   {  ::new((void*)p) U();  ++construct_calls;  }
+
+   template<class U, class A0>
+   void construct(U *p, const A0 &a0)
+   {  ::new((void*)p) U(a0);  ++construct_calls;  }
+
+   static unsigned construct_calls;
+};
+
+template<class T>
+unsigned UnconstrainedConstructAllocator<T>::construct_calls = 0u;
+
+template<class T, class U>
+bool operator==(const UnconstrainedConstructAllocator<T> &, const UnconstrainedConstructAllocator<U> &)
+{  return true;  }
+
+template<class T, class U>
+bool operator!=(const UnconstrainedConstructAllocator<T> &, const UnconstrainedConstructAllocator<U> &)
+{  return false;  }
+
+//Can be built from any argument, as std::any
+struct constructible_from_any
+{
+   constructible_from_any() : from_arg(false) {}
+
+   template<class X>
+   explicit constructible_from_any(const X &) : from_arg(true) {}
+
+   bool from_arg;
+};
+
+//default_init_t is not passed to an allocator construct that does not know it
+void test_default_init_unconstrained_construct()
+{
+   using namespace boost::container;
+   {
+      typedef UnconstrainedConstructAllocator<int> alloc_t;
+      typedef allocator_traits<alloc_t> traits;
+      alloc_t a;
+      int i;
+      traits::construct(a, &i, default_init);
+      vector<int, alloc_t> v(10u, default_init);
+      BOOST_TEST_EQ(v.size(), 10u);
+   }
+   {
+      typedef UnconstrainedConstructAllocator<constructible_from_any> alloc_t;
+      typedef allocator_traits<alloc_t> traits;
+      alloc_t a;
+      boost::move_detail::aligned_storage<sizeof(constructible_from_any)>::type storage;
+      constructible_from_any *const p = reinterpret_cast<constructible_from_any*>(&storage);
+      alloc_t::construct_calls = 0u;
+      traits::construct(a, p, default_init);
+      BOOST_TEST(!p->from_arg);
+      //A non-trivial type is built by the allocator
+      BOOST_TEST_EQ(alloc_t::construct_calls, 1u);
+      vector<constructible_from_any, alloc_t> v(3u, default_init);
+      BOOST_TEST_EQ(v.size(), 3u);
+      BOOST_TEST(!v[0].from_arg && !v[1].from_arg && !v[2].from_arg);
+   }
+}
+
+struct pointee_class {};
+
+//destroy must compile and be noexcept when the value type is a pointer (a pseudo-destructor call),
+//as in the index of stable_vector, a vector of node pointers.
+void test_destroy_pointer_value_type()
+{
+   typedef pointee_class* ptr_t;
+   typedef boost::container::allocator_traits< SimpleAllocator<ptr_t> >          no_member_traits;
+   typedef boost::container::allocator_traits< NothrowDestroyAllocator<ptr_t> >  nothrow_member_traits;
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+   using boost::move_detail::declval;
+   BOOST_CONTAINER_STATIC_ASSERT(( noexcept(no_member_traits::destroy(declval<SimpleAllocator<ptr_t>&>(), declval<ptr_t*>())) ));
+   BOOST_CONTAINER_STATIC_ASSERT(( noexcept(nothrow_member_traits::destroy(declval<NothrowDestroyAllocator<ptr_t>&>(), declval<ptr_t*>())) ));
+   #endif
+   pointee_class obj;
+   ptr_t p = &obj;
+   SimpleAllocator<ptr_t> a;
+   no_member_traits::destroy(a, &p);
+   NothrowDestroyAllocator<ptr_t> na;
+   nothrow_member_traits::destroy(na, &p);
+   BOOST_TEST(na.destroy_called_);
+   {
+      boost::container::vector<ptr_t> v(3u, p);
+      v.erase(v.begin());
+      v.pop_back();
+      BOOST_TEST_EQ(v.size(), 1u);
+      BOOST_TEST(v[0] == p);
+   }
+}
+
 int main()
 {
    using namespace boost::container::dtl;
    test_void_allocator();
+   test_real_allocator_void_value_type();
 
    //SimpleAllocator
    BOOST_CONTAINER_STATIC_ASSERT(( is_same<boost::container::allocator_traits
@@ -491,6 +766,12 @@ int main()
       }
 
    }
+
+   test_destroy_dispatch();
+   test_destroy_throwing_destructor();
+   test_inherited_members();
+   test_default_init_unconstrained_construct();
+   test_destroy_pointer_value_type();
 
    return ::boost::report_errors();
 }

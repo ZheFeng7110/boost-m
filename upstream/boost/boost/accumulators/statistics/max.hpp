@@ -80,7 +80,7 @@ namespace tag
 //
 namespace extract
 {
-    inline extractor<tag::max> const max = {};
+    extractor<tag::max> const max = {};
 
     BOOST_ACCUMULATORS_IGNORE_GLOBAL(max)
 }

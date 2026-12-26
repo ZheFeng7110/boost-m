@@ -10,7 +10,8 @@
 #include <boost/container/deque.hpp>
 #include <boost/container/new_allocator.hpp>
 #include <boost/container/allocator.hpp>
-#include <boost/core/lightweight_test.hpp>
+#include "lightweight_test.hpp"
+#include "container_common_tests.hpp"
 
 using namespace boost::container;
 
@@ -19,6 +20,7 @@ using namespace boost::container;
 template<class Unsigned, class VectorType>
 void test_stored_size_type_impl()
 {
+   BOOST_TEST(VectorType().max_size() == typename VectorType::size_type(Unsigned(-1)));
    #ifndef BOOST_NO_EXCEPTIONS
    VectorType v;
    typedef typename VectorType::size_type    size_type;
@@ -52,6 +54,22 @@ void test_stored_size_type()
       BOOST_CONTAINER_STATIC_ASSERT(sizeof(deque_t) < sizeof(default_deque_t));
       test_stored_size_type_impl<Unsigned, deque_t>();
    }
+   //Test growth up to max_size()
+   {
+      typedef deque<int, void, typename deque_options< stored_size<Unsigned> >::type> deque_t;
+      test::test_stored_size_reach_back<deque_t>(deque_t::get_block_size());
+      test::test_stored_size_reach_front<deque_t>(deque_t::get_block_size());
+   }
+   {
+      typedef deque<int, void, typename deque_options< stored_size<Unsigned>, reservable<true> >::type> deque_t;
+      test::test_stored_size_reach_back<deque_t>(deque_t::get_block_size());
+      test::test_stored_size_reach_front<deque_t>(deque_t::get_block_size());
+   }
+   {
+      typedef deque<int, void, typename deque_options< stored_size<Unsigned>, block_size<10u> >::type> deque_t;
+      test::test_stored_size_reach_back<deque_t>(deque_t::get_block_size());
+      test::test_stored_size_reach_front<deque_t>(deque_t::get_block_size());
+   }
 }
 
 void test_block_bytes()
@@ -74,6 +92,30 @@ void test_block_elements()
    #endif
    typedef deque<unsigned char, void, options_t> deque_t;
    BOOST_TEST(deque_t::get_block_size() == 64U);
+}
+
+//A block holds at least 2 elements: a smaller block_size or block_bytes is increased
+template<class Options>
+void test_min_block_size_impl()
+{
+   typedef deque<int, void, Options> deque_t;
+   BOOST_TEST(deque_t::get_block_size() == 2u);
+   deque_t d;
+   for (int i = 0; i != 100; ++i) {
+      d.push_back(i);
+      d.push_front(-i);
+   }
+   BOOST_TEST(d.size() == 200u);
+   d.erase(d.begin() + 50, d.begin() + 150);
+   BOOST_TEST(d.size() == 100u);
+   BOOST_TEST(d.front() == -99 && d.back() == 99);
+}
+
+void test_min_block_size()
+{
+   test_min_block_size_impl< deque_options< block_size<1u> >::type >();
+   test_min_block_size_impl< deque_options< block_bytes<1u> >::type >();
+   test_min_block_size_impl< deque_options< block_size<1u>, reservable<true> >::type >();
 }
 
 void test_reservable()
@@ -102,6 +144,7 @@ int main()
 {
    test_block_bytes();
    test_block_elements();
+   test_min_block_size();
    test_stored_size_type<unsigned char>();
    test_stored_size_type<unsigned short>();
    test_reservable();

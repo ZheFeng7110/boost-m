@@ -7,10 +7,10 @@ wrapper TUs and headers in `port/`, adaptations in `patches/`.
 | Field | Value |
 | --- | --- |
 | Upstream project | Boost |
-| Upstream version | 1.92.0 (BOOST_VERSION 109200) |
-| Source URL | https://archives.boost.io/release/1.92.0/source/boost_1_92_0.tar.gz |
-| Archive | `boost_1_92_0.tar.gz` |
-| Archive SHA-256 | `c4a3b310ddd2472416e091067166b0713be97c63f38c212c484ada022fd296ce` |
+| Upstream version | 1.93.0 (BOOST_VERSION 109300) |
+| Source URL | https://archives.boost.io/release/1.93.0/source/boost_1_93_0.tar.gz |
+| Archive | `boost_1_93_0.tar.gz` |
+| Archive SHA-256 | `63439228b95bae035ca1c61c3e30fce9d85ffd1adb3ccb759ef99f017b9aa9c2` |
 | Imported by | `tools/import_boost.py` |
 
 The upstream `README.md` and `LICENSE_1_0.txt` are kept byte-for-byte from the

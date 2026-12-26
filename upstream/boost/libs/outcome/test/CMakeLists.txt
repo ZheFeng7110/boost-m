@@ -41,12 +41,15 @@ boost_test(TYPE run SOURCES "tests/issue0095.cpp")
 boost_test(TYPE run SOURCES "tests/issue0115.cpp")
 boost_test(TYPE run SOURCES "tests/issue0116.cpp")
 boost_test(TYPE run SOURCES "tests/issue0140.cpp")
-#boost_test(TYPE run SOURCES "tests/issue0182.cpp")  ## not applicable to Boost
+boost_test(TYPE run SOURCES "tests/issue0182.cpp")
 boost_test(TYPE run SOURCES "tests/issue0203.cpp")
 boost_test(TYPE run SOURCES "tests/issue0210.cpp")
 boost_test(TYPE run SOURCES "tests/issue0220.cpp")
 boost_test(TYPE run SOURCES "tests/issue0244.cpp")
 boost_test(TYPE run SOURCES "tests/issue0247.cpp")
+boost_test(TYPE run SOURCES "tests/issue0259.cpp")
+# issue0255 is C++20-only, so it would register zero cases (a false green) in this
+# lane below C++20; the B2 lane runs it at every standard instead.
 boost_test(TYPE run SOURCES "tests/noexcept-propagation.cpp")
 boost_test(TYPE run SOURCES "tests/propagate.cpp")
 boost_test(TYPE run SOURCES "tests/serialisation.cpp")
@@ -56,3 +59,16 @@ boost_test(TYPE run SOURCES "tests/udts.cpp")
 boost_test(TYPE run SOURCES "tests/value-or-error.cpp")
 
 boost_test(TYPE run SOURCES "expected-pass.cpp")
+
+# CTest has no notion of "skipped" other than SKIP_RETURN_CODE, and our gated
+# tests print a marker and exit 77 rather than registering a case that asserts
+# nothing (see tests/skip_test.hpp). The TESTS directory property only exists
+# from CMake 3.12 while Boost.CI tests a 3.10 floor, so name the tests that can
+# skip and guard each one instead: BoostTest.cmake registers them as
+# run-<project>-<stem>, and `if(TEST ...)` is CMake 3.3 and later. A test renamed
+# or not registered is a silent no-op rather than a configure error.
+foreach(__outcome_skippable issue0009 issue0059)
+  if(TEST run-boost_outcome-${__outcome_skippable})
+    set_tests_properties(run-boost_outcome-${__outcome_skippable} PROPERTIES SKIP_RETURN_CODE 77)
+  endif()
+endforeach()

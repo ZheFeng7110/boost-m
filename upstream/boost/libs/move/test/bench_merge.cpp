@@ -26,6 +26,7 @@
 
 #include "order_type.hpp"
 #include "random_shuffle.hpp"
+#include "bench_util.hpp"
 
 using boost::move_detail::cpu_timer;
 using boost::move_detail::nanosecond_type;
@@ -41,8 +42,12 @@ void print_stats(const char *str, boost::ulong_long_type element_count)
 #include <boost/move/algo/detail/merge.hpp>
 #include <boost/move/core.hpp>
 
+//split_count == 0 means an even split. Any other value is used as the length of the
+//first range, so that lopsided inputs can be benchmarked: adaptive_merge switches to
+//a rotation-based merge once min(len1,len2) <= 2*ceil_sqrt(len), and that regime is
+//invisible to an even split.
 template<class T, class Compare>
-std::size_t generate_elements(boost::container::vector<T> &elements, std::size_t L, std::size_t NK, Compare comp)
+std::size_t generate_elements(boost::container::vector<T> &elements, std::size_t L, std::size_t NK, Compare comp, std::size_t split_count = 0)
 {
    elements.resize(L);
    boost::movelib::unique_ptr<std::size_t[]> key_reps(new std::size_t[NK ? NK : L]);
@@ -61,7 +66,9 @@ std::size_t generate_elements(boost::container::vector<T> &elements, std::size_t
    for (std::size_t i = 0; i < L; ++i) {
       elements[i].val = key_reps[elements[i].key]++;
    }
-   std::size_t split_count = L / 2;
+   if (!split_count || split_count >= L) {
+      split_count = L / 2;
+   }
    std::stable_sort(elements.data(), elements.data() + split_count, comp);
    std::stable_sort(elements.data() + split_count, elements.data() + L, comp);
    return split_count;
@@ -72,6 +79,14 @@ void adaptive_merge_buffered(T *elements, T *mid, T *last, Compare comp, std::si
 {
    boost::movelib::unique_ptr<char[]> mem(new char[sizeof(T)*BufLen]);
    boost::movelib::adaptive_merge(elements, mid, last, comp, boost::move_detail::force_ptr<T*>(mem.get()), BufLen);
+}
+
+//Same as above but with no stack buffer, to measure what the stack buffer is worth
+template<class T, class Compare>
+void adaptive_merge_buffered_nostack(T *elements, T *mid, T *last, Compare comp, std::size_t BufLen)
+{
+   boost::movelib::unique_ptr<char[]> mem(new char[sizeof(T)*BufLen]);
+   boost::movelib::adaptive_merge<0>(elements, mid, last, comp, boost::move_detail::force_ptr<T*>(mem.get()), BufLen);
 }
 
 template<class T, class Compare>
@@ -85,42 +100,50 @@ enum AlgoType
 {
    StdMerge,
    AdaptMerge,
+   AdaptMergeNoStk,
    SqrtHAdaptMerge,
+   SqrtHAdaptMergeNoStk,
    SqrtAdaptMerge,
+   SqrtAdaptMergeNoStk,
    Sqrt2AdaptMerge,
+   Sqrt2AdaptMergeNoStk,
    QuartAdaptMerge,
+   QuartAdaptMergeNoStk,
    StdInplaceMerge,
-   StdSqrtHAdaptMerge,
-   StdSqrtAdaptMerge,
-   StdSqrt2AdaptMerge,
-   StdQuartAdaptMerge,
+   MergeBuflessON2,
+   MergeAdaptONsqrtN,
+   StdLkSqrtHAdaptMerge,
+   StdLkSqrtAdaptMerge,
+   StdLkSqrt2AdaptMerge,
+   StdLkQuartAdaptMerge,
    MaxMerge
 };
 
-const char *AlgoNames [] = { "StdMerge           "
-                           , "AdaptMerge         "
-                           , "SqrtHAdaptMerge    "
-                           , "SqrtAdaptMerge     "
-                           , "Sqrt2AdaptMerge    "
-                           , "QuartAdaptMerge    "
-                           , "StdInplaceMerge    "
-                           , "StdSqrtHAdaptMerge "
-                           , "StdSqrtAdaptMerge  "
-                           , "StdSqrt2AdaptMerge "
-                           , "StdQuartAdaptMerge "
+const char *AlgoNames [] = { "StdMerge             "
+                           , "AdaptMerge           "
+                           , "AdaptMergeNoStk      "
+                           , "SqrtHAdaptMerge      "
+                           , "SqrtHAdaptMergeNoStk "
+                           , "SqrtAdaptMerge       "
+                           , "SqrtAdaptMergeNoStk  "
+                           , "Sqrt2AdaptMerge      "
+                           , "Sqrt2AdaptMergeNoStk "
+                           , "QuartAdaptMerge      "
+                           , "QuartAdaptMergeNoStk "
+                           , "StdInplaceMerge      "
+                           , "MergeBuflessON2      "
+                           , "MergeAdaptONsqrtN    "
+                           , "StdLkSqrtHAdaptMerge "
+                           , "StdLkSqrtAdaptMerge  "
+                           , "StdLkSqrt2AdaptMerge "
+                           , "StdLkQuartAdaptMerge "
                            };
 
 BOOST_MOVE_STATIC_ASSERT((sizeof(AlgoNames)/sizeof(*AlgoNames)) == MaxMerge);
 
 template<class T>
-bool measure_algo(T *elements, std::size_t element_count, std::size_t split_pos, std::size_t alg, nanosecond_type &prev_clock)
+void run_merge_algo(T *elements, std::size_t element_count, std::size_t split_pos, std::size_t alg)
 {
-   std::printf("%s ", AlgoNames[alg]);
-   order_perf_type::num_compare=0;
-   order_perf_type::num_copy=0;
-   order_perf_type::num_elements = element_count;
-   cpu_timer timer;
-   timer.resume();
    switch(alg)
    {
       case StdMerge:
@@ -129,134 +152,212 @@ bool measure_algo(T *elements, std::size_t element_count, std::size_t split_pos,
       case AdaptMerge:
          boost::movelib::adaptive_merge(elements, elements+split_pos, elements+element_count, order_type_less());
       break;
+      case AdaptMergeNoStk:
+         boost::movelib::adaptive_merge<0>(elements, elements+split_pos, elements+element_count, order_type_less());
+      break;
       case SqrtHAdaptMerge:
          adaptive_merge_buffered( elements, elements+split_pos, elements+element_count, order_type_less()
+                            , boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count)/2+1);
+      break;
+      case SqrtHAdaptMergeNoStk:
+         adaptive_merge_buffered_nostack( elements, elements+split_pos, elements+element_count, order_type_less()
                             , boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count)/2+1);
       break;
       case SqrtAdaptMerge:
          adaptive_merge_buffered( elements, elements+split_pos, elements+element_count, order_type_less()
                             , boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count));
       break;
+      case SqrtAdaptMergeNoStk:
+         adaptive_merge_buffered_nostack( elements, elements+split_pos, elements+element_count, order_type_less()
+                            , boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count));
+      break;
       case Sqrt2AdaptMerge:
          adaptive_merge_buffered( elements, elements+split_pos, elements+element_count, order_type_less()
+                            , 2*boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count));
+      break;
+      case Sqrt2AdaptMergeNoStk:
+         adaptive_merge_buffered_nostack( elements, elements+split_pos, elements+element_count, order_type_less()
                             , 2*boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count));
       break;
       case QuartAdaptMerge:
          adaptive_merge_buffered( elements, elements+split_pos, elements+element_count, order_type_less()
                             , (element_count)/4+1);
       break;
+      case QuartAdaptMergeNoStk:
+         adaptive_merge_buffered_nostack( elements, elements+split_pos, elements+element_count, order_type_less()
+                            , (element_count)/4+1);
+      break;
       case StdInplaceMerge:
          boost::movelib::merge_bufferless_ONlogN(elements, elements+split_pos, elements+element_count, order_type_less());
       break;
-      case StdSqrtHAdaptMerge:
+      case MergeBuflessON2:
+         boost::movelib::merge_bufferless_ON2(elements, elements+split_pos, elements+element_count, order_type_less());
+      break;
+      case MergeAdaptONsqrtN:
+         //Both halves must be non-empty, and no external buffer is given, so
+         //this measures the group rotations with no additional memory at all
+         if(split_pos && split_pos != element_count){
+            boost::movelib::merge_adaptive_ONsqrtN
+               ( elements, elements+split_pos, elements+element_count, order_type_less()
+               , elements, 0u);
+         }
+      break;
+      case StdLkSqrtHAdaptMerge:
          std_like_adaptive_merge_buffered( elements, elements+split_pos, elements+element_count, order_type_less()
                             , boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count)/2+1);
       break;
-      case StdSqrtAdaptMerge:
+      case StdLkSqrtAdaptMerge:
          std_like_adaptive_merge_buffered( elements, elements+split_pos, elements+element_count, order_type_less()
                             , boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count));
       break;
-      case StdSqrt2AdaptMerge:
+      case StdLkSqrt2AdaptMerge:
          std_like_adaptive_merge_buffered( elements, elements+split_pos, elements+element_count, order_type_less()
                             , 2*boost::movelib::detail_adaptive::ceil_sqrt_multiple(element_count));
       break;
-      case StdQuartAdaptMerge:
+      case StdLkQuartAdaptMerge:
          std_like_adaptive_merge_buffered( elements, elements+split_pos, elements+element_count, order_type_less()
                             , (element_count)/4+1);
       break;
    }
-   timer.stop();
+}
 
-   if(order_perf_type::num_elements == element_count){
+//Restores the input and runs one algorithm on it, so that the timing loop can
+//repeat the measurement
+template<class T>
+struct merge_runner
+{
+   merge_runner(std::size_t n, std::size_t sp, std::size_t a)
+      : element_count(n), split_pos(sp), alg(a)
+      , num_compare(0), num_copy(0), num_elements(0)
+   {}
+
+   void reset()
+   {
+      order_perf_type::num_compare = 0;
+      order_perf_type::num_copy = 0;
+      order_perf_type::num_elements = element_count;
+   }
+
+   //Only the first run is measured for counters, the rest add to them
+   void record()
+   {
+      num_compare  = order_perf_type::num_compare;
+      num_copy     = order_perf_type::num_copy;
+      num_elements = order_perf_type::num_elements;
+   }
+
+   void operator()(T *elements) const
+   {  run_merge_algo(elements, element_count, split_pos, alg);  }
+
+   std::size_t element_count;
+   std::size_t split_pos;
+   std::size_t alg;
+
+   boost::ulong_long_type num_compare;
+   boost::ulong_long_type num_copy;
+   boost::ulong_long_type num_elements;
+};
+
+template<class Vector>
+bool measure_algo( Vector &elements, const Vector &original, std::size_t element_count
+                 , std::size_t split_pos, std::size_t alg, nanosecond_type &prev_clock)
+{
+   typedef typename Vector::value_type T;
+   std::printf("%s ", AlgoNames[alg]);
+
+   merge_runner<T> runner(element_count, split_pos, alg);
+   bench_util::bench_result const r = bench_util::measure_best_of(elements, original, runner);
+
+   if(runner.num_elements == element_count){
       std::printf(" Tmp Ok ");
    } else{
       std::printf(" Tmp KO ");
    }
-   nanosecond_type new_clock = timer.elapsed().wall;
 
-   //std::cout << "Cmp:" << order_perf_type::num_compare << " Cpy:" << order_perf_type::num_copy;   //for old compilers without ll size argument
-   std::printf("Cmp:%8.04f Cpy:%9.04f", double(order_perf_type::num_compare)/double(element_count), double(order_perf_type::num_copy)/double(element_count) );
-
-   double time = double(new_clock);
-
-   const char *units = "ns";
-   if(time >= 1000000000.0){
-      time /= 1000000000.0;
-      units = " s";
-   }
-   else if(time >= 1000000.0){
-      time /= 1000000.0;
-      units = "ms";
-   }
-   else if(time >= 1000.0){
-      time /= 1000.0;
-      units = "us";
-   }
-
-   std::printf(" %6.02f%s (%6.02f)\n"
-              , time
-              , units
-              , prev_clock ? double(new_clock)/double(prev_clock): 1.0);
-   prev_clock = new_clock;
-   bool res = is_order_type_ordered(elements, element_count, true);
-   return res;
+   //The counters are read before the order check, which compares elements too
+   std::printf( "Cmp:%8.04f Cpy:%9.04f "
+              , double(runner.num_compare)/double(element_count)
+              , double(runner.num_copy)/double(element_count) );
+   bench_util::print_time(r.best);
+   //"n" is the number of runs the best time comes from, and the last value is
+   //how far the median is above it, that is, how noisy the measurement was
+   std::printf( " (%6.02f) n=%-2u +%.01f%%\n"
+              , prev_clock ? double(r.best)/double(prev_clock) : 1.0
+              , r.runs
+              , r.noise());
+   prev_clock = r.best;
+   return is_order_type_ordered(elements.data(), element_count, true);
 }
 
 template<class T>
-bool measure_all(std::size_t L, std::size_t NK)
+bool measure_all(std::size_t L, std::size_t NK, std::size_t split = 0)
 {
    boost::container::vector<T> original_elements, elements;
-   std::size_t split_pos = generate_elements(original_elements, L, NK, order_type_less());
-   std::printf("\n - - N: %u, NK: %u - -\n", (unsigned)L, (unsigned)NK);
+   std::size_t split_pos = generate_elements(original_elements, L, NK, order_type_less(), split);
+   std::printf("\n - - N: %u, NK: %u, Len1: %u - -\n", (unsigned)L, (unsigned)NK, (unsigned)split_pos);
 
    nanosecond_type prev_clock = 0;
    nanosecond_type back_clock;
    bool res = true;
 
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, split_pos, StdMerge, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, split_pos, StdMerge, prev_clock);
    back_clock = prev_clock;
    //
 
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, split_pos, QuartAdaptMerge, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, split_pos, QuartAdaptMerge, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, split_pos, StdQuartAdaptMerge, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, split_pos, QuartAdaptMergeNoStk, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, split_pos, Sqrt2AdaptMerge, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, split_pos, StdLkQuartAdaptMerge, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, split_pos, StdSqrt2AdaptMerge, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, split_pos, Sqrt2AdaptMerge, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, split_pos, SqrtAdaptMerge, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, split_pos, Sqrt2AdaptMergeNoStk, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, split_pos, StdSqrtAdaptMerge, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, split_pos, StdLkSqrt2AdaptMerge, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, split_pos, SqrtHAdaptMerge, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, split_pos, SqrtAdaptMerge, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, split_pos, StdSqrtHAdaptMerge, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, split_pos, SqrtAdaptMergeNoStk, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, split_pos, AdaptMerge, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, split_pos, StdLkSqrtAdaptMerge, prev_clock);
    //
    prev_clock = back_clock;
-   elements = original_elements;
-   res = res && measure_algo(elements.data(), L, split_pos,StdInplaceMerge, prev_clock);
+   res = res && measure_algo(elements, original_elements, L, split_pos, SqrtHAdaptMerge, prev_clock);
+   //
+   prev_clock = back_clock;
+   res = res && measure_algo(elements, original_elements, L, split_pos, SqrtHAdaptMergeNoStk, prev_clock);
+   //
+   prev_clock = back_clock;
+   res = res && measure_algo(elements, original_elements, L, split_pos, StdLkSqrtHAdaptMerge, prev_clock);
+   //
+   prev_clock = back_clock;
+   res = res && measure_algo(elements, original_elements, L, split_pos, AdaptMerge, prev_clock);
+   //
+   prev_clock = back_clock;
+   res = res && measure_algo(elements, original_elements, L, split_pos, AdaptMergeNoStk, prev_clock);
+   //
+   prev_clock = back_clock;
+   res = res && measure_algo(elements, original_elements, L, split_pos,StdInplaceMerge, prev_clock);
+   //
+   //These have quadratic complexity, so they are measured when the min half is short
+   std::size_t const l_min = split_pos < (L - split_pos) ? split_pos : (L - split_pos);
+   if(l_min && l_min <= 4u*boost::movelib::ceil_sqrt(L)){
+      prev_clock = back_clock;
+      res = res && measure_algo(elements, original_elements, L, split_pos, MergeBuflessON2, prev_clock);
+      //
+      prev_clock = back_clock;
+      res = res && measure_algo(elements, original_elements, L, split_pos, MergeAdaptONsqrtN, prev_clock);
+   }
    //
    if (!res)
       std::abort();
@@ -264,8 +365,30 @@ bool measure_all(std::size_t L, std::size_t NK)
 }
 
 //Undef it to run the long test
+#ifndef LONG_BENCH
 #define BENCH_MERGE_SHORT
+#endif
+
 #define BENCH_SORT_UNIQUE_VALUES
+
+//Benchmarks around the threshold at which adaptive_merge gives up
+//on block merging and rotates instead --> is min(len1,len2) <= 2*ceil_sqrt(len).
+template<class T>
+bool measure_all_lopsided(std::size_t L, std::size_t NK)
+{
+   const std::size_t csqrt = boost::movelib::ceil_sqrt(L);
+   bool res = true;
+   //A quarter of the threshold, the threshold itself, and just past it, so that a
+   //change of the rotation-based merge shows up on both sides of the switch.
+   const std::size_t len1[] = { csqrt, 2u*csqrt };
+   for (std::size_t i = 0; i != sizeof(len1)/sizeof(*len1); ++i) {
+      if (!len1[i] || len1[i] >= L/2u) {
+         continue;
+      }
+      res = res && measure_all<T>(L, NK, len1[i]);
+   }
+   return res;
+}
 
 int main()
 {
@@ -295,9 +418,10 @@ int main()
    measure_all<order_perf_type>(10001,4095);
    #endif
    measure_all<order_perf_type>(10001,0);
+   measure_all_lopsided<order_perf_type>(10001,0);
 
    //
-   #if defined(NDEBUG)
+   #if defined(NDEBUG) && !defined(BENCH_MERGE_SHORT)
    #ifndef BENCH_SORT_UNIQUE_VALUES
    measure_all<order_perf_type>(100001,511);
    measure_all<order_perf_type>(100001,2047);
@@ -305,9 +429,9 @@ int main()
    measure_all<order_perf_type>(100001,32767);
    #endif
    measure_all<order_perf_type>(100001,0);
+   measure_all_lopsided<order_perf_type>(100001,0);
 
    //
-   #if !defined(BENCH_MERGE_SHORT)
    #ifndef BENCH_SORT_UNIQUE_VALUES
    measure_all<order_perf_type>(1000001, 8192);
    measure_all<order_perf_type>(1000001, 32768);
@@ -315,6 +439,7 @@ int main()
    measure_all<order_perf_type>(1000001, 524288);
    #endif
    measure_all<order_perf_type>(1000001,0);
+   measure_all_lopsided<order_perf_type>(1000001,0);
 
    #ifndef BENCH_SORT_UNIQUE_VALUES
    measure_all<order_perf_type>(10000001, 65536);
@@ -323,8 +448,7 @@ int main()
    measure_all<order_perf_type>(10000001, 4194304);
    #endif
    measure_all<order_perf_type>(10000001,0);
-   #endif   //#ifndef BENCH_MERGE_SHORT
-   #endif   //#ifdef NDEBUG
+   #endif   //#ifdef NDEBUG && !BENCH_MERGE_SHORT
 
    return 0;
 }

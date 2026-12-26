@@ -838,7 +838,17 @@ public:
                 s.assign(t.s2.c_str(), 3);
                 BOOST_TEST(s == "ABC");
             });
-        };
+
+            // non-SBO: assign from a substring of itself
+            fail_loop([&](storage_ptr const& sp)
+            {
+                string s("abcdefghijklmnopqrstuvwxyz0123456789", sp);
+                string_view sub(s.data() + 3, s.size() - 3);
+                std::string expected(sub.data(), sub.size());
+                s.assign(sub);
+                BOOST_TEST(s == expected);
+            });
+        }
 
         // assign(char const* s)
         {
@@ -1367,6 +1377,32 @@ public:
 
             s.shrink_to_fit();
             BOOST_TEST(s.capacity() < cap);
+
+            std::string const copy( s.begin(), s.end() );
+
+            std::size_t const sbo_capacity = string{}.capacity();
+            std::size_t n = sbo_capacity + 1;
+            BOOST_ASSERT(s.capacity() > n);
+            s.resize(n);
+            s.shrink_to_fit();
+            BOOST_TEST(s.size() == n);
+            BOOST_TEST(s == string_view(copy.data(), n));
+            BOOST_TEST(s.data()[s.size()] == '\0');
+
+            n = sbo_capacity - 1;
+            s.resize(n);
+            s.shrink_to_fit();
+            BOOST_TEST(s.size() == n);
+            BOOST_TEST(s.capacity() == sbo_capacity);
+            BOOST_TEST(s == string_view(copy.data(), n));
+
+            s.resize(sbo_capacity + 1);
+            cap = s.capacity();
+            s.resize(cap);
+            s.shrink_to_fit();
+            BOOST_TEST(s.capacity() == cap);
+            s.shrink_to_fit();
+            BOOST_TEST(s.capacity() == cap);
         });
     }
 
@@ -2059,6 +2095,21 @@ public:
                 s.append(s.subview(3));
                 cs.append(cs.substr(3));
                 BOOST_TEST(s == cs);
+            });
+        }
+
+        // self-append via the iterator overload forcing reallocation
+        {
+            fail_loop([&](storage_ptr const& sp)
+            {
+                string s(sp);
+                s.append(t.v2);
+                while(s.size() < s.capacity())
+                    s.push_back('*');
+                std::string const cs(s.data(), s.size());
+                auto const sv = s.subview(3);
+                s.append(sv.begin(), sv.end());
+                BOOST_TEST(s == cs + cs.substr(3));
             });
         }
     }

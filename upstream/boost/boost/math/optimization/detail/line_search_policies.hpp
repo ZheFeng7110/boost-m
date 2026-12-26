@@ -7,10 +7,11 @@
 #define BOOST_MATH_OPTIMIZATION_DETAIL_LINE_SEARCH_POLICIES_HPP
 
 #include <boost/math/optimization/detail/differentiable_opt_utilties.hpp>
+#ifndef BOOST_MATH_BUILD_MODULE
 #include <cmath>
 #include <vector>
-namespace boost {
-namespace math {
+#endif
+BOOST_MATH_NAMESPACE_BEGIN
 namespace optimization {
 
 /**
@@ -53,7 +54,7 @@ public:
            class ArgumentContainer>
   RealType operator()(Objective& objective,
                       ObjectiveEvalPolicy& obj_eval,
-                      GradientEvalPolicy& grad_eval,
+                      GradientEvalPolicy& /*grad_eval*/,
                       ArgumentContainer& x,
                       const std::vector<RealType>& g,
                       const std::vector<RealType>& p,
@@ -139,7 +140,6 @@ public:
       grad_eval(objective, x_trial, obj_eval, f_trial, g_trial);
       RealType gTp = dot(g_trial, p);
 
-      using std::fabs;  // boost-m vendored edit: not ::fabs, which importers do not see
       if (fabs(gTp) <= c2_ * fabs(gTp0)) {
         return alpha;
       }
@@ -187,7 +187,6 @@ private:
       if ((f_mid > f_x + c1_ * alpha_mid * gTp0) || (f_mid >= f_lo)) {
         alpha_hi = alpha_mid;
       } else {
-        using std::fabs;  // boost-m vendored edit (as above)
         if (fabs(gTp_mid) <= c2_ * fabs(gTp0)) {
           return alpha_mid;
         }
@@ -203,6 +202,5 @@ private:
 };
 
 } // namespace optimization
-} // namespace math
-} // namespace boost
+BOOST_MATH_NAMESPACE_END
 #endif // LINE_SEARCH_POLICIES_HPP

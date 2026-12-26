@@ -7,7 +7,7 @@
 // Use, modification and distribution is subject to the Boost Software License,
 // Version 1.0. (See accompanying file LICENSE_1_0.txt or copy at
 // http://www.boost.org/LICENSE_1_0.txt)
-#include <boost/core/lightweight_test.hpp>
+#include "lightweight_test.hpp"
 #include <boost/container/vector.hpp>
 #include <boost/container/list.hpp>
 #include <boost/container/detail/iterator.hpp>
@@ -15,6 +15,9 @@
 #include <boost/container/detail/config_begin.hpp>
 
 #include "static_vector_test.hpp"
+#include "unqualified_swap_test.hpp"
+#include "throwing_utilities.hpp"
+#include "vector_test.hpp"
 
 
 template <typename T, size_t N>
@@ -700,7 +703,7 @@ struct non_trivial
    ~non_trivial(){}
 };
 
-void static_vector_triviality()
+void test_triviality()
 {
    static_vector_destructor_triviality_impl<int, true>();
    static_vector_destructor_triviality_impl<float, true>();
@@ -709,7 +712,7 @@ void static_vector_triviality()
 
 #else
 
-void static_vector_triviality(){}
+void test_triviality(){}
 
 #endif   //BOOST_INTRUSIVE_CONCEPTS_BASED_OVERLOADING
 
@@ -717,8 +720,159 @@ void static_vector_triviality(){}
 BOOST_CONTAINER_STATIC_ASSERT_MSG(5*sizeof(void*) == sizeof(static_vector<void*, 4>), "sizeof has an unexpected value");
 
 
+struct static_vector_data
+{
+   template<class C>
+   const char *operator()(const C &c) const
+   {  return reinterpret_cast<const char *>(c.data());  }
+};
+
+struct static_vector_always_internal
+{
+   template<class C>
+   bool operator()(const C &) const
+   {  return true;  }   //static_vector never allocates
+};
+
+bool test_unqualified_swap()
+{
+   namespace us = boost_container_test_unqualified_swap;
+   typedef boost::container::static_vector<int, 10> static_vec;
+   static_vec a;  a.push_back(1);  a.push_back(2);
+   static_vec b;  b.push_back(7);  b.push_back(8);  b.push_back(9);
+   return us::test_unqualified_swap_internal_buffer
+             (a, b, static_vector_data(), static_vector_always_internal());
+}
+
+#ifndef BOOST_NO_EXCEPTIONS
+using boost::container::test::throwing_move_ctor_value;
+
+void test_move_constructor_can_throw()
+{
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+   typedef static_vector<throwing_move_ctor_value, 4> tvec_t;
+   typedef static_vector<int, 4>                 ivec_t;
+   BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(tvec_t(boost::move(*(tvec_t*)0)) )));
+   BOOST_CONTAINER_STATIC_ASSERT((  noexcept(ivec_t(boost::move(*(ivec_t*)0)) )));
+   #endif
+
+   #ifndef BOOST_NO_EXCEPTIONS
+   static_vector<throwing_move_ctor_value, 4> a(3u);
+   throwing_move_ctor_value::throw_on_move = true;
+   bool thrown = false;
+   try{
+      static_vector<throwing_move_ctor_value, 4> b(boost::move(a));
+   }
+   catch(int){
+      thrown = true;
+   }
+   throwing_move_ctor_value::throw_on_move = false;
+   BOOST_TEST(thrown);
+   #endif
+}
+
+#else
+void test_move_constructor_can_throw() {}
+#endif   //BOOST_NO_EXCEPTIONS
+
+#ifndef BOOST_NO_EXCEPTIONS
+void test_move_assignment_move_constructs_extra_elements()
+{
+   typedef static_vector<throwing_move_ctor_value, 4> svec_t;
+   #if !defined(BOOST_NO_CXX11_NOEXCEPT)
+   using boost::move_detail::declval;
+   BOOST_CONTAINER_STATIC_ASSERT(( !noexcept(declval<svec_t&>() = declval<svec_t>()) ));
+   BOOST_CONTAINER_STATIC_ASSERT((  noexcept(declval<static_vector<int, 4>&>() = declval<static_vector<int, 4> >()) ));
+   #endif
+   svec_t a, b(2u);
+   throwing_move_ctor_value::throw_on_move = true;
+   bool thrown = false;
+   try{
+      a = boost::move(b);
+   }
+   catch(int){
+      thrown = true;
+   }
+   throwing_move_ctor_value::throw_on_move = false;
+   BOOST_TEST(thrown);
+}
+
+#else //BOOST_NO_EXCEPTIONS
+void test_move_assignment_move_constructs_extra_elements() {}
+#endif   //BOOST_NO_EXCEPTIONS
+
+//Range functions with a single-pass iterator whose copies share the position
+template<class T, std::size_t N>
+void test_single_pass_iterator_n()
+{
+   typedef static_vector<T, 64u> sv_t;
+   int values[N];
+   for(std::size_t i = 0; i != N; ++i)
+      values[i] = int(i);
+   {  //static_vector(It, It)
+      test::shared_input_range<T, N> r(values);
+      const sv_t s(r.mbegin(), r.mend());
+      BOOST_TEST(r.read_once());
+      BOOST_TEST(test::CheckEqualContainers(s, std::vector<int>(values, values + N)));
+   }
+   //insert(pos, It, It) and assign(It, It)
+   BOOST_TEST(0 == (test::vector_single_pass_insert_test<sv_t, N>()));
+}
+
+void test_single_pass_iterator()
+{
+   test_single_pass_iterator_n<int, 3u>();
+   test_single_pass_iterator_n<int, 50u>();
+   test_single_pass_iterator_n<test::movable_int, 3u>();
+   test_single_pass_iterator_n<test::movable_int, 50u>();
+}
+
+//Copy and move from a static_vector with another capacity and other options
+void test_other_capacity_and_options()
+{
+   typedef static_vector_options< throw_on_overflow<false> >::type no_throw_opt_t;
+   typedef static_vector<int, 8> big_t;
+   typedef static_vector<int, 4> small_t;
+   typedef static_vector<int, 4, no_throw_opt_t> small_opt_t;
+   const int values[] = { 1, 2, 3 };
+   const std::vector<int> v(values, values + 3);
+   const big_t big(values, values + 3);
+   {
+      const small_t s(big);
+      BOOST_TEST(test::CheckEqualContainers(s, v));
+      const small_opt_t so(big);
+      BOOST_TEST(test::CheckEqualContainers(so, v));
+      const big_t b(so);
+      BOOST_TEST(test::CheckEqualContainers(b, v));
+   }
+   {
+      big_t src(big);
+      small_opt_t so(boost::move(src));
+      BOOST_TEST(test::CheckEqualContainers(so, v));
+      src = big;
+      so.clear();
+      so = boost::move(src);
+      BOOST_TEST(test::CheckEqualContainers(so, v));
+      src.clear();
+      src = boost::move(so);
+      BOOST_TEST(test::CheckEqualContainers(src, v));
+   }
+}
+
+//A count and a value of type int must select the count constructor, not the
+//iterator range constructor template
+void test_count_value_constructor()
+{
+   static_vector<int, 10> s(5, 3);
+   BOOST_TEST_EQ(s.size(), 5u);
+   BOOST_TEST_EQ(s[4], 3);
+}
+
 int main(int, char* [])
 {
+   if(!test_unqualified_swap())
+      return 1;
+
    using boost::container::test::movable_and_copyable_int;
    using boost::container::test::produce_movable_and_copyable_int;
    BOOST_TEST(counting_value::count() == 0);
@@ -832,7 +986,16 @@ int main(int, char* [])
       boost::intrusive::test::test_iterator_random< cont_int >(a);
    }
 
-   static_vector_triviality();
+   test_triviality();
+
+   test_move_constructor_can_throw();
+   test_move_assignment_move_constructs_extra_elements();
+
+   test_single_pass_iterator();
+
+   test_other_capacity_and_options();
+
+   test_count_value_constructor();
 
    return boost::report_errors();
 }
