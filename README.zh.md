@@ -76,6 +76,17 @@ Windows x86_64（clang-msvc）上构建并运行。请求不可用的 backend �
 闭包可能触达 source-location 上限 —— 请按分组 import。纯 include-only 库（宏 API 与
 受编译器缺陷影响的库）列在[使用文档](docs/usage.zh.md)中。
 
+## 版本维护
+
+自 Boost 1.92.0 起，`boost-m` 按最新版本的滚动窗口维护上游 Boost 版本
+（`main` 跟踪最新版本，历史维护版本位于 `boost-<version>` 分支）：
+
+| 版本窗口（从最新版算起） | 维护状态 |
+|---|---|
+| 最近 3 个版本（含最新版） | 活跃维护 |
+| 更旧的 2 个版本（第 4–5 个版本） | 不再活跃开发，仅修复致命问题 |
+| 历史 5 个版本以前 | 不再维护 |
+
 ## 示例与文档
 
 - [示例](examples) —— 汇总模块、显式 feature、profile 三种消费者

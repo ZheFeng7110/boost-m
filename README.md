@@ -83,6 +83,18 @@ re-exports it; import it directly), and a clang build of the whole
 instead. Pure include-only libraries (macro APIs, plus libraries with compiler
 defects) are listed in [Usage](docs/usage.md).
 
+## Version maintenance
+
+Starting from Boost 1.92.0, `boost-m` maintains upstream Boost releases on a
+rolling window counted from the latest version (`main` tracks the latest
+release; older maintained releases live on `boost-<version>` branches):
+
+| Window (from latest) | Status |
+|---|---|
+| Latest 3 versions (including latest) | Actively maintained |
+| Next 2 older versions (4th–5th) | Critical fixes only; no active development |
+| Older than the latest 5 versions | No longer maintained |
+
 ## Examples and documentation
 
 - [Examples](examples) — umbrella-module, explicit-feature and profile consumers

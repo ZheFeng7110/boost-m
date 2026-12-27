@@ -76,6 +76,17 @@ Windows x86_64（clang-msvc）上建置並執行。請求不可用的 backend �
 閉包可能觸達 source-location 上限 —— 請按分組 import。純 include-only 庫（巨集 API 與
 受編譯器缺陷影響的庫）列在[使用文件](docs/usage.md)中。
 
+## 版本維護
+
+自 Boost 1.92.0 起，`boost-m` 按最新版本的滾動視窗維護上游 Boost 版本
+（`main` 追蹤最新版本，歷史維護版本位於 `boost-<version>` 分支）：
+
+| 版本視窗（從最新版算起） | 維護狀態 |
+|---|---|
+| 最近 3 個版本（含最新版） | 活躍維護 |
+| 更舊的 2 個版本（第 4–5 個版本） | 不再活躍開發，僅修復致命問題 |
+| 歷史 5 個版本以前 | 不再維護 |
+
 ## 範例與文件
 
 - [範例](examples) —— 彙總模組、明確 feature、profile 三種消費者
