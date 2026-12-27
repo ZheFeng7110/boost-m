@@ -12,7 +12,11 @@
     6. the generated index is current
     7. relative links resolve in docs/, the top-level READMEs and every record
        that must declare front matter
-    8. user documentation does not cite the design records
+    8. user documentation does not cite the design records; a specification
+       may name them only in its metadata row 相关设计记录
+    9. every specification under docs/specs/ declares its metadata, a change
+       log matching its version and unique rule identifiers, and the
+       generated index in docs/specs/README.md is current (specs.py)
 
 Records older than the front matter convention are exempt from 4 and 7: they
 describe a moment, and some of the files they link to have since gone.
@@ -30,6 +34,7 @@ from pathlib import Path, PurePosixPath
 
 import gen_index
 import records as rc
+import specs
 
 ALLOWED_UNDER_AGENTS = {"docs", "skills"}
 
@@ -148,12 +153,15 @@ def check(root=rc.ROOT):
     for rel in user_docs(root):
         text = rc.read_text(root / rel)
         for n, line in enumerate(text.splitlines(), start=1):
-            if ".agents/" in line:
+            if ".agents/" in line and not specs.is_cited_record_line(rel, line):
                 bad(
                     f"{rel.as_posix()}:{n}",
                     "user documentation does not cite design records; "
                     "state what the reader needs here instead",
                 )
+
+    # 9
+    errors += specs.check(root)
 
     return errors
 

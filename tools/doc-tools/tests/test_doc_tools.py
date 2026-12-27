@@ -204,5 +204,178 @@ class DocToolsTest(unittest.TestCase):
             )
 
 
+SPEC_README = (
+    "# 规范\n\n## 索引\n\n"
+    "<!-- BEGIN SPEC INDEX: 由 tools/doc-tools/gen_index.py 生成，不要手工编辑 -->\n"
+    "<!-- END SPEC INDEX -->\n"
+)
+
+
+def spec(
+    number="001",
+    title="示例",
+    status="草案",
+    version="0.1",
+    date="2026-12-26",
+    log=None,
+    extra_meta="",
+    body="## 3. 规则\n\n- **M1** 必须如此。\n- **M2** 禁止那样。\n\n",
+):
+    log = log if log is not None else f"| {version} | {date} | PR #1 | 首版 |\n"
+    return (
+        f"# BOOST-M-SPEC-{number}：{title}\n\n"
+        "| 项 | 值 |\n|---|---|\n"
+        f"| 规范编号 | BOOST-M-SPEC-{number} |\n"
+        f"| 标题 | {title} |\n"
+        f"| 状态 | {status} |\n"
+        f"| 版本 | {version} |\n"
+        f"| 最后修改 | {date} |\n"
+        "| 对应实现 | PR #1 |\n"
+        "| 执行方 | 评审 |\n"
+        f"{extra_meta}\n"
+        f"{body}"
+        "## 9. 变更记录\n\n"
+        "| 版本 | 日期 | 对应实现 | 变更 |\n|---|---|---|---|\n"
+        f"{log}"
+    )
+
+
+class SpecsTest(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo()
+        self.addCleanup(self.repo.close)
+        self.repo.write("docs/specs/README.md", SPEC_README)
+        self.repo.write(".agents/docs/2026-09-01-old.md", "# 旧记录\n")
+
+    def assertClean(self):
+        self.repo.index()
+        self.assertEqual(self.repo.errors(), [])
+
+    def assertFails(self, needle, index=True):
+        if index:
+            self.repo.index()
+        errors = self.repo.errors()
+        self.assertTrue(any(needle in e for e in errors), errors)
+
+    def test_index_lists_specs_and_is_checked(self):
+        self.repo.write("docs/specs/a-topic.md", spec())
+        self.assertFails("docs/specs/README.md: stale", index=False)
+        self.assertEqual(gen_index.main(["--root", str(self.repo.root), "--check"]), 1)
+        self.assertClean()
+        text = self.repo.read("docs/specs/README.md")
+        self.assertIn("| [BOOST-M-SPEC-001](a-topic.md) | 示例 | 草案 | 0.1 |", text)
+        self.assertTrue(text.startswith("# 规范\n"))
+        self.assertEqual(gen_index.main(["--root", str(self.repo.root), "--check"]), 0)
+
+    def test_index_keeps_crlf(self):
+        self.repo.write("docs/specs/README.md", SPEC_README.replace("\n", "\r\n"))
+        self.repo.write("docs/specs/a-topic.md", spec())
+        self.assertClean()
+        self.assertNotIn(
+            "\n", self.repo.read("docs/specs/README.md").replace("\r\n", "")
+        )
+
+    def test_index_needs_markers(self):
+        self.repo.write("docs/specs/README.md", "# 规范\n")
+        self.assertFails("holds the generated region markers")
+
+    def test_title_and_metadata(self):
+        self.repo.write(
+            "docs/specs/a-topic.md",
+            spec().replace("# BOOST-M-SPEC-001：", "# SPEC-001: "),
+        )
+        self.assertFails("the title is '# BOOST-M-SPEC-NNN：<标题>'")
+        self.repo.write(
+            "docs/specs/a-topic.md", spec().replace("| 执行方 | 评审 |\n", "")
+        )
+        self.assertFails("metadata lacks '执行方'")
+        self.repo.write("docs/specs/a-topic.md", spec(extra_meta="| 作者 | x |\n"))
+        self.assertFails("unknown metadata key '作者'")
+        self.repo.write("docs/specs/a-topic.md", spec(status="完成"))
+        self.assertFails("状态 is")
+        self.repo.write(
+            "docs/specs/a-topic.md",
+            spec(version="1", log="| 1 | 2026-12-26 | x | y |\n"),
+        )
+        self.assertFails("版本 is <major>.<minor>")
+
+    def test_title_matches_metadata(self):
+        self.repo.write(
+            "docs/specs/a-topic.md",
+            spec().replace("| 标题 | 示例 |", "| 标题 | 别的 |"),
+        )
+        self.assertFails("the title differs from 标题")
+
+    def test_numbers_are_unique(self):
+        self.repo.write("docs/specs/a-topic.md", spec())
+        self.repo.write("docs/specs/b-topic.md", spec(title="另一个"))
+        self.assertFails("BOOST-M-SPEC-001 is also declared by b-topic.md")
+
+    def test_superseded_names_an_existing_spec(self):
+        self.repo.write(
+            "docs/specs/a-topic.md", spec(status="已废弃（被 BOOST-M-SPEC-002 取代）")
+        )
+        self.assertFails("状态 names no specification: BOOST-M-SPEC-002")
+        self.repo.write("docs/specs/b-topic.md", spec(number="002", title="新"))
+        self.assertClean()
+
+    def test_change_log_matches_version(self):
+        self.repo.write(
+            "docs/specs/a-topic.md",
+            spec(version="0.2", log="| 0.1 | 2026-12-26 | PR #1 | 首版 |\n"),
+        )
+        self.assertFails("the newest change log row is 0.1, 版本 is 0.2")
+        self.repo.write(
+            "docs/specs/a-topic.md", spec(log="| 0.1 | 2026-12-01 | PR #1 | 首版 |\n")
+        )
+        self.assertFails("dated 2026-12-01")
+        self.repo.write("docs/specs/a-topic.md", spec() + "\n## 附录\n")
+        self.assertFails("the last '## ' section is the change log")
+
+    def test_rule_identifiers_are_unique(self):
+        body = "## 3. 规则\n\n- **M1** 一。\n- **M1** 二。\n\n```text\n- **M2** a\n- **M2** b\n```\n\n"
+        self.repo.write("docs/specs/a-topic.md", spec(body=body))
+        errors = (self.repo.index(), self.repo.errors())[1]
+        self.assertEqual(sum("rule M1 repeats" in e for e in errors), 1, errors)
+        self.assertFalse(any("M2" in e for e in errors), errors)
+
+    def test_layout(self):
+        self.repo.write("docs/specs/A_Topic.md", spec())
+        self.assertFails("a specification is named <topic>.md")
+        self.repo.write("docs/specs/notes.txt", "x\n")
+        self.assertFails("only markdown belongs under docs/specs/")
+
+    def test_records_only_in_metadata_row(self):
+        row = "| 相关设计记录 | `.agents/docs/2026-09-01-old.md` |\n"
+        self.repo.write("docs/specs/a-topic.md", spec(extra_meta=row))
+        self.assertClean()
+        self.repo.write(
+            "docs/specs/a-topic.md",
+            spec(
+                extra_meta=row,
+                body="## 3. 规则\n\n见 .agents/docs/2026-09-01-old.md\n\n",
+            ),
+        )
+        self.assertFails("user documentation does not cite design records")
+        self.repo.write(
+            "docs/specs/a-topic.md",
+            spec(extra_meta="| 相关设计记录 | `.agents/docs/2026-09-02-gone.md` |\n"),
+        )
+        self.assertFails(
+            "相关设计记录 names no record: .agents/docs/2026-09-02-gone.md"
+        )
+        self.repo.write("docs/specs/README.md", SPEC_README + "\n" + row)
+        self.repo.write("docs/specs/a-topic.md", spec())
+        self.repo.index()
+        errors = self.repo.errors()
+        self.assertTrue(
+            any(
+                e.startswith("docs/specs/README.md:") and "user documentation" in e
+                for e in errors
+            ),
+            errors,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

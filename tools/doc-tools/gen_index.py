@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generate .agents/docs/README.md, the index of the design records.
+"""Generate .agents/docs/README.md, the index of the design records, and the
+generated region of docs/specs/README.md, the index of the specifications.
 
 The index is derived from the records alone: the date from the file name, the
 title from the first `#` heading, and subject and status from front matter
@@ -19,6 +20,7 @@ import sys
 from pathlib import Path
 
 import records as rc
+import specs
 
 HEADER = f"""\
 # 设计记录
@@ -135,18 +137,32 @@ def main(argv=None):
     ap.add_argument("--check", action="store_true", help="exit 1 if the index is stale")
     ap.add_argument("--root", type=Path, default=rc.ROOT, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
+    has_specs = (args.root / specs.SPECS).is_dir()
     if args.check:
-        if is_current(args.root):
-            return 0
-        print(
-            f"{rc.INDEX} is stale; run: python3 tools/doc-tools/gen_index.py",
-            file=sys.stderr,
-        )
-        return 1
+        stale = []
+        if not is_current(args.root):
+            stale.append(rc.INDEX)
+        if has_specs and specs.index_state(args.root) != "current":
+            stale.append(specs.SPEC_INDEX)
+        for path in stale:
+            print(
+                f"{path} is stale; run: python3 tools/doc-tools/gen_index.py",
+                file=sys.stderr,
+            )
+        return 1 if stale else 0
     (args.root / rc.INDEX).parent.mkdir(parents=True, exist_ok=True)
     with open(args.root / rc.INDEX, "w", encoding="utf-8", newline="\n") as f:
         f.write(render(args.root))
     print(f"wrote {rc.INDEX}")
+    if has_specs:
+        if specs.write_index(args.root):
+            print(f"wrote the index region of {specs.SPEC_INDEX}")
+        else:
+            print(
+                f"{specs.SPEC_INDEX} lacks the index markers; nothing written",
+                file=sys.stderr,
+            )
+            return 1
     return 0
 
 

@@ -27,10 +27,11 @@
 - `todos/` 放尚未完成的工作项，它们不是决定的记录。
 - 移动或改名用 `tools/doc-tools/move_record.py`，它同时改写仓库中对该文件的引用。
 
-共 36 篇记录（其中 0 篇已归档），1 项待办。
+共 38 篇记录（其中 0 篇已归档），1 项待办。
 
 ## 进行中
 
+- [规范文档：`docs/specs/`、`BOOST-M-SPEC-NNN` 编号与 `check_docs.py` 第 9 项](2026-12-26-specs-design.md) — active
 - [CI 缓存瘦身、键稳定性与根测试编译期分片设计记录](2026-12-25-ci-cache-optimization-and-test-sharding-design.md) — active
 - [门控互斥特性组（`[feature-mutex-groups.*]`）在 `asio` 与 `regex` 上的封装设计、实测与遗留问题](2026-12-14-feature-mutex-groups-asio-regex-design.md) — active
 - [PR #5 第二轮评审的 [nit] 修复：覆盖率按测试程序列出的用例核对](2026-11-21-pr5-review-nits-design.md) — active
@@ -50,6 +51,7 @@
 
 ### docs
 
+- [规范文档：`docs/specs/`、`BOOST-M-SPEC-NNN` 编号与 `check_docs.py` 第 9 项](2026-12-26-specs-design.md) — active
 - [设计记录的管理：只增不删、按年归档、生成的索引与 `tools/doc-tools/`](2026-11-08-design-records-management-design.md) — landed
 
 ### features
@@ -58,6 +60,7 @@
 
 ### generator
 
+- [根清单改为由 `mcpp/` 模板完整生成：`##@include`、手写后端片段与 CI 漂移检查](2026-12-26-manifest-generation-design.md) — landed
 - [可达导出集合检查与 issue #2 剩余名称的处理](2026-11-29-reachable-exports-design.md) — landed
 - [不跟随的 using 指令必须声明：策略 `skip-directive`](2026-11-28-skip-directive-design.md) — landed
 - [`boost::dll::fs` 跟随 `boost::filesystem`：策略 `republish`](2026-11-28-dll-fs-republish-design.md) — landed
@@ -80,6 +83,8 @@
 
 ### 2026-12
 
+- [规范文档：`docs/specs/`、`BOOST-M-SPEC-NNN` 编号与 `check_docs.py` 第 9 项](2026-12-26-specs-design.md) — active
+- [根清单改为由 `mcpp/` 模板完整生成：`##@include`、手写后端片段与 CI 漂移检查](2026-12-26-manifest-generation-design.md) — landed
 - [CI 缓存瘦身、键稳定性与根测试编译期分片设计记录](2026-12-25-ci-cache-optimization-and-test-sharding-design.md) — active
 - [门控互斥特性组（`[feature-mutex-groups.*]`）在 `asio` 与 `regex` 上的封装设计、实测与遗留问题](2026-12-14-feature-mutex-groups-asio-regex-design.md) — active
 - [Linux ARM64 LLVM（`llvm@23.1.3`）CI 腿接入与 `random_search` 竞态修复记录](2026-12-07-linux-arm64-llvm-ci-design.md) — landed

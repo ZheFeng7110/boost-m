@@ -34,7 +34,7 @@ boost-m/
 ├── tests/                       one standalone program per file; tests/<lib>/ for the hardened libraries
 ├── examples/                    basic, git-dep, profiles consumers
 ├── tools/                       import, generation (+ export_policy.toml), audit, packaging, CI, test ports
-└── docs/
+└── docs/                        usage, architecture; specs/ holds the normative specifications
 ```
 
 Nothing wrapper-side lives under `upstream/`; nothing upstream-side lives under
@@ -243,7 +243,10 @@ generator change, not as an unexplained API change.
   with `tomllib`. Feature names are kebab-case; `implies` lists feature names
   (never internal keys), derived from each interface's `export import` lines
   plus the generated body edges. `modules.lst` is the feature → module map
-  `build.mcpp` reads; `all-modules` expands to the 118 module entries.
+  `build.mcpp` reads; `all-modules` expands to the 118 module entries. The
+  assembly rules (file ownership, directive syntax, backend source subtraction,
+  validation and drift checks) are specified by
+  [BOOST-M-SPEC-001](specs/manifest-assembly.md) (Chinese only).
 - `gen_audit.py` reports internal-linkage functions, anonymous-namespace
   entities and explicit specializations per library from the same AST; its
   report is reviewed with the committed tree, not treated as "not public API".

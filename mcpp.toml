@@ -20,11 +20,12 @@
 #
 # tools/gen_features.py assembles ./mcpp.toml from mcpp/mcpp.toml.in,
 # mcpp/generated/*.toml and mcpp/features/*.toml. CI verifies it with --check.
+# The assembly rules are docs/specs/manifest-assembly.md (BOOST-M-SPEC-001).
 # `mcpp build` compiles only the sources of the active features;
 # `mcpp test` also compiles the base list.
 #
 # See docs/architecture.md (design), docs/usage.md (consumer guide),
-# .agents/docs/ (history of the pre-mwrap wrapper).
+# docs/specs/ (specifications), .agents/docs/ (design records).
 
 [package]
 namespace   = "mcpplibs.mwrap"

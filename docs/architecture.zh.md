@@ -33,7 +33,7 @@ boost-m/
 ├── tests/                       one standalone program per file; tests/<lib>/ for the hardened libraries
 ├── examples/                    basic, git-dep, profiles consumers
 ├── tools/                       import, generation (+ export_policy.toml), audit, packaging, CI, test ports
-└── docs/
+└── docs/                        usage, architecture; specs/ holds the normative specifications
 ```
 
 包装层自身的内容不放在 `upstream/` 下；上游内容也不放在 `src/` 或 `port/` 下。
@@ -210,7 +210,9 @@ clang++ -std=c++23 --target=x86_64-w64-mingw32 --sysroot=<pinned MinGW> \
   mtime 上都是幂等的，并通过 `tomllib` 校验最终清单合法性。feature 名使用
   kebab-case；`implies` 列出的是 feature 名（绝不是内部键），由各接口的
   `export import` 行加上生成的函数体边推导而来。`modules.lst` 是 `build.mcpp`
-  读取的 feature → 模块映射；`all-modules` 展开为 118 个模块条目。
+  读取的 feature → 模块映射；`all-modules` 展开为 118 个模块条目。装配规则（文件归属、
+  指令语法、后端源文件的扣除、校验与漂移检查）由
+  [BOOST-M-SPEC-001](specs/manifest-assembly.md) 规定。
 - `gen_audit.py` 从同一份 AST 报告每个库的内部链接函数、匿名命名空间实体和显式
   特化；其报告要结合已提交的代码树审阅，不能当成“不属于公共 API”。
 
