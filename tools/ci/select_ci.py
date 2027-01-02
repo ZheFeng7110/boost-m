@@ -299,11 +299,28 @@ def select_from_scope(
     }
 
 
+def existing_root_tests(root: Path = ROOT) -> set[str]:
+    """Return discovered root test names matching ``[test].discover`` in ``mcpp.toml``."""
+    tests_dir = Path(root) / "tests"
+    if not tests_dir.is_dir():
+        return set()
+    found: set[str] = set()
+    for path in tests_dir.rglob("*.cpp"):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(tests_dir).as_posix()
+        if rel.startswith(("dll/", "test/utf/")):
+            continue
+        found.add(rel[:-4])
+    return found
+
+
 def classify_changes(
     changed_paths: Iterable[str] | None,
     *,
     group_a: set[str],
     group_b: set[str],
+    root_tests: set[str] | None = None,
 ) -> dict:
     """Classify *changed_paths* into CI selection flags.
 
@@ -326,8 +343,7 @@ def classify_changes(
     run_verify_scripts = False
     run_examples = False
     subprojects: set[str] = set()
-    root_filters: set[str] = set()
-    root_groups: set[str] = set()
+    root_filter_groups: dict[str, str] = {}
     reasons: list[str] = []
 
     for path in paths:
@@ -363,8 +379,9 @@ def classify_changes(
                 # tests/test_assert.hpp require the full test suite.
                 if rel.endswith(".cpp"):
                     stem = rel[:-4]
-                    root_filters.add(stem)
-                    root_groups.add(_feature_group_for_test(stem, group_a, group_b))
+                    root_filter_groups[stem] = _feature_group_for_test(
+                        stem, group_a, group_b
+                    )
                 else:
                     full_tests = True
                     reasons.append(f"shared test file changed ({path})")
@@ -377,16 +394,20 @@ def classify_changes(
                 if len(parts) >= 2 and parts[1] == "utf":
                     subprojects.add("boost-m-tests-test-utf")
                 elif len(parts) >= 2 and parts[1] == "included":
-                    root_filters.add("test/included/")
-                    root_groups.add("B")
+                    root_filter_groups["test/included/"] = "B"
+                elif len(parts) == 2 and parts[1].endswith(".cpp"):
+                    # Standalone root test under tests/test/ (e.g. tests/test/custom_types.cpp).
+                    root_filter_groups[f"test/{parts[1][:-4]}"] = "B"
                 else:
-                    # e.g. tests/test/coverage.toml covers both utf and included.
+                    # Shared metadata/helpers (e.g. tests/test/coverage.toml) cover both
+                    # boost-m-tests-test-utf and all root tests under tests/test/
+                    # (test/custom_types + test/included/*).
                     subprojects.add("boost-m-tests-test-utf")
-                    root_filters.add("test/included/")
-                    root_groups.add("A")
+                    root_filter_groups["test/"] = "A"
             else:
-                root_filters.add(f"{lib_dir}/")
-                root_groups.add(_feature_group_for_test(lib_dir, group_a, group_b))
+                root_filter_groups[f"{lib_dir}/"] = _feature_group_for_test(
+                    lib_dir, group_a, group_b
+                )
             continue
 
         # Unknown path: fail closed so nothing is silently skipped.
@@ -399,6 +420,19 @@ def classify_changes(
             run_verify_scripts=run_verify_scripts,
             reason=reasons[0] if reasons else "full test matrix required",
         )
+
+    # Prune dead root-test filters (e.g. deleted tests/*.cpp or non-test files
+    # under unsupported libs like tests/context/) because `mcpp test` exits 2
+    # when a positional filter matches zero tests.
+    if root_tests is not None and root_filter_groups:
+        root_filter_groups = {
+            flt: grp
+            for flt, grp in root_filter_groups.items()
+            if any(flt in name for name in root_tests)
+        }
+
+    root_filters = set(root_filter_groups)
+    root_groups = set(root_filter_groups.values())
 
     run_tests = bool(subprojects or root_filters)
     if not run_tests and not run_examples:
@@ -465,7 +499,7 @@ def _git_changed_paths(base: str, root: Path = ROOT) -> list[str] | None:
     if not base or set(base) == {"0"}:
         return None
     proc = subprocess.run(
-        ["git", "diff", "--name-only", base, "HEAD"],
+        ["git", "-c", "core.quotePath=false", "diff", "--name-only", base, "HEAD"],
         cwd=root,
         capture_output=True,
         text=True,
@@ -520,6 +554,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     group_a, group_b = load_feature_groups(args.root)
+    root_tests = existing_root_tests(args.root)
 
     if args.event == "schedule":
         selection = _full_selection(
@@ -528,10 +563,14 @@ def main(argv: list[str] | None = None) -> int:
     elif args.event == "workflow_dispatch":
         selection = select_from_scope(args.scope, group_a=group_a, group_b=group_b)
     elif args.changed is not None:
-        selection = classify_changes(args.changed, group_a=group_a, group_b=group_b)
+        selection = classify_changes(
+            args.changed, group_a=group_a, group_b=group_b, root_tests=root_tests
+        )
     else:
         changed = _git_changed_paths(args.base, root=args.root)
-        selection = classify_changes(changed, group_a=group_a, group_b=group_b)
+        selection = classify_changes(
+            changed, group_a=group_a, group_b=group_b, root_tests=root_tests
+        )
 
     print(json.dumps(selection, indent=2))
     gh_output = os.environ.get("GITHUB_OUTPUT")

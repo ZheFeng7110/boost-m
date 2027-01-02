@@ -123,10 +123,14 @@ private_include_dirs = ["upstream/boost/libs/log/src"]
     def test_compile_commands_detects_private_dir_leak_to_consumer(self):
         with tempfile.TemporaryDirectory() as td:
             root = _make_repo(Path(td), VALID_MANIFEST)
+            (root / "upstream" / "boost" / "libs" / "log" / "src" / "posix").mkdir(
+                parents=True
+            )
             cc_dir = root / "examples" / "target" / "x86_64-linux-gnu" / "abc123"
             cc_dir.mkdir(parents=True)
             cc_file = cc_dir / "compile_commands.json"
             private_abs = str((root / "upstream/boost/libs/log/src").resolve())
+            private_sub = str((root / "upstream/boost/libs/log/src/posix").resolve())
             public_abs = str((root / "upstream/boost").resolve())
             cc_file.write_text(
                 json.dumps(
@@ -142,6 +146,8 @@ private_include_dirs = ["upstream/boost/libs/log/src"]
                                 public_abs,
                                 "-isystem",
                                 private_abs,
+                                "-I",
+                                private_sub,
                                 "-c",
                                 "main.cpp",
                             ],
@@ -152,6 +158,10 @@ private_include_dirs = ["upstream/boost/libs/log/src"]
             )
             errors = ch.check_headers(root, compile_commands=[root / "examples"])
             self.assertTrue(any("leaked via -isystem" in e for e in errors), errors)
+            self.assertTrue(
+                any("leaked to consumer" in e and "posix" in e for e in errors),
+                errors,
+            )
 
     def test_compile_commands_clean_consumer_passes(self):
         with tempfile.TemporaryDirectory() as td:

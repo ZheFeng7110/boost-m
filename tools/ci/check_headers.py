@@ -543,7 +543,7 @@ def check_compile_commands(
 
             for raw in isystem_dirs:
                 resolved = _resolve_flag_dir(raw, directory)
-                if resolved in resolved_private:
+                if any(_is_under(resolved, priv) for priv in resolved_private):
                     key = (str(db), str(resolved))
                     if key not in seen_leaks:
                         seen_leaks.add(key)
@@ -556,7 +556,7 @@ def check_compile_commands(
             if is_consumer:
                 for raw in i_dirs:
                     resolved = _resolve_flag_dir(raw, directory)
-                    if resolved in resolved_private:
+                    if any(_is_under(resolved, priv) for priv in resolved_private):
                         key = (str(db), str(resolved))
                         if key not in seen_leaks:
                             seen_leaks.add(key)

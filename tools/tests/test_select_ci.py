@@ -15,9 +15,15 @@ class SelectCITests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.group_a, cls.group_b = sc.load_feature_groups()
+        cls.root_tests = sc.existing_root_tests()
 
-    def classify(self, paths):
-        return sc.classify_changes(paths, group_a=self.group_a, group_b=self.group_b)
+    def classify(self, paths, *, root_tests=None):
+        return sc.classify_changes(
+            paths,
+            group_a=self.group_a,
+            group_b=self.group_b,
+            root_tests=self.root_tests if root_tests is None else root_tests,
+        )
 
     def test_docs_and_non_build_only_skips_compile_and_ast(self):
         sel = self.classify(
@@ -99,14 +105,45 @@ class SelectCITests(unittest.TestCase):
         self.assertEqual(sel["root_test_mode"], "filter")
         self.assertEqual(sel["root_test_filters"], ["test/included/"])
 
-    def test_boost_test_shared_coverage_runs_utf_and_included(self):
+    def test_boost_test_custom_types_only(self):
+        sel = self.classify(["tests/test/custom_types.cpp"])
+        self.assertEqual(sel["mode"], "targeted")
+        self.assertEqual(sel["test_groups"], ["B"])
+        self.assertFalse(sel["run_build"])
+        self.assertEqual(sel["subprojects"], [])
+        self.assertEqual(sel["root_test_mode"], "filter")
+        self.assertEqual(sel["root_test_filters"], ["test/custom_types"])
+
+    def test_boost_test_shared_coverage_runs_utf_and_all_root_test_dir(self):
         sel = self.classify(["tests/test/coverage.toml"])
         self.assertEqual(sel["mode"], "targeted")
         self.assertEqual(sel["test_groups"], ["A"])
         self.assertTrue(sel["run_build"])
         self.assertEqual(sel["subprojects"], ["boost-m-tests-test-utf"])
         self.assertEqual(sel["root_test_mode"], "filter")
-        self.assertEqual(sel["root_test_filters"], ["test/included/"])
+        self.assertEqual(sel["root_test_filters"], ["test/"])
+        # Verify "test/" covers both test/custom_types and test/included/*
+        self.assertIn("test/custom_types", self.root_tests)
+        self.assertTrue(any(t.startswith("test/included/") for t in self.root_tests))
+
+    def test_deleted_or_non_test_paths_do_not_emit_dead_filters(self):
+        # Deleted top-level test file and non-test file under unsupported lib
+        sel = self.classify(["tests/deleted_nonexistent_test.cpp"])
+        self.assertEqual(sel["mode"], "skip")
+        self.assertFalse(sel["run_tests"])
+        self.assertEqual(sel["root_test_filters"], [])
+
+        sel2 = self.classify(["tests/context/README.md", "tests/coroutine2/notes.txt"])
+        self.assertEqual(sel2["mode"], "skip")
+        self.assertFalse(sel2["run_tests"])
+        self.assertEqual(sel2["root_test_filters"], [])
+
+        # Mixed deleted + live test keeps only the live filter
+        sel3 = self.classify(
+            ["tests/deleted_nonexistent_test.cpp", "tests/json/examples.cpp"]
+        )
+        self.assertEqual(sel3["mode"], "targeted")
+        self.assertEqual(sel3["root_test_filters"], ["json/"])
 
     def test_shared_test_header_triggers_full_tests_not_ast(self):
         sel = self.classify(["tests/test_assert.hpp"])
