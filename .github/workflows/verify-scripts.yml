@@ -8,6 +8,12 @@
 # build toolchains, plus the MinGW sysroot under tools/_deps provisioned by
 # fetch_mingw_sysroot.py. No libclang, no LLVM release archive.
 #
+# Upfront `select` classifies changed files via `tools/ci/select_ci.py` and
+# skips the 3-platform AST verification when only non-build, docs, tests, or
+# examples files changed. `workflow_dispatch` and the weekly `schedule` on main
+# always run the full verification. Terminal `done` (`Verify Generation Scripts`)
+# serves as the stable branch-protection check.
+#
 # The generator cache under target/gen/exports-cache (bundle TUs, pruned-GMF
 # verdicts, incremental-skip keys and gen_audit.py's linkage reports) is worth
 # caching because a hit skips the AST dump of an unchanged library entirely.
@@ -24,6 +30,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
 
 # The event is part of the group: a push to main must not cancel a run
 # triggered by another event on main.
@@ -32,8 +41,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  select:
+    name: select verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      run_verify_scripts: ${{ steps.select.outputs.run_verify_scripts }}
+      reason: ${{ steps.select.outputs.reason }}
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Select whether generation verification is needed
+        id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch)
+              python3 tools/ci/select_ci.py --event workflow_dispatch --scope all
+              ;;
+            schedule)
+              python3 tools/ci/select_ci.py --event schedule
+              ;;
+            pull_request)
+              python3 tools/ci/select_ci.py --event pull_request --base 'HEAD^1'
+              ;;
+            *)
+              python3 tools/ci/select_ci.py --event "$GITHUB_EVENT_NAME" --base "$BEFORE"
+              ;;
+          esac
+
   verify:
     name: ${{ matrix.os }}
+    needs: [select]
+    if: >-
+      needs.select.outputs.run_verify_scripts == 'true' &&
+      (github.event_name != 'schedule' || github.repository == 'mcpplibs/boost-m')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 240
     env:
@@ -100,3 +149,26 @@ jobs:
       - name: Verify generated outputs
         if: ${{ !matrix.check_import_boost }}
         run: uv run --project tools --locked python tools/ci/verify_generated.py
+
+  # Single stable branch-protection gate for this workflow so skipped AST legs
+  # on doc/test-only PRs do not block merges.
+  done:
+    name: Verify Generation Scripts
+    needs: [select, verify]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Selected verification passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          REASON: ${{ needs.select.outputs.reason }}
+        run: |
+          echo "selection: $REASON"
+          echo "results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done

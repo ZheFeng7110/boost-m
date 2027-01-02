@@ -12,36 +12,33 @@
 #   ubuntu-24.04-arm  arm64   llvm@23.1.3
 #   macos-latest      arm64   llvm@23.1.3
 #
-# Every host runs two legs (A and B) because a single clang aggregate closure
-# of the whole package can exhaust the source-location space:
+# Upfront `select` runs the fast repository-invariant preflight
+# (`tools/ci/check_repo.py`) and tool unit tests, then classifies changed paths
+# (`tools/ci/select_ci.py`):
+#   - Non-build / documentation-only changes skip compile and test legs.
+#   - Single-library test changes run targeted Group A/B or sub-project tests.
+#   - Examples/template-only changes run only the `examples` matrix.
+#   - Core/manifest/source changes, `schedule`, and `workflow_dispatch` (all)
+#     run the full matrix:
 #
-#   A — builds the 106-feature group A umbrella closure (104 module-bearing
-#       libraries plus `log` and `unit-test-framework`), runs the two
-#       sub-projects (`tests/dll`, `tests/test/utf`), and runs root test
-#       shard 1/2 under group B (without `unit-test-framework`, so the
-#       tests/test/included programs are not stubbed out);
-#   B — builds the twelve heavy libraries plus `version` and `macros`
-#       umbrella closure, and runs root test shard 2/2 under group B.
+#       A — builds the 106-feature group A umbrella closure (104 module-bearing
+#           libraries plus `log` and `unit-test-framework`), checks Linux ELF
+#           duplicate strong symbols (`tools/ci/check_symbols.py`), runs the
+#           two sub-projects (`tests/dll`, `tests/test/utf`), and runs root
+#           test shard 1/2 under group B (without `unit-test-framework`, so
+#           the tests/test/included programs are not stubbed out);
+#       B — builds the twelve heavy libraries plus `version` and `macros`
+#           umbrella closure, and runs root test shard 2/2 under group B.
 #
-# `tools/ci/shard_tests.py` partitions all root tests into two disjoint,
-# complete compile-time shards using substring-connected components so each
-# leg compiles only its assigned half of the test suite. `tools/gen_features.py`
-# regenerates `mcpp.toml`; the "Validate feature-group coverage" step refuses a
-# run whose two groups do not partition every library feature, so a new library
-# cannot silently go untested.
-#
-# On `linux-gcc-x86_64`, both legs capture coverage listings for their shard
-# (plus `tests/dll` on group A), and `coverage-verify` merges them after `test`
-# finishes to verify every `coverage.toml` entry.
-#
-# The examples, the template smoke test and the release-page check run in the
-# `examples` job in parallel with `test` (gated only on `coverage`).
+# The terminal `done` (`CI`) aggregator job runs with `if: always()` and fails
+# if any upstream job did not succeed or skip, providing a single stable check
+# name for branch protection.
 #
 # mcpp comes from the repository's own pin: xlings installs `mcpp 2026.12.18.1`
 # (only that entry of `xlings.toml`; its `llvm` pin is the generator's), and
-# the job asserts that CI's MCPP_VERSION and the manifest pin are the same
-# build. Toolchains install fresh in seconds; actions/cache retains only
-# `~/.mcpp/build-cache` and `~/.mcpp/xpkgs`, capped to 1 GiB via
+# `tools/ci/check_repo.py` asserts that CI's MCPP_VERSION and the manifest pin
+# are the same build. Toolchains install fresh in seconds; actions/cache
+# retains only `~/.mcpp/build-cache` and `~/.mcpp/xpkgs`, capped to 1 GiB via
 # `mcpp cache gc --max-size 1GiB` before saving.
 
 name: Build and Tests
@@ -51,19 +48,28 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: "'all', 'examples', or test filters / subprojects (e.g. 'json/ dll')"
+        required: true
+        default: all
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Include event_name so a push does not cancel a manual or weekly full run.
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
   # Keep xlings pinned independently of the mcpp release.
   XLINGS_VERSION: "2026.12.20.2"
   XLINGS_NON_INTERACTIVE: '1'
-  # Must match [dependencies].mcpp in xlings.toml — checked on every leg.
+  # Must match [dependencies].mcpp in xlings.toml — checked by check_repo.py.
   MCPP_VERSION: "2026.12.18.1"
   # Pinned MSVC toolset and Windows SDK on windows-latest (setup-msvc-dev).
   MSVC_TOOLSET: "14.52"
@@ -79,25 +85,70 @@ env:
   BOOST_GROUP_B: "accumulators,asio,beast,geometry,gil,hana,interprocess,mqtt5,multiprecision,numeric,polygon,qvm,version,macros"
 
 jobs:
-  # Every official example and documentation section of the hardened libraries
-  # is mapped to a test case or excluded with a reason (tests/<lib>/coverage.toml).
-  coverage:
-    name: example coverage
+  # Fast repository-invariant preflight (release coordinates, docs, coverage
+  # inventories, feature-group partition, manifest sync, version pins, header
+  # hygiene) plus change-impact routing for downstream legs.
+  select:
+    name: preflight and selection
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.select.outputs.mode }}
+      run_tests: ${{ steps.select.outputs.run_tests }}
+      test_groups: ${{ steps.select.outputs.test_groups }}
+      run_build: ${{ steps.select.outputs.run_build }}
+      subprojects: ${{ steps.select.outputs.subprojects }}
+      root_test_mode: ${{ steps.select.outputs.root_test_mode }}
+      root_test_filters: ${{ steps.select.outputs.root_test_filters }}
+      run_examples: ${{ steps.select.outputs.run_examples }}
+      run_coverage_verify: ${{ steps.select.outputs.run_coverage_verify }}
+      reason: ${{ steps.select.outputs.reason }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - name: Check tests/*/coverage.toml
-        run: python3 tools/ci/test_coverage.py check
+      - name: Run repository-invariant preflight
+        run: python3 tools/ci/check_repo.py
+      - name: Run tool unit tests
+        working-directory: tools
+        run: python3 -m unittest discover -s tests
+      - name: Select affected CI legs
+        id: select
+        env:
+          SCOPE: ${{ inputs.scope }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch)
+              python3 tools/ci/select_ci.py --event workflow_dispatch --scope "$SCOPE"
+              ;;
+            schedule)
+              python3 tools/ci/select_ci.py --event schedule
+              ;;
+            pull_request)
+              # The checkout is the merge commit: its first parent is the base.
+              python3 tools/ci/select_ci.py --event pull_request --base 'HEAD^1'
+              ;;
+            *)
+              python3 tools/ci/select_ci.py --event "$GITHUB_EVENT_NAME" --base "$BEFORE"
+              ;;
+          esac
 
-  # One matrix entry per host; `group` splits each host into two legs:
-  #   A: build group A + sub-projects (tests/dll, tests/test/utf) + root shard 1/2
-  #   B: build group B + root shard 2/2
+  # One matrix entry per host; `group` splits each host into selected legs:
+  #   A: build group A + symbol hygiene (Linux x86_64) + sub-projects + shard 1/2
+  #   B: build group B + shard 2/2
+  # Targeted test PRs select only the affected group/sub-project/filters.
   test:
     name: ${{ matrix.target.name }}-${{ matrix.target.arch }} (group ${{ matrix.group }})
+    needs: [select]
+    if: >-
+      needs.select.outputs.run_tests == 'true' &&
+      needs.select.outputs.test_groups != '[]' &&
+      (github.event_name != 'schedule' || github.repository == 'mcpplibs/boost-m')
     runs-on: ${{ matrix.target.os }}
     timeout-minutes: 240
     strategy:
@@ -111,7 +162,7 @@ jobs:
           - { name: linux-llvm,        os: ubuntu-24.04,      arch: x86_64, toolchain: "llvm@23.1.3", install: "llvm 23.1.3" }
           - { name: linux-llvm,        os: ubuntu-24.04-arm,  arch: arm64,  toolchain: "llvm@23.1.3", install: "llvm 23.1.3" }
           - { name: macos-llvm,        os: macos-latest,      arch: arm64,  toolchain: "llvm@23.1.3", install: "llvm 23.1.3" }
-        group: [A, B]
+        group: ${{ fromJSON(needs.select.outputs.test_groups) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -154,8 +205,8 @@ jobs:
           XLINGS_EXECUTABLE: ${{ steps.xlings.outputs.path }}
         run: |
           set -euo pipefail
-          pinned=$(python -c 'import tomllib; print(tomllib.load(open("xlings.toml", "rb"))["dependencies"]["mcpp"])')
-          test "$pinned" = "$MCPP_VERSION"
+          PY="$(command -v python3 || command -v python)"
+          "$PY" tools/ci/check_repo.py --only mcpp_version --only feature_groups --from-env
           mcpp --version | grep -F "$MCPP_VERSION"
           echo "MCPP_VENDORED_XLINGS=$XLINGS_EXECUTABLE" >> "$GITHUB_ENV"
 
@@ -176,48 +227,20 @@ jobs:
           mcpp toolchain default "${{ matrix.target.toolchain }}"
           mcpp toolchain list
 
-      # Guard the grouping invariant: every library feature in mcpp.toml is in
-      # exactly one group, and the backend profiles (not libraries) are in
-      # neither. A new library regenerated into the manifest fails here until it
-      # is assigned to a group.
-      - name: Validate feature-group coverage
-        shell: bash
-        run: |
-          set -euo pipefail
-          PY="$(command -v python3 || command -v python)"
-          "$PY" - <<'PY'
-          import os
-          import tomllib
-
-          manifest = tomllib.load(open("mcpp.toml", "rb"))
-          features = manifest["features"]
-          # Aggregates and the CPU-gated log backend profiles are not libraries:
-          # `all-modules` is a selection, and the profiles are only valid on
-          # x86_64 and are exercised by examples/profiles.
-          aggregates = {"all-modules"}
-          profiles = {name for name in features if name.startswith("backend-")}
-          libraries = set(features) - aggregates - profiles
-
-          group_a = set(os.environ["BOOST_GROUP_A"].split(","))
-          group_b = set(os.environ["BOOST_GROUP_B"].split(","))
-          if group_a & group_b:
-              raise SystemExit("group A and B overlap: " + ", ".join(sorted(group_a & group_b)))
-          missing = libraries - group_a - group_b
-          unknown = (group_a | group_b) - set(features)
-          if missing or unknown:
-              raise SystemExit(
-                  "feature groups are stale; missing: {}; unknown: {}".format(
-                      ", ".join(sorted(missing)) or "-",
-                      ", ".join(sorted(unknown)) or "-"))
-          print("feature groups cover {} libraries (A: {}, B: {})".format(
-              len(libraries), len(group_a), len(group_b)))
-          PY
-
       - name: Build libraries (group ${{ matrix.group }})
+        if: needs.select.outputs.run_build == 'true'
         shell: bash
         run: |
-          mcpp build --toolchain "${{ matrix.target.toolchain }}" \
+          mcpp build --strict --toolchain "${{ matrix.target.toolchain }}" \
             --features "${{ (matrix.group == 'A' && env.BOOST_GROUP_A) || env.BOOST_GROUP_B }}"
+
+      # Scan all compiled library TUs and port/*_extras.cpp object files built
+      # in Group A (which includes every compiled library) for duplicate strong
+      # global symbol definitions.
+      - name: Check duplicate strong symbols (Linux x86_64)
+        if: matrix.target.name == 'linux-gcc' && matrix.target.arch == 'x86_64' && matrix.group == 'A' && needs.select.outputs.run_build == 'true'
+        shell: bash
+        run: python3 tools/ci/check_symbols.py target
 
       # The two test projects of their own (design record
       # .agents/docs/2026-11-09-module-test-hardening-design.md §5): the dll
@@ -225,89 +248,123 @@ jobs:
       # Boost.Test form, which must not meet the header-only one. Both depend
       # on the root package by path; they run right after `Build libraries` on
       # group A so they reuse its objects before the group B root test shard.
-      #
-      # They are members of the root workspace and run from the root with
-      # `-p`, so they build in the root's build directory and reuse the
-      # package objects of `Build libraries` (design record
-      # .agents/docs/2026-11-20-sub-project-build-reuse-design.md). A unit's
-      # command carries the package's active features (-DMCPP_FEATURE_*), so
-      # the members ask for the group's feature set. One `-p` per member:
-      # tests/dll links the package shared and tests/test/utf static, and a
-      # plan that holds a shared library links every program's C++ runtime
-      # dynamically.
       - name: Test sub-projects (tests/dll, tests/test/utf)
-        if: matrix.group == 'A'
+        if: matrix.group == 'A' && needs.select.outputs.subprojects != '[]'
         shell: bash
+        env:
+          SUBPROJECTS: ${{ needs.select.outputs.subprojects }}
         run: |
           set -euo pipefail
           mkdir -p .tmp/test-reports
           PY="$(command -v python3 || command -v python)"
           dep="mcpplibs.mwrap.boost"
           features="$dep/${BOOST_GROUP_A//,/,$dep/}"
-          for member in boost-m-tests-dll boost-m-tests-test-utf; do
+          members="$("$PY" -c 'import json, os; print("\n".join(json.loads(os.environ["SUBPROJECTS"])))')"
+          ran_dll=0
+          while IFS= read -r member; do
+            member="${member%$'\r'}"
+            [ -n "$member" ] || continue
             # gcc@16.1.0 on Linux arm64 targets aarch64-linux-musl with a
             # static C library: a static program cannot load the plugins.
             if [ "${{ matrix.target.name }}" = "linux-gcc" ] && [ "$RUNNER_ARCH" = "ARM64" ] && [ "$member" = "boost-m-tests-dll" ]; then
               echo "tests/dll: not run on the static musl target"
               continue
             fi
-            mcpp test -p "$member" --toolchain "${{ matrix.target.toolchain }}" \
+            if [ "$member" = "boost-m-tests-dll" ]; then
+              ran_dll=1
+            fi
+            mcpp test --strict -p "$member" --toolchain "${{ matrix.target.toolchain }}" \
               --features "$features" --message-format json \
               | "$PY" tools/ci/test_report.py \
                   --title "${{ matrix.target.name }}-${{ matrix.target.arch }} ($member)" \
                   --save ".tmp/test-reports/${member}.ndjson"
-          done
+          done <<< "$members"
           # tests/dll's coverage cases, as its programs list them (verified
-          # together with both root shards in `coverage-verify`).
-          if [ "${{ matrix.target.name }}" = "linux-gcc" ] && [ "$RUNNER_ARCH" = "X64" ]; then
+          # together with both root shards in `coverage-verify` on full runs).
+          if [ "$ran_dll" = "1" ] && [ "${{ matrix.target.name }}" = "linux-gcc" ] && [ "$RUNNER_ARCH" = "X64" ]; then
             mkdir -p .tmp
-            mcpp test -p boost-m-tests-dll --toolchain "${{ matrix.target.toolchain }}" \
+            mcpp test --strict -p boost-m-tests-dll --toolchain "${{ matrix.target.toolchain }}" \
               --features "$features" --message-format json \
               -- --list_content -- --list-test-cases > .tmp/listing-dll.ndjson || true
             python3 tools/ci/test_coverage.py check --listing .tmp/listing-dll.ndjson
           fi
 
-      # Compile-time shard of all root tests under group B (which has no
-      # unit-test-framework feature, so the tests/test/included programs run).
-      # Shard 1/2 runs on group A alongside its build and sub-projects;
-      # shard 2/2 runs on group B.
-      - name: Test libraries (shard ${{ matrix.group == 'A' && '1/2' || '2/2' }})
+      # Compile-time shard (full runs) or targeted filter set (single-library
+      # test PRs) of root tests under group B (which has no unit-test-framework
+      # feature, so the tests/test/included programs run).
+      - name: Test libraries (${{ needs.select.outputs.root_test_mode == 'shard' && format('shard {0}', matrix.group == 'A' && '1/2' || '2/2') || 'targeted' }})
+        if: needs.select.outputs.root_test_mode != 'none'
         shell: bash
+        env:
+          ROOT_TEST_MODE: ${{ needs.select.outputs.root_test_mode }}
+          ROOT_TEST_FILTERS: ${{ needs.select.outputs.root_test_filters }}
         run: |
           set -euo pipefail
           mkdir -p .tmp/test-reports
           PY="$(command -v python3 || command -v python)"
-          "$PY" tools/ci/shard_tests.py run \
-            --shard "${{ matrix.group == 'A' && '1/2' || '2/2' }}" \
-            --toolchain "${{ matrix.target.toolchain }}" \
-            --features "$BOOST_GROUP_B" \
-            --message-format json \
-            | "$PY" tools/ci/test_report.py \
-                --title "${{ matrix.target.name }}-${{ matrix.target.arch }} (shard ${{ matrix.group == 'A' && '1/2' || '2/2' }})" \
-                --save ".tmp/test-reports/root-shard-${{ matrix.group == 'A' && '1' || '2' }}.ndjson"
+          if [ "$ROOT_TEST_MODE" = "shard" ]; then
+            shard_spec="${{ matrix.group == 'A' && '1/2' || '2/2' }}"
+            report_file=".tmp/test-reports/root-shard-${{ matrix.group == 'A' && '1' || '2' }}.ndjson"
+            title="${{ matrix.target.name }}-${{ matrix.target.arch }} (shard ${shard_spec})"
+            "$PY" tools/ci/shard_tests.py run \
+              --strict \
+              --shard "$shard_spec" \
+              --toolchain "${{ matrix.target.toolchain }}" \
+              --features "$BOOST_GROUP_B" \
+              --message-format json \
+              | "$PY" tools/ci/test_report.py --title "$title" --save "$report_file"
+          else
+            report_file=".tmp/test-reports/root-targeted-group-${{ matrix.group }}.ndjson"
+            title="${{ matrix.target.name }}-${{ matrix.target.arch }} (targeted)"
+            "$PY" tools/ci/shard_tests.py run \
+              --strict \
+              --filters-json "$ROOT_TEST_FILTERS" \
+              --toolchain "${{ matrix.target.toolchain }}" \
+              --features "$BOOST_GROUP_B" \
+              --message-format json \
+              | "$PY" tools/ci/test_report.py --title "$title" --save "$report_file"
+          fi
 
-      # The cases each coverage.toml entry names, as this shard's built
-      # programs list them (tools/ci/test_coverage.py). Both shards are merged
-      # with `listing-dll.ndjson` in the `coverage-verify` job.
+      # The cases each coverage.toml entry names, as this leg's built programs
+      # list them (tools/ci/test_coverage.py). On full runs, both shards are
+      # merged with `listing-dll.ndjson` in the `coverage-verify` job.
       - name: Check coverage cases against the test programs
-        if: matrix.target.name == 'linux-gcc' && matrix.target.arch == 'x86_64'
+        if: matrix.target.name == 'linux-gcc' && matrix.target.arch == 'x86_64' && needs.select.outputs.root_test_mode != 'none'
         shell: bash
+        env:
+          ROOT_TEST_MODE: ${{ needs.select.outputs.root_test_mode }}
+          ROOT_TEST_FILTERS: ${{ needs.select.outputs.root_test_filters }}
         run: |
-          set -uo pipefail
+          set -euo pipefail
           mkdir -p .tmp
-          shard_num="${{ matrix.group == 'A' && '1' || '2' }}"
-          python3 tools/ci/shard_tests.py run \
-            --shard "${shard_num}/2" \
-            --toolchain "${{ matrix.target.toolchain }}" \
-            --features "$BOOST_GROUP_B" \
-            --message-format json \
-            --output ".tmp/listing-shard-${shard_num}.ndjson" \
-            --allow-nonzero \
-            -- --list_content -- --list-test-cases
-          python3 tools/ci/test_coverage.py check --listing ".tmp/listing-shard-${shard_num}.ndjson"
+          if [ "$ROOT_TEST_MODE" = "shard" ]; then
+            shard_num="${{ matrix.group == 'A' && '1' || '2' }}"
+            listing=".tmp/listing-shard-${shard_num}.ndjson"
+            python3 tools/ci/shard_tests.py run \
+              --strict \
+              --shard "${shard_num}/2" \
+              --toolchain "${{ matrix.target.toolchain }}" \
+              --features "$BOOST_GROUP_B" \
+              --message-format json \
+              --output "$listing" \
+              --allow-nonzero \
+              -- --list_content -- --list-test-cases
+          else
+            listing=".tmp/listing-targeted.ndjson"
+            python3 tools/ci/shard_tests.py run \
+              --strict \
+              --filters-json "$ROOT_TEST_FILTERS" \
+              --toolchain "${{ matrix.target.toolchain }}" \
+              --features "$BOOST_GROUP_B" \
+              --message-format json \
+              --output "$listing" \
+              --allow-nonzero \
+              -- --list_content -- --list-test-cases
+          fi
+          python3 tools/ci/test_coverage.py check --listing "$listing"
 
       - name: Upload coverage listings
-        if: matrix.target.name == 'linux-gcc' && matrix.target.arch == 'x86_64'
+        if: matrix.target.name == 'linux-gcc' && matrix.target.arch == 'x86_64' && needs.select.outputs.run_coverage_verify == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: coverage-listing-${{ matrix.group }}
@@ -334,7 +391,10 @@ jobs:
   # and verify that every coverage.toml entry was actually verified.
   coverage-verify:
     name: verify coverage listings
-    needs: [test]
+    needs: [select, test]
+    if: >-
+      needs.select.outputs.run_coverage_verify == 'true' &&
+      (github.event_name != 'schedule' || github.repository == 'mcpplibs/boost-m')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -362,14 +422,17 @@ jobs:
             exit 1
           fi
 
-  # Runs in parallel with `test` (gated only on the quick `coverage` lint).
+  # Runs in parallel with `test` (gated on `select`).
   # The examples consume the wrapper the way a user does (umbrella import,
   # explicit features, profile backend), then the template is rendered through
-  # a real `mcpp new` and built and run, and the release coordinate and
-  # bilingual entry pages are checked once.
+  # a real `mcpp new` and built and run, and consumer compile_commands.json
+  # header hygiene is checked on Linux x86_64.
   examples:
     name: ${{ matrix.name }}-${{ matrix.arch }} (examples + template)
-    needs: [coverage]
+    needs: [select]
+    if: >-
+      needs.select.outputs.run_examples == 'true' &&
+      (github.event_name != 'schedule' || github.repository == 'mcpplibs/boost-m')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -451,8 +514,8 @@ jobs:
           XLINGS_EXECUTABLE: ${{ steps.xlings.outputs.path }}
         run: |
           set -euo pipefail
-          pinned=$(python -c 'import tomllib; print(tomllib.load(open("xlings.toml", "rb"))["dependencies"]["mcpp"])')
-          test "$pinned" = "$MCPP_VERSION"
+          PY="$(command -v python3 || command -v python)"
+          "$PY" tools/ci/check_repo.py --only mcpp_version --from-env
           mcpp --version | grep -F "$MCPP_VERSION"
           echo "MCPP_VENDORED_XLINGS=$XLINGS_EXECUTABLE" >> "$GITHUB_ENV"
 
@@ -478,7 +541,10 @@ jobs:
       - name: Build & run example (basic)
         shell: bash
         working-directory: examples
-        run: mcpp run -p basic --toolchain "${{ matrix.toolchain }}"
+        run: |
+          set -euo pipefail
+          mcpp build --strict -p basic --toolchain "${{ matrix.toolchain }}"
+          mcpp run -p basic --toolchain "${{ matrix.toolchain }}"
 
       # examples/profiles selects backend-log-avx2, whose TUs carry -mavx2:
       # x86_64 only, refused by build.mcpp on arm64.
@@ -486,7 +552,18 @@ jobs:
         if: matrix.arch == 'x86_64'
         shell: bash
         working-directory: examples
-        run: mcpp run -p profiles --toolchain "${{ matrix.toolchain }}"
+        run: |
+          set -euo pipefail
+          mcpp build --strict -p profiles --toolchain "${{ matrix.toolchain }}"
+          mcpp run -p profiles --toolchain "${{ matrix.toolchain }}"
+
+      # Verify that consumer compile_commands.json does not receive private
+      # include directories (upstream/boost/libs/log/src, atomic/src) or shadow
+      # standard/system headers.
+      - name: Check consumer header hygiene (Linux x86_64)
+        if: matrix.name == 'linux-gcc' && matrix.arch == 'x86_64'
+        shell: bash
+        run: python3 tools/ci/check_headers.py --compile-commands examples
 
       # Run the entire backend/diamond matrix, including the static ICU build,
       # on the Linux x86_64 GCC leg. All legs exercise Asio default and
@@ -540,15 +617,32 @@ jobs:
           PY="$(command -v python3 || command -v python)"
           "$PY" tools/ci/test_template.py --toolchain "${{ matrix.toolchain }}"
 
-      - name: Check release coordinate and bilingual entry pages
-        if: matrix.name == 'linux-gcc' && matrix.arch == 'x86_64'
-        shell: bash
-        run: |
-          set -euo pipefail
-          PY="$(command -v python3 || command -v python)"
-          "$PY" tools/check_mwrap_release.py
-
       - name: Prune mcpp build cache to 1 GiB
         if: ${{ !cancelled() }}
         shell: bash
         run: mcpp cache gc --max-size 1GiB
+
+  # Single stable check for branch protection: downstream legs vary per change
+  # (or skip on non-build PRs), while this aggregator always runs and enforces
+  # that every selected job succeeded.
+  done:
+    name: CI
+    needs: [select, test, coverage-verify, examples]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every selected job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          REASON: ${{ needs.select.outputs.reason }}
+        run: |
+          echo "selection: $REASON"
+          echo "results: $RESULTS"
+          # Only success and skipped pass: failure, cancelled, or abandoned fail.
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done

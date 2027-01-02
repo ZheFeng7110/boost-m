@@ -90,6 +90,7 @@ class ShardTestsUnit(unittest.TestCase):
             toolchain="gcc@16.1.0",
             features="asio,beast",
             message_format="json",
+            strict=True,
             passthrough=["--list_content", "--", "--list-test-cases"],
         )
         self.assertEqual(
@@ -97,6 +98,7 @@ class ShardTestsUnit(unittest.TestCase):
             [
                 "/bin/mcpp",
                 "test",
+                "--strict",
                 "--toolchain",
                 "gcc@16.1.0",
                 "--features",
@@ -110,6 +112,42 @@ class ShardTestsUnit(unittest.TestCase):
                 "--",
                 "--list-test-cases",
             ],
+        )
+
+    def test_cmd_run_with_filters_json_and_strict(self):
+        args = st.parse_args(
+            [
+                "run",
+                "--filters-json",
+                '["json/", "url/"]',
+                "--strict",
+                "--toolchain",
+                "llvm@23.1.3",
+                "--features",
+                "asio",
+            ]
+        )
+        with (
+            mock.patch.object(st.subprocess, "run") as run_mock,
+            mock.patch.object(sys, "stderr", new_callable=io.StringIO),
+        ):
+            run_mock.return_value = mock.Mock(returncode=0)
+            rc = st.cmd_run(args)
+        self.assertEqual(rc, 0)
+        run_mock.assert_called_once_with(
+            [
+                "mcpp",
+                "test",
+                "--strict",
+                "--toolchain",
+                "llvm@23.1.3",
+                "--features",
+                "asio",
+                "json/",
+                "url/",
+            ],
+            cwd=st.ROOT,
+            check=False,
         )
 
     def test_cmd_run_writes_output_and_handles_allow_nonzero(self):

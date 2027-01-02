@@ -13,6 +13,7 @@ reduces each shard to a minimal set of covering filter strings.
 """
 
 import argparse
+import json
 import subprocess
 import sys
 from collections import defaultdict
@@ -154,10 +155,13 @@ def build_test_command(
     toolchain: str | None = None,
     features: str | None = None,
     message_format: str | None = None,
+    strict: bool = False,
     passthrough: list[str] | None = None,
 ) -> list[str]:
-    """Build the ``mcpp test`` command line for a shard."""
+    """Build the ``mcpp test`` command line for a shard or filter set."""
     cmd = [mcpp_bin, "test"]
+    if strict:
+        cmd.append("--strict")
     if toolchain:
         cmd.extend(["--toolchain", toolchain])
     if features:
@@ -199,20 +203,34 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    index, total = parse_shard_spec(args.shard)
-    all_names = discover_tests(args.mcpp)
-    shards = partition_shards(all_names, total)
-    shard_filters = [minimal_filters(shard) for shard in shards]
-    verified = verify_partition(all_names, shard_filters)
+    if args.filters_json:
+        raw_filters = json.loads(args.filters_json)
+        if not isinstance(raw_filters, list) or not all(
+            isinstance(f, str) and f.strip() for f in raw_filters
+        ):
+            raise ValueError(
+                f"--filters-json must be a JSON array of non-empty strings, got {raw_filters!r}"
+            )
+        filters = [f.strip() for f in raw_filters]
+        print(
+            f"shard_tests: targeted filters ({len(filters)}) -> {', '.join(filters)}",
+            file=sys.stderr,
+        )
+    else:
+        index, total = parse_shard_spec(args.shard)
+        all_names = discover_tests(args.mcpp)
+        shards = partition_shards(all_names, total)
+        shard_filters = [minimal_filters(shard) for shard in shards]
+        verified = verify_partition(all_names, shard_filters)
 
-    filters = shard_filters[index - 1]
-    matched = verified[index - 1]
-    cmdline_chars = sum(len(f) + 1 for f in filters)
-    print(
-        f"shard_tests: shard {index}/{total} -> {len(matched)}/{len(all_names)} tests "
-        f"({len(filters)} filters, {cmdline_chars} chars)",
-        file=sys.stderr,
-    )
+        filters = shard_filters[index - 1]
+        matched = verified[index - 1]
+        cmdline_chars = sum(len(f) + 1 for f in filters)
+        print(
+            f"shard_tests: shard {index}/{total} -> {len(matched)}/{len(all_names)} tests "
+            f"({len(filters)} filters, {cmdline_chars} chars)",
+            file=sys.stderr,
+        )
 
     passthrough = list(args.passthrough)
     if passthrough and passthrough[0] == "--":
@@ -224,6 +242,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         toolchain=args.toolchain,
         features=args.features,
         message_format=args.message_format,
+        strict=args.strict,
         passthrough=passthrough or None,
     )
 
@@ -261,11 +280,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     check_p.set_defaults(func=cmd_check)
 
     run_p = sub.add_parser("run", help="run one compile-time shard via mcpp test")
-    run_p.add_argument("--shard", required=True, help="I/N (1 <= I <= N)")
+    mode_group = run_p.add_mutually_exclusive_group(required=True)
+    mode_group.add_argument("--shard", help="I/N (1 <= I <= N)")
+    mode_group.add_argument(
+        "--filters-json",
+        help="JSON array of explicit mcpp test filters (e.g. '[\"json/\"]')",
+    )
     run_p.add_argument("--mcpp", default="mcpp")
     run_p.add_argument("--toolchain")
     run_p.add_argument("--features")
     run_p.add_argument("--message-format")
+    run_p.add_argument(
+        "--strict",
+        action="store_true",
+        help="pass --strict to mcpp test",
+    )
     run_p.add_argument("--output", help="write child stdout to this file")
     run_p.add_argument(
         "--allow-nonzero",
