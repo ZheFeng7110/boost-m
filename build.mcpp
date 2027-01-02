@@ -133,6 +133,6 @@ int main()
         }
     }
 
-    mcpp::source(out.string().c_str());
+    mcpp::generated(out.generic_string().c_str());
     return 0;
 }
